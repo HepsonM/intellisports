@@ -1,0 +1,182 @@
+"""Replay de regras de alerta sobre os jogos já gravados (fotos de minuto a minuto, eventos e odds ao vivo).
+
+Para cada jogo encerrado do período, percorre as fotos em ordem e, em cada uma, avalia a regra **só com o que se sabia
+naquele minuto**: fotos até ali, eventos vistos até a hora da foto e a odd ao vivo mais recente de até 3 minutos antes
+(mercado travado não vale). O período de silêncio é respeitado. Cada disparo vira uma entrada simulada, liquidada como
+os alertas de verdade.
+
+Pela regra 7, **testar uma variação de regra é uma tentativa**: cada configuração diferente que passa pelo replay fica
+registrada e soma no N (`rule_explorations`). Por isso o replay serve para explorar com método (o laboratório com
+treino e validação vem em seguida), e não para ajustar parâmetros até o passado dar lucro.
+"""
+
+import hashlib
+import json
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from intellisports.models import AlertEvent, LiveEvent, LiveOdds, LiveSnapshot, Match, RuleExploration, as_utc
+from intellisports.services import alerts, api_football, pressure
+
+SOURCE = "api_football"
+
+
+@dataclass
+class ReplayResult:
+    games: int = 0
+    alerts: int = 0
+    with_odds: int = 0
+    settled: int = 0
+    wins: float = 0.0
+    profit: float = 0.0
+    odds: list[float] = field(default_factory=list)
+    probs: list[float] = field(default_factory=list)
+    entries: list[dict[str, Any]] = field(default_factory=list)
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "games": self.games,
+            "alerts": self.alerts,
+            "with_odds": self.with_odds,
+            "settled": self.settled,
+            "wins": self.wins,
+            "hit_rate": self.wins / self.settled if self.settled else None,
+            "profit": round(self.profit, 3),
+            "roi": self.profit / self.settled if self.settled else None,
+            "avg_odd": sum(self.odds) / len(self.odds) if self.odds else None,
+            "market_prob": sum(self.probs) / len(self.probs) if self.probs else None,
+        }
+
+
+def config_hash(config: alerts.RuleConfig) -> str:
+    return hashlib.sha256(json.dumps(config.model_dump(), sort_keys=True).encode()).hexdigest()
+
+
+def record_exploration(db: Session, user_id: uuid.UUID, config: alerts.RuleConfig, now: datetime) -> bool:
+    """Registra a configuração como tentativa (uma vez por configuração). Devolve True se é nova."""
+    digest = config_hash(config)
+    exists = db.scalar(
+        select(RuleExploration).where(RuleExploration.user_id == user_id, RuleExploration.config_hash == digest)
+    )
+    if exists is not None:
+        return False
+    db.add(RuleExploration(user_id=user_id, config_hash=digest, config=config.model_dump(), first_at=now))
+    db.commit()
+    return True
+
+
+def count_explorations(db: Session, user_id: uuid.UUID) -> int:
+    return int(
+        db.scalar(select(func.count()).select_from(RuleExploration).where(RuleExploration.user_id == user_id)) or 0
+    )
+
+
+def _market_row(odds: list[LiveOdds], at: datetime) -> LiveOdds | None:
+    before = [o for o in odds if as_utc(o.captured_at) <= at]
+    if not before:
+        return None
+    row = before[-1]
+    if row.blocked or at - as_utc(row.captured_at) > alerts.MARKET_MAX_AGE:
+        return None
+    return row
+
+
+def replay_match(db: Session, config: alerts.RuleConfig, match: Match, result: ReplayResult) -> None:
+    snaps = list(
+        db.scalars(
+            select(LiveSnapshot)
+            .where(LiveSnapshot.match_id == match.id, LiveSnapshot.source == SOURCE)
+            .order_by(LiveSnapshot.captured_at)
+        )
+    )
+    if len(snaps) < 2:
+        return
+    events = list(db.scalars(select(LiveEvent).where(LiveEvent.match_id == match.id, LiveEvent.source == SOURCE)))
+    odds = list(db.scalars(select(LiveOdds).where(LiveOdds.match_id == match.id).order_by(LiveOdds.captured_at)))
+    full = pressure.series(pressure.snapshot_points(snaps))
+    result.games += 1
+    last_fired: int | None = None
+    for i, snap in enumerate(snaps):
+        if snap.status in api_football.FINISHED or snap.status in ("NS", "TBD", "HT"):
+            continue
+        at = as_utc(snap.captured_at)
+        prefix = snaps[: i + 1]
+        # A série completa cortada no minuto da foto é igual à série calculada só com as fotos até ali.
+        points = [p for p in full if p.minute <= snap.minute]
+        seen = [e for e in events if as_utc(e.seen_at) <= at]
+        check = alerts.check(config, prefix, points, seen)
+        if not check.ok:
+            continue
+        if last_fired is not None and snap.minute - last_fired < config.cooldown_minutes:
+            continue
+        last_fired = snap.minute
+        line, odd, fair = alerts.market_at(_market_row(odds, at), config.target, check.side)
+        alert = AlertEvent(
+            rule_id=0,
+            match_id=match.id,
+            at=at,
+            minute=snap.minute,
+            home_goals=snap.home_goals,
+            away_goals=snap.away_goals,
+            message="",
+            side=check.side,
+            market=config.target,
+            line=line,
+            odd=odd,
+            fair=fair,
+        )
+        profit = alerts.settle(db, alert)
+        result.alerts += 1
+        if odd is not None:
+            result.with_odds += 1
+            if profit is not None:
+                result.settled += 1
+                result.profit += profit
+                result.wins += alerts._win_share(profit, odd)
+                result.odds.append(odd)
+                if fair is not None:
+                    result.probs.append(fair)
+        result.entries.append(
+            {
+                "match_id": match.id,
+                "minute": snap.minute,
+                "score": f"{snap.home_goals} × {snap.away_goals}",
+                "side": check.side,
+                "line": line,
+                "odd": odd,
+                "fair": fair,
+                "profit": profit,
+            }
+        )
+
+
+def replay(
+    db: Session,
+    config: alerts.RuleConfig,
+    since: datetime,
+    until: datetime,
+    leagues: list[str] | None = None,
+) -> ReplayResult:
+    """Replay da regra nos jogos encerrados com apito no período (e coletados pela API-Football)."""
+    with_snapshots = select(LiveSnapshot.match_id).where(LiveSnapshot.source == SOURCE).distinct()
+    query = (
+        select(Match)
+        .where(
+            Match.id.in_(with_snapshots),
+            Match.status == "finished",
+            Match.kickoff_utc >= since,
+            Match.kickoff_utc < until,
+        )
+        .order_by(Match.kickoff_utc, Match.id)
+    )
+    if leagues:
+        query = query.where(Match.league.in_(leagues))
+    result = ReplayResult()
+    for match in db.scalars(query):
+        replay_match(db, config, match, result)
+    return result

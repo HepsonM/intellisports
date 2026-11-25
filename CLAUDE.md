@@ -531,3 +531,15 @@ Wizard com barra de progresso, progresso salvo por usuário:
     Migração 0016.
   - **Próximo:** famílias de regras (escanteios, cartões, jogador, pré-live), cada uma com o seu mercado.
   - 456 testes no backend.
+- **25/11/2026, escanteios, regras-modelo, Diário e replay** (migrações 0016–0017):
+  - **Escanteios ao vivo:** próximo escanteio de cada time e linha asiática de escanteios, gravados nas odds ao
+    vivo. Viram mercados-alvo das regras.
+  - **7 regras-modelo** (4 de gols, 3 de escanteios), pedidas pelo usuário a partir de leituras comuns de
+    analistas. **Não testadas**; registradas e ativas. **N de tentativas: 15.**
+  - **Diário de entradas** (`/diario`, `services/journal.py`): cada disparo é uma entrada simulada de 1 unidade à
+    odd do minuto. Não é aposta no papel: não passa pelo Agente de Risco nem mexe na banca.
+  - **Replay** (`services/replay.py`): reprocessa uma regra minuto a minuto nos jogos gravados, só com o que se
+    sabia em cada minuto. **Cada variação nova soma 1 no N** (`rule_explorations`).
+  - **Próximo, pedido pelo usuário ("dinâmico e adaptável"):** laboratório com treino, validação em jogos novos e
+    promoção só do que se confirma.
+  - 464 testes no backend.

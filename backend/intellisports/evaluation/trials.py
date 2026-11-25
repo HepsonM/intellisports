@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from intellisports.evaluation import dataset, engine, metrics
 from intellisports.evaluation.config import TrialConfig, build_model
-from intellisports.models import AlertRule, BacktestRun, Observation, ProtocolRegistration, Trial
+from intellisports.models import AlertRule, BacktestRun, Observation, ProtocolRegistration, RuleExploration, Trial
 
 logger = logging.getLogger("intellisports.evaluation")
 
@@ -83,7 +83,10 @@ def trial_count(db: Session, user_id: uuid.UUID) -> int:
     questions = (observation.protocol or {}).get("questions", []) if observation is not None else []
     registered = db.scalars(select(ProtocolRegistration.protocol).where(ProtocolRegistration.user_id == user_id))
     later = sum(1 for protocol in registered if (protocol or {}).get("counts_in_n"))  # ex.: pressão v2
-    return tests + rules + sum(1 for q in questions if q.get("counts_in_n")) + later
+    explored = int(
+        db.scalar(select(func.count()).select_from(RuleExploration).where(RuleExploration.user_id == user_id)) or 0
+    )  # variações de regra testadas no replay
+    return tests + rules + sum(1 for q in questions if q.get("counts_in_n")) + later + explored
 
 
 def _sharpe_variance(db: Session, user_id: uuid.UUID, exclude: uuid.UUID) -> float | None:

@@ -573,6 +573,20 @@ class ProtocolRegistration(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class RuleExploration(Base):
+    """Uma variação de regra de alerta testada no replay. Cada configuração diferente é uma tentativa e soma no N
+    (regra 7): explorar parâmetros olhando o passado é tentar até achar."""
+
+    __tablename__ = "rule_explorations"
+    __table_args__ = (UniqueConstraint("user_id", "config_hash"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    config_hash: Mapped[str] = mapped_column(String(64))
+    config: Mapped[dict[str, Any]] = mapped_column(JSON)
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class LiveOdds(Base):
     """Odds ao vivo de um jogo coletado, uma foto por minuto (API-Football, `/odds/live`). **Só para estudo.**
 

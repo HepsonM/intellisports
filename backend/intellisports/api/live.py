@@ -13,6 +13,7 @@ from intellisports.models import AlertEvent, AlertRule, LiveOdds, LivePlayer, Li
 from intellisports.services import (
     alerts,
     api_football,
+    journal,
     live,
     live_insights,
     live_model,
@@ -20,6 +21,7 @@ from intellisports.services import (
     pressure,
     sportmonks,
 )
+from intellisports.services import replay as replay_service
 
 router = APIRouter(prefix="/api/live", tags=["live"])
 
@@ -797,6 +799,89 @@ def toggle_rule(rule_id: int, user: UserDep, db: DbDep) -> RuleView:
     rule.active = not rule.active
     db.commit()
     return _rule_view(db, rule)
+
+
+# --- Diário de entradas e replay -------------------------------------------------------------------------------------
+
+
+class EntryView(BaseModel):
+    id: int
+    at: datetime
+    rule_id: int
+    rule: str
+    match_id: int
+    league: str
+    home: str
+    away: str
+    minute: int
+    score: str
+    side: str | None
+    market: str | None
+    line: float | None
+    odd: float | None
+    fair: float | None
+    status: str
+    profit: float | None
+
+
+class JournalView(BaseModel):
+    entries: list[EntryView]
+    cumulative: dict[int, list[dict[str, Any]]]
+    rules: list[RuleView]
+
+
+@router.get("/journal")
+def journal_view(user: UserDep, db: DbDep, rule_id: int | None = None) -> JournalView:
+    rows = journal.entries(db, user.id, rule_id)
+    rules = db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.created_at))
+    return JournalView(
+        entries=[EntryView(**row.__dict__) for row in rows],
+        cumulative=journal.cumulative(rows),
+        rules=[_rule_view(db, r) for r in rules],
+    )
+
+
+class ReplayBody(BaseModel):
+    config: dict[str, Any]
+    since: datetime
+    until: datetime
+    leagues: list[str] | None = None
+
+
+class ReplayView(BaseModel):
+    summary: dict[str, Any]
+    entries: list[dict[str, Any]]
+    new_trial: bool
+    trials_in_n: int
+
+
+@router.post("/replay")
+def replay_rule(body: ReplayBody, user: UserDep, db: DbDep) -> ReplayView:
+    """Reprocessa uma regra nos jogos já gravados. Configuração nova (diferente das regras registradas e das já
+    exploradas) soma 1 no N."""
+    from intellisports.evaluation.trials import trial_count
+
+    try:
+        config = alerts.RuleConfig.model_validate(body.config)
+    except ValidationError as error:
+        message = error.errors()[0].get("msg", "Condições inválidas.").removeprefix("Value error, ")
+        fail(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_rule", message)
+    if body.until <= body.since:
+        fail(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_period", "O fim do período precisa vir depois do início.")
+    registered = {
+        replay_service.config_hash(alerts.RuleConfig.model_validate(r.config))
+        for r in db.scalars(select(AlertRule).where(AlertRule.user_id == user.id))
+    }
+    new_trial = False
+    if replay_service.config_hash(config) not in registered:
+        new_trial = replay_service.record_exploration(db, user.id, config, _now())
+    result = replay_service.replay(db, config, body.since, body.until, body.leagues)
+    return ReplayView(
+        summary=result.summary(),
+        entries=result.entries[-200:],
+        new_trial=new_trial,
+        trials_in_n=trial_count(db, user.id),
+    )
 
 
 @router.get("/alerts")

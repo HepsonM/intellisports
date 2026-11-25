@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/", label: "Painel" },
   { href: "/ao-vivo", label: "Ao vivo" },
+  { href: "/diario", label: "Diário de entradas" },
   { href: "/frequencias", label: "Frequências" },
   { href: "/apostas", label: "Sinais e apostas" },
   { href: "/banca", label: "Banca" },
