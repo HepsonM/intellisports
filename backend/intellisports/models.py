@@ -652,6 +652,13 @@ class AlertEvent(Base):
     home_goals: Mapped[int] = mapped_column(SmallInteger)
     away_goals: Mapped[int] = mapped_column(SmallInteger)
     message: Mapped[str] = mapped_column(Text)
+    # Mercado ao vivo no momento do disparo (odds ao vivo da API-Football, só estudo): para medir o que a regra teria
+    # rendido. Sem odd naquele minuto (mercado travado ou sem foto recente), ficam vazios.
+    side: Mapped[str | None] = mapped_column(String(4))
+    market: Mapped[str | None] = mapped_column(String(16))  # next_goal_side | over_main
+    line: Mapped[float | None] = mapped_column(Double)
+    odd: Mapped[float | None] = mapped_column(Double)
+    fair: Mapped[float | None] = mapped_column(Double)  # chance pelo mercado, sem margem
 
 
 # --- Notificações, Modo Automático e monitor dos componentes (Fase 8) --------------------------------------------

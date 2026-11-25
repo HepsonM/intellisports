@@ -526,6 +526,15 @@ const PRESSURE_SIDES: Record<AlertRuleConfig["pressure_side"], string> = {
   losing: "Quem está perdendo",
   none: "Sem condição de pressão",
 };
+const TARGETS: Record<AlertRuleConfig["target"], string> = {
+  next_goal_side: "Próximo gol do time em foco",
+  over_main: "Mais gols na linha principal",
+};
+const RED_CARDS: Record<AlertRuleConfig["red_card"], string> = {
+  any: "Tanto faz",
+  opponent_down: "Adversário com um a menos",
+  no_red: "Ninguém expulso",
+};
 
 function NumberField({
   label,
@@ -665,6 +674,65 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
           help="Do time pressionando, nos últimos 10 minutos."
         />
         <NumberField
+          label="Mín. chutes (10 min)"
+          value={c.min_shots_10}
+          onChange={(v) => set("min_shots_10", v)}
+          help="Todos os chutes do time em foco, inclusive para fora e bloqueados."
+        />
+        <NumberField
+          label="Mín. xG (10 min)"
+          value={c.min_xg_10}
+          onChange={(v) => set("min_xg_10", v)}
+          help="Qualidade das chances do time em foco. 0,3 já é uma chance clara."
+        />
+        <NumberField
+          label="Mín. posse nos últimos 5 min (%)"
+          value={c.min_possession_5}
+          onChange={(v) => set("min_possession_5", v)}
+          help="Território: o time em foco com a bola. 0 = não exige."
+        />
+        <label className="flex flex-col gap-1 text-sm">
+          Cartão vermelho
+          <select
+            value={c.red_card}
+            onChange={(e) => set("red_card", e.target.value as AlertRuleConfig["red_card"])}
+            className="bg-background min-h-11 rounded-lg border px-3"
+          >
+            {Object.entries(RED_CARDS).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <span className="text-muted-foreground text-xs">Em relação ao time em foco.</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={c.require_strong_pressure}
+            onChange={(e) => set("require_strong_pressure", e.target.checked)}
+            className="size-5"
+          />
+          Exigir Forte Pressão do time em foco
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Mercado para medir a regra
+          <select
+            value={c.target}
+            onChange={(e) => set("target", e.target.value as AlertRuleConfig["target"])}
+            className="bg-background min-h-11 rounded-lg border px-3"
+          >
+            {Object.entries(TARGETS).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <span className="text-muted-foreground text-xs">
+            No disparo, o sistema grava a odd ao vivo desse mercado e depois mostra o que a regra teria rendido.
+          </span>
+        </label>
+        <NumberField
           label="Silêncio entre alertas (min)"
           value={c.cooldown_minutes}
           onChange={(v) => set("cooldown_minutes", v)}
@@ -721,8 +789,30 @@ function RulesCard() {
                   <p className="text-muted-foreground text-xs">
                     {r.alerts} alerta(s).{" "}
                     {r.evaluated > 0
-                      ? `Gol nos ${d.follow_up_minutes} min seguintes em ${r.goal_after} de ${r.evaluated} (${formatPct(r.goal_after / r.evaluated, 0)}). Amostra pequena não prova nada.`
-                      : "Sem jogos encerrados com alerta: ainda não há taxa de acerto."}
+                      ? `Gol nos ${d.follow_up_minutes} min seguintes em ${r.goal_after} de ${r.evaluated} (${formatPct(r.goal_after / r.evaluated, 0)}).`
+                      : "Sem jogos encerrados com alerta ainda."}
+                  </p>
+                  <p className="text-xs">
+                    <span className="text-muted-foreground">Mercado: {TARGETS[r.target]}.</span>{" "}
+                    {r.settled > 0 ? (
+                      <>
+                        Acertou {fmt(r.wins, 1)} de {r.settled} ({formatPct(r.wins / r.settled, 0)}
+                        {r.market_prob !== null && `; o mercado dava ${formatPct(r.market_prob, 0)}`}) · odd média{" "}
+                        {r.avg_odd?.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ·{" "}
+                        <strong className={r.profit >= 0 ? "text-up" : "text-down"}>
+                          ROI {formatPct(r.profit / r.settled, 1)}
+                        </strong>{" "}
+                        <span className="text-muted-foreground">
+                          (1 unidade por alerta, à odd do disparo). Com menos de 100 alertas, é ruído.
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {r.with_odds > 0
+                          ? `${r.with_odds} alerta(s) com odd gravada, esperando o resultado.`
+                          : "Nenhum alerta com odd ao vivo ainda."}
+                      </span>
+                    )}
                   </p>
                 </div>
                 <Button

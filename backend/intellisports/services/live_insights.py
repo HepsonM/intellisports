@@ -55,7 +55,7 @@ def _delta(previous: Any, snap: Any, side: str, key: str) -> int:
 
 def last_players(snapshots: list[Any]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     """Jogadores e formações da foto mais recente que os trouxe."""
-    for snap in sorted(snapshots, key=lambda s: (s.minute, s.captured_at), reverse=True):
+    for snap in list(reversed(sorted(snapshots, key=lambda s: s.minute))):
         players = _players(snap)
         if players:
             formation = (snap.stats or {}).get("formation")
@@ -83,7 +83,7 @@ def shooters(
 
 def actions(snapshots: list[Any]) -> list[Action]:
     """Lances novos entre fotos consecutivas. Primeira foto depois do minuto 5: vira só linha de base."""
-    ordered = sorted(snapshots, key=lambda s: (s.minute, s.captured_at))
+    ordered = sorted(snapshots, key=lambda s: s.minute)
     if not ordered:
         return []
     out: list[Action] = []
@@ -112,7 +112,7 @@ def actions(snapshots: list[Any]) -> list[Action]:
 
 def recent_possession(snapshots: list[Any]) -> list[tuple[int, float]]:
     """(minuto, posse do mandante nos ~5 minutos anteriores, em %)."""
-    ordered = [s for s in sorted(snapshots, key=lambda s: (s.minute, s.captured_at)) if _has(s, "possession")]
+    ordered = [s for s in sorted(snapshots, key=lambda s: s.minute) if _has(s, "possession")]
     out: list[tuple[int, float]] = []
     for j, snap in enumerate(ordered):
         earlier = [s for s in ordered[:j] if s.minute <= snap.minute - RECENT_POSSESSION_MINUTES]
@@ -176,7 +176,7 @@ def _value_at(snaps: list[Any], minute: int, side: str, key: str) -> float:
 
 def windows(snapshots: list[Any], series: list[pressure.PressurePoint]) -> list[dict[str, Any]]:
     """Números por período, só com o que aconteceu dentro dele."""
-    snaps = sorted(snapshots, key=lambda s: (s.minute, s.captured_at))
+    snaps = sorted(snapshots, key=lambda s: s.minute)
     if not snaps:
         return []
     last = snaps[-1].minute

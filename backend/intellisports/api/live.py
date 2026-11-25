@@ -712,6 +712,13 @@ class RuleView(BaseModel):
     alerts: int
     evaluated: int
     goal_after: int
+    target: str
+    with_odds: int
+    settled: int
+    wins: float
+    profit: float
+    avg_odd: float | None
+    market_prob: float | None
 
 
 class RulesView(BaseModel):
@@ -733,6 +740,13 @@ def _rule_view(db: Any, rule: AlertRule) -> RuleView:
         alerts=s.alerts,
         evaluated=s.evaluated,
         goal_after=s.goal_after,
+        target=alerts.RuleConfig.model_validate(rule.config).target,
+        with_odds=s.with_odds,
+        settled=s.settled,
+        wins=s.wins,
+        profit=round(s.profit, 3),
+        avg_odd=s.avg_odd,
+        market_prob=s.market_prob,
     )
 
 

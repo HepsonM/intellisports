@@ -647,6 +647,12 @@ export type AlertRuleConfig = {
   pressure_minutes: number;
   min_shots_on_10: number;
   min_corners_10: number;
+  min_shots_10: number;
+  min_xg_10: number;
+  min_possession_5: number;
+  red_card: "any" | "opponent_down" | "no_red";
+  require_strong_pressure: boolean;
+  target: "next_goal_side" | "over_main";
   cooldown_minutes: number;
 };
 
@@ -660,6 +666,13 @@ export type AlertRuleView = {
   alerts: number;
   evaluated: number;
   goal_after: number;
+  target: AlertRuleConfig["target"];
+  with_odds: number;
+  settled: number;
+  wins: number;
+  profit: number;
+  avg_odd: number | null;
+  market_prob: number | null;
 };
 
 export type AlertRules = {
