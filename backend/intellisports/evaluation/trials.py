@@ -83,9 +83,20 @@ def trial_count(db: Session, user_id: uuid.UUID) -> int:
     questions = (observation.protocol or {}).get("questions", []) if observation is not None else []
     registered = db.scalars(select(ProtocolRegistration.protocol).where(ProtocolRegistration.user_id == user_id))
     later = sum(1 for protocol in registered if (protocol or {}).get("counts_in_n"))  # ex.: pressão v2
-    explored = int(
-        db.scalar(select(func.count()).select_from(RuleExploration).where(RuleExploration.user_id == user_id)) or 0
-    )  # variações de regra testadas no replay
+    # Variações de regra testadas no replay ou no laboratório. A que depois virou regra registrada (ex.: promovida
+    # pelo laboratório) já conta como regra: não conta duas vezes.
+    from intellisports.services.alerts import RuleConfig
+    from intellisports.services.replay import config_hash
+
+    rule_hashes = {
+        config_hash(RuleConfig.model_validate(config))
+        for config in db.scalars(select(AlertRule.config).where(AlertRule.user_id == user_id))
+    }
+    explored = sum(
+        1
+        for digest in db.scalars(select(RuleExploration.config_hash).where(RuleExploration.user_id == user_id))
+        if digest not in rule_hashes
+    )
     return tests + rules + sum(1 for q in questions if q.get("counts_in_n")) + later + explored
 
 

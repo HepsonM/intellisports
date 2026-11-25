@@ -884,6 +884,14 @@ def replay_rule(body: ReplayBody, user: UserDep, db: DbDep) -> ReplayView:
     )
 
 
+@router.get("/lab")
+def lab_view(user: UserDep, db: DbDep) -> dict[str, Any]:
+    """Laboratório: protocolo, jogos prontos para o treino e os ciclos (candidatas, validação e veredito)."""
+    from intellisports.services import lab
+
+    return lab.view(db, user.id, _now())
+
+
 @router.get("/alerts")
 def recent_alerts(user: UserDep, db: DbDep) -> list[AlertView]:
     rules = {r.id: r.name for r in db.scalars(select(AlertRule).where(AlertRule.user_id == user.id))}

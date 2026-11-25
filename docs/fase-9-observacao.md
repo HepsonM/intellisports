@@ -240,3 +240,22 @@ criados como "World"); só afeta o nome e o histórico na tabela de frequências
   mercado (Inter × Stuttgart, minuto 11).
 - **Pergunta que essas odds permitem testar** (exige pré-registro novo, +1 no N): quando a pressão está alta, a odd do
   próximo gol ainda paga mais do que deveria, depois da margem?
+
+## 11. Alertas com mercado, Diário, replay e laboratório adaptativo (25/11/2026)
+
+Decisão do usuário: só a API-Football (nenhuma fonte paga nova); índice e alertas próprios, provados contra o mercado.
+
+- **Alertas** (`services/alerts.py`):
+  - **condições do time em foco:** pressão sustentada, chutes, chutes no gol, escanteios e xG (10 min), posse (5 min),
+    vermelho e Forte Pressão;
+  - **mercado-alvo:** próximo gol, mais gols na linha, próximo escanteio ou mais escanteios na linha asiática;
+  - **no disparo,** a odd ao vivo do minuto (travada ou velha não vale) e a chance sem margem ficam gravadas;
+  - **liquidação:** próximo gol pelos eventos; próximo escanteio pelas fotos (dois escanteios entre fotos contam como
+    devolvida); linhas pela liquidação asiática do Avaliador.
+- **Regras-modelo:** 7 leituras comuns de analistas (4 de gols e 3 de escanteios), registradas a pedido do usuário e
+  marcadas como não testadas.
+- **Diário** (`/diario`): cada disparo vira uma entrada simulada de 1 unidade; resultado por regra e lucro acumulado.
+- **Replay** (`services/replay.py`): reprocessa regras minuto a minuto nos jogos gravados, só com o que se sabia em cada
+  minuto; cada variação nova soma no N (`rule_explorations`).
+- **Laboratório adaptativo** (`services/lab.py`): variações → treino no passado → 3 candidatas congeladas → validação
+  só em jogos novos → aprovação com correção pelos candidatos → promoção. Protocolo congelado com hash por ciclo.

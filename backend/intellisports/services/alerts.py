@@ -241,6 +241,7 @@ def check(
     snapshots: list[LiveSnapshot],
     points: list[pressure.PressurePoint],
     events: list[LiveEvent] | None = None,
+    possession: list[tuple[int, float]] | None = None,
 ) -> Check:
     if not snapshots:
         return Check(False, None, "sem fotos")
@@ -269,7 +270,8 @@ def check(
         sides = ["home", "away"]
     else:
         sides = [config.pressure_side]
-    possession = live_insights.recent_possession(snapshots)
+    if possession is None:  # o replay passa já calculada (é a mesma lista cortada no minuto)
+        possession = live_insights.recent_possession(snapshots)
     strong = live_insights.strong_pressure(points) if config.require_strong_pressure else None
     for side in sides:
         other = "away" if side == "home" else "home"

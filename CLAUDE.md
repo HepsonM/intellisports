@@ -543,3 +543,15 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Próximo, pedido pelo usuário ("dinâmico e adaptável"):** laboratório com treino, validação em jogos novos e
     promoção só do que se confirma.
   - 464 testes no backend.
+- **25/11/2026, laboratório adaptativo** (`services/lab.py`, migração 0018; aba no Diário). Pedido pelo usuário;
+  protocolo v1 congelado com hash em cada ciclo:
+  - **Variações:** grade por regra ativa (pressão ±10 e sinal principal ±1, até 9). Cada variação nova soma 1 no
+    N, e a promovida a regra não conta duas vezes.
+  - **Treino:** nos jogos anteriores ao ciclo (150+ com odds ao vivo). Seleção: 30+ entradas, lucro médio > 0, as 3
+    melhores pelo limite inferior.
+  - **Validação:** só em jogos depois do início do ciclo (100 entradas ou 8 semanas).
+  - **Aprovação:** teste t unilateral do lucro por entrada, p < 0,05/3.
+  - **Promoção:** a aprovada vira a regra "Lab · …".
+  - Roda 1×/dia entre 07 e 10 UTC. Replay otimizado: 4 ms por variação por jogo.
+  - Em 25/11, 11 de 150 jogos prontos para o primeiro treino.
+  - 468 testes no backend.

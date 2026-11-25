@@ -47,6 +47,8 @@ CLOSING_NOT_BEFORE_HOUR_UTC = 6  # madrugada no Brasil e na Europa: nenhum jogo 
 CSV_EVERY = timedelta(hours=84)
 CSV_DELAY_SECONDS = 4.0
 LIVE_SCHEDULE_EVERY = timedelta(hours=6)  # 2 requisições da API-Football (hoje e amanhã)
+LAB_EVERY = timedelta(hours=20)
+LAB_HOURS_UTC = range(7, 10)  # madrugada no Brasil e manhã na Europa: nenhum jogo coletado para atrasar
 FIXTURES_MAX_AGE_SECONDS = 12 * 3600
 SETTLE_AFTER = timedelta(hours=3)  # o histórico da OddsPapi só atende jogos encerrados há 3 h
 
@@ -63,6 +65,7 @@ JOBS = (
     Job("closing", "Fechamento da Pinnacle (OddsPapi)", CLOSING_EVERY),
     Job("csv", "CSVs da temporada atual (football-data.co.uk)", CSV_EVERY),
     Job("live_schedule", "Agenda do ao vivo, 11 competições (API-Football Pro)", LIVE_SCHEDULE_EVERY),
+    Job("lab", "Laboratório das regras de alerta (treino e validação)", LAB_EVERY),
 )
 
 
@@ -73,6 +76,8 @@ def last_run(db: Session, name: str) -> JobRun | None:
 def is_due(db: Session, job: Job, now: datetime) -> bool:
     run = last_run(db, job.name)
     if job.name == "closing" and now.astimezone(UTC).hour < CLOSING_NOT_BEFORE_HOUR_UTC:
+        return False
+    if job.name == "lab" and now.astimezone(UTC).hour not in LAB_HOURS_UTC:
         return False
     return run is None or now - as_utc(run.last_run_at) >= job.every
 
@@ -255,6 +260,10 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                 from intellisports.services import live_feed  # tardia: evita ciclo com o ao vivo
 
                 detail = live_feed.run_schedule(db, settings, now)
+            elif job.name == "lab":
+                from intellisports.services import lab
+
+                detail = lab.run(db, now)
             else:
                 detail = run_csv(db, now)
             record(db, job.name, now, True, detail)

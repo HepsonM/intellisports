@@ -6,6 +6,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { ChartGuide } from "@/components/chart-guide";
 import { type ChartColors, EChart } from "@/components/echart";
+import { LabCard } from "@/components/live/lab-card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
@@ -468,6 +469,7 @@ export default function JournalPage() {
               )}
             </CardContent>
           </Card>
+          <LabCard />
           <Card>
             <CardHeader>
               <CardTitle>Replay: testar uma variação nos jogos gravados</CardTitle>

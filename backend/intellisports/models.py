@@ -587,6 +587,26 @@ class RuleExploration(Base):
     first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class LabCycle(Base):
+    """Um ciclo do laboratório adaptativo das regras de alerta: treino nos jogos anteriores, candidatas congeladas e
+    validação só nos jogos depois do início do ciclo. Protocolo congelado com hash; nada é apagado."""
+
+    __tablename__ = "lab_cycles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(12))  # validating | finished
+    train_games: Mapped[int] = mapped_column(Integer)
+    variations: Mapped[int] = mapped_column(Integer)
+    new_trials: Mapped[int] = mapped_column(Integer)
+    protocol: Mapped[dict[str, Any]] = mapped_column(JSON)
+    protocol_hash: Mapped[str] = mapped_column(String(64))
+    candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class LiveOdds(Base):
     """Odds ao vivo de um jogo coletado, uma foto por minuto (API-Football, `/odds/live`). **Só para estudo.**
 
