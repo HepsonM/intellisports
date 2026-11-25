@@ -1,0 +1,514 @@
+# IntelliSports.AI — Laboratório de agentes de IA e modelos estatísticos para o mercado de futebol (DEMO)
+
+## Visão geral
+
+Sistema de **estudo** do mercado de apostas esportivas em futebol, com agentes especialistas, modelos estatísticos e
+machine learning. Objetivo: aprender e testar, com rigor estatístico, se existe vantagem real (valor) em algum mercado,
+usando **banca fictícia** (apostas no papel, registradas com a odd do momento). Nunca dinheiro real nesta fase.
+
+Ligas iniciais: **Premier League (Inglaterra), Serie A (Itália), La Liga (Espanha), Bundesliga (Alemanha) e
+Brasileirão Série A**. O Brasileirão entra como dado histórico e de teste; a temporada 2026 está nas 3 últimas rodadas
+(novembro de 2026), então a observação ao vivo dele começa de verdade em 2027.
+
+Como conduzir o trabalho aqui:
+
+- Construir em fases, **uma de cada vez**, explicando o porquê de cada decisão, rodando e testando o que for construído.
+- **Esperar o ok do usuário antes de iniciar a próxima fase.**
+- O usuário é desenvolvedor, conhece modelagem de probabilidade e já construiu o IntelliQuant (cripto) com esta mesma
+  filosofia: usar analogias com odds, calibração e modelos estatísticos.
+- Idioma: conversa, documentação e textos do sistema em português; código (identificadores) em inglês.
+- Atualizar a seção "Status" deste arquivo ao final de cada fase.
+
+## Projeto irmão (referência de arquitetura)
+
+O IntelliQuant (`C:\Agencia IntelliSocialMidia\IntelliQuant`) é um laboratório de trading de cripto com a mesma
+filosofia. Use-o como **referência de padrões** (estrutura de pastas, autenticação com 2FA, cofre de credenciais,
+Docker Compose, painel, glossário, Professor, notificações, Avaliador com walk-forward e contagem de tentativas).
+
+- **Somente leitura.** Nunca alterar, importar, rodar migrações ou parar serviços do IntelliQuant: ele está em
+  observação congelada até 11/02/2027. Copiar padrões para este repositório, adaptando.
+- Portas diferentes para os dois rodarem juntos: o IntelliQuant usa API 18000, painel 3000, Postgres e Redis do Compose
+  dele. Aqui: **API 18100, painel 3100**, Postgres e Redis com portas e nome de projeto Compose próprios
+  (`name: intellisports`). As portas 8000 e 8010 estão ocupadas e a faixa 55355–55854 é reservada pelo Windows.
+
+## Regras inegociáveis
+
+1. **Somente banca fictícia, por enquanto.** Toda aposta é registrada no papel, com a odd disponível no momento do
+   sinal. O modo real existe apenas como flag (`BETTING_MODE=paper`); qualquer outro valor falha com erro explícito.
+   O objetivo de longo prazo do usuário é operar com dinheiro real **no mesmo esquema do IntelliQuant**: só depois da
+   observação (Fase 9) mostrar valor consistente, com relatório honesto, decisão explícita do usuário, operador
+   autorizado no Brasil e sob os mesmos limites de risco. Até lá, nenhuma integração de envio de apostas.
+   **Atenção (21/11/2026):** a MP 1.394/2026 proibiu as apostas de quota fixa no Brasil e extinguiu as autorizações
+   (ver `docs/fase-0-fundamentos.md`). Hoje não existe operador autorizado; o modo real fica sem caminho legal até a MP
+   caducar, ser rejeitada ou alterada (prazo de vigência: 04/03/2027). Reverificar antes de qualquer conversa sobre isso.
+2. **Chaves só no `.env` ou criptografadas no banco** (cadastro pela interface, chave mestra só no `.env`). Nunca no
+   código, no Git, em logs ou em respostas da API (sempre mascaradas, ex.: `****a1b2`).
+3. **O LLM não decide** probabilidade, valor da aposta, mercado ou momento. Probabilidades vêm de modelos
+   quantitativos testáveis; o LLM lê notícias e escalações, contextualiza e explica.
+4. **Toda aposta passa pelo Agente de Risco da banca**, com regras fixas no código e poder de veto:
+   - máximo de **1% da banca por aposta** (Kelly fracionado, no máximo 1/4 de Kelly, e nunca acima do teto);
+   - limite de **perda diária de 3%** e de **queda total (drawdown) de 15%**, que pausam o sistema;
+   - no máximo 1 aposta por mercado por jogo e um limite de exposição por rodada;
+   - faixa de odds permitida (ex.: 1,40 a 5,00), para evitar o viés das zebras e das odds baixas demais;
+   - kill switch manual sempre visível.
+   Os tetos são constantes no código (`risk_limits.py`); o usuário só pode **apertá-los**.
+5. **Jogo responsável faz parte do produto.** Proibido martingale, "recuperar perdas", aumentar a aposta depois de
+   perder ou qualquer recurso que incentive apostar mais. Pausa obrigatória depois de um stop diário. Exibir sempre
+   que a maioria dos apostadores perde dinheiro por causa da margem das casas.
+6. **Provar valor fora da amostra e depois da margem.** O baseline é o **próprio mercado**: a probabilidade implícita na
+   odd de fechamento, sem a margem. Métricas obrigatórias: **CLV** (odd apostada contra a de fechamento), ROI,
+   calibração (Brier, log loss, curva de calibração) e significância. Componente que não prova fica desligado.
+7. **Pré-registro e contagem de tentativas.** Toda estratégia, regra de alerta ou modelo testado é registrado antes
+   (hipótese, mercados, período, critério de aprovação) e soma no **N de tentativas**, que é descontado (Deflated
+   Sharpe, teste de White ou equivalente). Regras de alerta inventadas olhando o histórico também contam.
+8. **Honestidade:** se algo não tem expectativa positiva depois da margem, dizer isso claramente. "Acerta muito" não é
+   "dá lucro".
+9. **Testes automatizados nas partes críticas:** remoção da margem e probabilidade implícita, Kelly e regras de risco,
+   bloqueio do modo real, ausência de vazamento (features pré-jogo só com dados anteriores ao apito; ao vivo, só até o
+   minuto atual), cálculo de CLV.
+10. **Lei e termos de uso.** Desde a MP 1.394, de 25/09/2026, a exploração, a oferta, a intermediação e a
+    publicidade de apostas de quota fixa são **proibidas** no Brasil. A MP revogou a maior parte da Lei 14.790/2023 e
+    está em vigor até 04/03/2027 se não for votada (verificado em 21/11/2026). Por isso o sistema é só uma ferramenta
+    pessoal de estudo: nada de links, logos ou códigos de afiliado de casas de apostas, e nada de publicar sinais.
+    **Confirmar em fonte oficial** ao escrever qualquer conteúdo legal ou tributário e exibir a data da verificação.
+    Respeitar os termos de uso de cada fonte de dados (nada de raspagem proibida). Público: maiores de 18 anos.
+
+## Arquitetura de agentes
+
+| Agente | Responsabilidade |
+|---|---|
+| Dados | Calendário, resultados, tabelas, escalações, estatísticas por jogo (finalizações, xG, escanteios, cartões), eventos ao vivo e histórico de odds das 5 ligas |
+| Odds e Mercado | Converte odds em probabilidade implícita, remove a margem (método proporcional, Shin ou power), acompanha o movimento das linhas e grava a odd de fechamento |
+| Modelos pré-jogo | Elo/rating de força, Poisson e Dixon-Coles, modelos com xG; probabilidade de cada resultado (1X2, gols, ambos marcam, handicap asiático) com intervalo |
+| Modelo ao vivo | Atualiza as probabilidades minuto a minuto com placar, tempo restante, expulsões e pressão (Poisson com intensidade variável no tempo) |
+| Pressão | Índice de momento por time e por minuto (ataques perigosos, finalizações, escanteios, xG, toques na área, se disponíveis), com decaimento exponencial; os pesos começam como hipótese e só valem depois de testados (a pressão prevê o próximo gol?) |
+| Valor | Compara a probabilidade do modelo com a do mercado sem margem; só gera sinal quando a vantagem supera a margem e uma folga mínima. Cada sinal tem força e justificativa em português |
+| Notícias e Escalações (LLM) | Lesões, suspensões, rodízio, escalação confirmada, contexto (jogo decisivo, clássico, sequência de jogos, motivação no fim da temporada); gera contexto e features avaliáveis. Nunca decide. A situação na tabela (o que cada time ainda disputa) é calculada pelos dados, não pelo LLM; o LLM só cobre o que está em texto (desfalques, rodízio anunciado) |
+| Risco da banca (regras fixas) | Tamanho da aposta, limites diários e de queda, exposição por rodada, faixa de odds, veto e kill switch |
+| Alertas | Motor de regras definidas pelo usuário (ex.: "minuto 60–80, 0 a 0, pressão do mandante acima de X por 10 min → avisar"), com período de silêncio e, quando houver histórico, a taxa de acerto e o ROI que a regra teria tido |
+| Avaliador | Backtest com odds históricas e margem real, walk-forward por temporada, CLV, calibração, consistência por liga e mercado (e reta final da temporada separada do resto), contagem de tentativas e alerta de overfitting e vazamento |
+| Professor | Explicação didática em português de cada sinal, alerta e resultado; resumos por rodada e semanais |
+
+Fluxo: `Dados → Modelos (pré-jogo / ao vivo) → Valor (contra o mercado sem margem) → Contexto (Notícias) → Risco (veto) →
+Aprovação manual ou Automático (sempre no papel) → Registro → Avaliador/Professor`.
+
+**Modos:** Aprovação (padrão: um clique no painel registra a aposta no papel) e Automático (no papel, sempre sob o
+Agente de Risco, kill switch sempre visível).
+
+**Mercados, em ordem:** 1X2, mais/menos 2,5 gols e handicap asiático (os mais líquidos, com odds de fechamento
+confiáveis); depois ambos marcam; escanteios e cartões só no fim, se houver dados bons de odds.
+
+## Dados (confirmar preço, cobertura e termos na Fase 0)
+
+Orçamento inicial do usuário: **R$ 1.000** para começar (21/11/2026). Gastar o mínimo até o modelo provar valor;
+**pedir aprovação antes de qualquer assinatura** e registrar o custo mensal no Status.
+
+| Uso | Fonte | Custo (pesquisa de 21/11/2026, confirmar) | Quando |
+|---|---|---|---|
+| Histórico de resultados e odds, incluindo fechamento | football-data.co.uk | Grátis | Fase 2 |
+| Calendário, resultados e tabela da temporada atual (API REST, token próprio) | football-data.org | Grátis: 12 competições (inclui as 5 ligas), 10 req/min, placar e calendário com atraso, **sem odds**; add-on de odds € 15/mês, ML Pack Light € 29 (10 temporadas) | Fase 1 (cofre) e Fase 2 |
+| Calendário, escalações, estatísticas, eventos ao vivo e odds | API-Football (API-Sports) | Grátis 100 req/dia; Pro US$ 19/mês (7.500/dia); Ultra US$ 29/mês (75.000/dia); todos os planos com todas as ligas | Grátis na Fase 2; Pro/Ultra na Fase 7 |
+| Odds de várias casas ao vivo e históricas | The Odds API | Grátis 500 créditos/mês; US$ 30/mês (20 mil); US$ 59/mês (100 mil). Histórico custa ~10× | Fase 4 (testar no grátis) e Fase 7 |
+| Alternativa com dados mais ricos (xG etc.) | Sportmonks | Planos de ~€ 29 a € 129/mês, teste grátis de 14 dias | Só se a API-Football não bastar |
+| xG histórico | Fontes públicas das grandes ligas europeias | Verificar termos | Fase 2 |
+
+**Verificação da Fase 0 (21/11/2026; detalhes em `docs/fase-0-fundamentos.md`):**
+
+- O football-data **perdeu a Pinnacle**. A coluna `PSCH` fica vazia na Premier League a partir de 17/01/2026, não
+  existe em 2026/27 e está zerada no Brasil em 2026. No Brasil, o football-data só tem 1X2 de fechamento.
+- **Fontes aprovadas pelo usuário em 21/11/2026, custo R$ 0:**
+  - Histórico até 2025: football-data.co.uk, CSVs baixados por script lento.
+  - Histórico de 2026 com Pinnacle e Betfair: OddsPapi grátis. O endpoint `/v4/historical-odds` não gasta cota, mas
+    só atende jogos encerrados, aceita até 3 casas por chamada, exige 5 s entre chamadas e para de responder quando a
+    cota mensal de 250 acaba. O código guarda uma reserva da cota.
+  - Jogos do dia: football-data.org, com o token do usuário.
+  - Odds atuais e fechamento daqui para frente: The Odds API grátis. O sistema grava cada foto no próprio banco.
+  - **Descartadas:**
+    - APIs de casas e exchanges (Betfair, Matchbook, Pinnacle), porque exigem conta numa casa de apostas, inviável
+      com a MP 1.394;
+    - revendedores que raspam sites.
+  - Itens a testar no início da Fase 2:
+    - IDs das ligas na OddsPapi;
+    - IDs dos mercados (mais/menos 2,5 e handicap asiático);
+    - nome da Pinnacle na OddsPapi (`pinnacle` ou `pinnacle+30`);
+    - se a OddsPapi tem histórico grátis anterior a 2026;
+    - se o mercado de handicap da The Odds API traz o handicap asiático da Pinnacle;
+    - comparação das odds da OddsPapi com o football-data.co.uk.
+- **Decisões padrão aceitas para a Fase 1:**
+  - verde-gramado como cor de destaque provisória;
+  - `git init` sem commits, que só acontecem quando o usuário pedir;
+  - Postgres na porta 15433 e Redis na 16380.
+- **Referência de fechamento:** Pinnacle até ~jun/2025. Depois disso, Betfair Exchange (`BFEC*`) e média do mercado
+  (`AvgC*`). O CLV é sempre reportado separado por referência.
+- A API-Football guarda só 7 dias de odds, então o fechamento terá de ser gravado por nós.
+- A The Odds API tem `pinnacle` e `betfair_ex_eu` (região `eu`), as 5 ligas, e histórico desde jun/2020.
+- **xG histórico com licença limpa e grátis não existe:** o Understat só por raspagem e o FBref proíbe o uso em
+  modelos. O football-data tem `HxG`/`AxG` da Premier League e da La Liga desde 2026/27.
+
+**Sem raspagem de Sofascore, FotMob, Flashscore e afins:** não há API oficial, os dados são licenciados de terceiros,
+os termos dessas fontes costumam proibir raspagem, e a raspagem quebra com bloqueios. Usar só fontes com licença ou
+termos que permitam o uso.
+
+## Stack
+
+Igual ao IntelliQuant, para reaproveitar padrões:
+
+- **Backend:** Python 3.12 com uv; FastAPI + Pydantic v2; SQLAlchemy 2 + Alembic; pandas/numpy, scipy, statsmodels;
+  tarefas periódicas e ao vivo com Redis (fila, cache e pub/sub).
+- **Autenticação:** Argon2, JWT de curta duração com refresh token em cookie httpOnly, 2FA opcional (TOTP), limite de
+  tentativas.
+- **Logs:** JSON estruturado, sem dados sensíveis.
+- **ML:** scikit-learn, LightGBM, SHAP, MLflow; Optuna sempre dentro do walk-forward, com contagem de tentativas.
+  Regressão logística e gradient boosting antes de redes neurais. Treino local.
+- **Banco:** PostgreSQL + TimescaleDB (eventos ao vivo e histórico de odds); Redis.
+- **Frontend:** Next.js (App Router) + TypeScript estrito; Tailwind CSS + shadcn/ui; Lucide; TanStack Query; Zustand se
+  precisar; React Hook Form + Zod; WebSocket para placar, pressão, odds e alertas.
+- **Gráficos:** Apache ECharts para o gráfico de pressão (linha por time ao longo dos 90 minutos, com marcadores de
+  gol, cartão e substituição), probabilidades ao vivo, banca, drawdown e calibração.
+- **LLM:** API do Claude (SDK oficial `anthropic`) para Notícias/Escalações e Professor, com orçamento mensal definido
+  pelo usuário.
+- **Infra:** Docker Compose com perfis `dev` e `prod`, limites de memória/CPU. 100% local (Windows + Docker
+  Desktop/WSL2) até o usuário pedir a nuvem.
+- **Qualidade:** Ruff, mypy nas partes críticas, pytest; pre-commit com verificação de segredos; GitHub Actions.
+
+## Identidade visual
+
+- Mesmo estilo "terminal" moderno do IntelliQuant, tema escuro padrão com opção clara; tokens de base iguais (fundo
+  `#0E1220`, barra `#0A0D18`, painel `#181D2E`, texto `#ECEEF5`, secundário `#A0A7BA`). Cor de destaque própria do
+  IntelliSports.AI a definir com o usuário (provisória: um verde de gramado). Inter e Space Grotesk.
+- Tela principal: lista de jogos do dia por liga; cartão do jogo com probabilidades do modelo × mercado, valor, e "Por
+  que este sinal chegou até você"; tela ao vivo com o gráfico de pressão, placar, probabilidades minuto a minuto e
+  alertas; banca, histórico de apostas no papel, CLV e calibração.
+- **Autoexplicativo para quem nunca apostou:** todo termo (odd decimal, probabilidade implícita, margem, valor, CLV,
+  Kelly, handicap asiático, xG, variância) ligado ao glossário; todo gráfico com "Como ler este gráfico"; toda regra
+  ajustável diz o que acontece se aumentar ou diminuir.
+- Responsivo: no celular, jogos ao vivo, alertas, aprovar/rejeitar e kill switch.
+- Estados de carregamento, vazio e erro em todas as telas.
+
+## Fases
+
+| # | Fase | Status |
+|---|---|---|
+| 0 | Fundamentos: verificação legal (fonte oficial e data), fontes de dados (custo, cobertura, termos), jogo responsável, conceitos (odds, margem, valor, CLV) | Concluída (21/11/2026) |
+| 1 | Base: estrutura, Docker Compose, banco, autenticação, cofre de credenciais, painel vazio e estrutura do onboarding | Concluída (21/11/2026) |
+| 2 | Dados históricos: resultados, estatísticas, xG e odds (com fechamento) das 5 ligas, ~10 temporadas quando houver | Concluída (22/11/2026) |
+| 3 | Motor de avaliação: backtest de apostas com margem real, CLV, calibração, walk-forward, pré-registro e N | Concluída (23/11/2026) |
+| 4 | Modelos pré-jogo (Elo, Poisson/Dixon-Coles, xG) contra o mercado → **veredito honesto sobre valor** | Concluída (23/11/2026) |
+| 5 | Agente de Risco da banca, apostas no papel e Modo Aprovação | Concluída (23/11/2026) |
+| 6 | Notícias/Escalações (LLM) e Professor | Concluída (23/11/2026) |
+| 7 | Ao vivo: dados em tempo real, modelo ao vivo, gráfico de pressão e motor de alertas (com aprovação do custo dos dados) | Concluída no plano grátis (24/11/2026) |
+| 8 | ML (meta-modelos, calibração, SHAP, drift), painel completo, notificações e Modo Automático (no papel) | Concluída (24/11/2026) |
+| 9 | Observação no papel (pelo menos 3 meses ou meia temporada) e relatório honesto | Em andamento (iniciada em 24/11/2026; relatório a partir de 23/02/2027) |
+| 10 | Nuvem e qualquer discussão sobre dinheiro real (somente quando o usuário pedir) | Pendente |
+
+## Onboarding "Começando do Zero"
+
+Wizard com barra de progresso, progresso salvo por usuário:
+
+1. Conceitos mínimos: odd decimal, probabilidade implícita, margem da casa, valor, variância; mini-quiz.
+2. Por que a maioria perde: margem, viés de confirmação, "recuperar perdas"; jogo responsável e onde pedir ajuda.
+3. Lei no Brasil: a proibição da MP 1.394/2026, o que ela significa para o apostador, o regime anterior (Lei
+   14.790/2023, `.bet.br`, imposto sobre prêmios) e idade mínima. Confirmar em fonte oficial e mostrar a data.
+4. Banca: o que é, por que separar, Kelly fracionado com exemplo numérico.
+5. Conectar fontes de dados (chaves pelo cofre, botão de teste).
+6. Chave da API do Claude (limite de gastos, botão de teste).
+7. Primeiro backtest guiado: rodar um modelo e interpretar ROI, CLV e calibração.
+8. Primeira aposta no papel guiada: sinal, valor, tamanho e registro.
+9. Ao vivo: ler o gráfico de pressão e criar a primeira regra de alerta.
+
+## Convenções de código
+
+- Python 3.12 com type hints; pacote em `backend/intellisports/` (`api/`, `services/`, `security/`, `models/`,
+  `risk_limits.py`), testes em `backend/tests/`, scripts em `backend/scripts/`, migrações em `backend/alembic/`.
+- Dependências com versões fixas (`uv.lock`, `package-lock.json`).
+- Erros da API: `{"detail": {"code", "message"}}` com mensagem em português; nunca repassar texto de exceções externas.
+- Configuração via `get_settings()`; segredos como `SecretStr`.
+- Horários gravados em UTC; exibidos em Brasília.
+- Features e rótulos nunca usam dados futuros; todo split é temporal (por data do jogo).
+- Windows: o caminho do projeto tem espaços. Sempre usar aspas em scripts e volumes do Docker.
+
+## Status e decisões
+
+- **21/11/2026:** projeto definido a partir de uma conversa no IntelliQuant. Ligas escolhidas pelo usuário.
+  Decisões: orçamento inicial de R$ 1.000 para dados e API; começar com dados históricos gratuitos; dados pagos só
+  quando a fase precisar e com aprovação; pré-jogo antes do ao vivo; dinheiro real no futuro, no mesmo esquema do
+  IntelliQuant (bloqueado por padrão, só depois da observação e com decisão do usuário).
+- **21/11/2026, Fase 0 concluída** (`docs/fase-0-fundamentos.md`):
+  - **Lei:** a MP 1.394/2026 proíbe as apostas de quota fixa no Brasil. O estudo no papel, de uso pessoal, continua
+    compatível. Dinheiro real não tem caminho legal hoje; reverificar depois de 04/03/2027.
+  - **Dados:** fases 0 a 4 a custo zero (football-data e The Odds API no plano grátis). The Odds API 20K
+    (~R$ 177/mês) a partir da Fase 5. API-Football Pro (~R$ 112/mês, preço não confirmado) a partir da Fase 7.
+    Custo mensal atual: **R$ 0**.
+  - **Fechamento de referência:** Pinnacle até ~jun/2025. Depois, Betfair Exchange e média do mercado.
+  - **Portas propostas:** Postgres 15433 e Redis 16380, ambos só em 127.0.0.1.
+- **21/11/2026, Fase 1 concluída** (`docs/fase-1-base.md`):
+  - Compose `intellisports` com painel 3100, API 18100, Postgres 15433 e Redis 16380. Volume do banco:
+    `intellisports_sportsdb`.
+  - Modo papel travado; tetos de risco em `risk_limits.py`.
+  - Autenticação com 2FA e cofre (provedores: football-data.org, The Odds API, OddsPapi e Claude).
+  - Jogo responsável: aviso fixo, 18+ e pausa voluntária que só estende.
+  - Glossário e onboarding (passos 1–6).
+  - 99 testes no backend; build, lint e tipos do frontend passando.
+  - Projeto Compose anterior com o nome `intellisports` (set/2026): o usuário autorizou e o volume
+    `intellisports_pgdata` (PostgreSQL 16, 2,3 GB) foi apagado em 21/11/2026. Ainda restam desse projeto os
+    containers parados `api`, `collector` e `web` e as imagens deles.
+  - Ainda sem commits; commits só quando o usuário pedir.
+- **22/11/2026, Fase 2 concluída** (`docs/fase-2-dados.md`):
+  - **Histórico (football-data.co.uk):** 20.539 jogos disputados e ~1,08 milhão de odds; Europa 2016/17 a 2026/27,
+    Brasil 2012 a 2026. Odds de pré-fechamento (sexta ou terça à tarde) e de fechamento; um modelo pré-jogo nunca
+    usa a de fechamento como entrada. (Os ~21.900 jogos e ~1,25 milhão de odds citados antes estavam errados.)
+    Comando: `docker compose exec api-dev python scripts/import_football_data_co_uk.py` (cache em
+    `backend/data/raw`, uma requisição a cada 4 s, pula arquivos idênticos ao último importado; `--force` regrava).
+  - **Fuso:** Europe/London confirmado contra o UTC do football-data.org (410 de 410 jogos europeus, 347 de 350 do
+    Brasileirão; os 3 restantes foram remarcados).
+  - **Margem medida no fechamento (football-data.co.uk):** Pinnacle 1X2 2,6%, mais/menos 3,0%, handicap 2,1%,
+    Brasileirão 3,1%; média do mercado 1X2 4,3–4,9%, Brasileirão 6,8%.
+  - **Calendário (football-data.org):** temporada atual das 5 ligas no banco; "Jogos de hoje e dos próximos dias" no
+    Painel, com botão de atualizar (status e placar com atraso no plano grátis).
+  - **Pareamento de times** pelos jogos (horário e placar), com eliminação progressiva; apelidos em `team_aliases`.
+    98 de 98 times do football-data.org e todos os da OddsPapi.
+  - **OddsPapi:** cota grátis de 250/mês (gasta: 11); histórico grátis **só desde 13/01/2026**; `pinnacle`
+    funciona; ligas 17/23/8/35/325; mercados 101 (1X2), 1010 (mais/menos 2,5), handicap um ID por linha.
+    Fechamento = último preço antes do **horário marcado** (a Pinnacle abre o ao vivo nesse horário) e só se o preço
+    mudou na última hora. 1.404 jogos com fechamento da Pinnacle (de 1.509). Conferência contra a Betfair: ~0,5 p.p.
+    de diferença por resultado, sem viés relevante → dados confiáveis. Cobertura da Pinnacle em 2025/26 subiu de
+    ~50–55% para 93–95%. Atualizar depois de cada rodada com `scripts/import_oddspapi_history.py` (só baixa jogos
+    novos; 1 requisição por liga). Faltam as 3 rodadas finais do Brasileirão (até 02/12).
+  - **The Odds API:** `spreads` traz o handicap asiático da Pinnacle (só a linha principal); `totals` só a linha
+    principal (2,5 em 4 de 21 jogos), o que pesa na Fase 5; Betfair só 1X2. Créditos: 3 de 500.
+  - **Compressão do TimescaleDB** (migração 0004, pedida pelo usuário): `odds_quotes` é hypertable pelo horário do
+    jogo (partes de 90 dias), comprimida por casa e mercado; partes com jogos de mais de 120 dias são comprimidas
+    automaticamente. Banco: 277 MB → 57 MB. Arquivos brutos: ~220 MB em `backend/data/raw`.
+  - **Cliente HTTP** pede gzip (OddsPapi: ~10× menos dados).
+  - **Tela Dados:** cobertura, margens e conferência das fontes, com atualização automática a cada minuto.
+  - 175 testes no backend; lint, tipos e Prettier do frontend passando. Custo mensal: **R$ 0**.
+  - Tokens cadastrados pelo usuário no cofre em 22/11/2026 (football-data.org, The Odds API, OddsPapi, Claude).
+- **23/11/2026, Fase 3 concluída** (`docs/fase-3-avaliador.md`):
+  - **Avaliador** em `backend/intellisports/evaluation/`: walk-forward por linha do tempo de eventos (decisão no momento
+    da coleta da odd de pré-fechamento, sexta ou terça 12:00 UTC; resultado revelado 2h15 após o apito), liquidação
+    de 1X2, mais/menos e handicap asiático (linhas de quarto e devolução), remoção da margem (proporcional, Shin,
+    power), CLV contra Pinnacle, Betfair e média (separados), log loss/Brier/calibração contra o mercado, ROI com IC
+    por bootstrap, PSR e Sharpe deflacionado pelo N.
+  - **Pré-registro e N:** tabelas `trials` e `backtest_runs` (migração 0005). Configuração congelada por hash;
+    critérios e risco só apertam; N conta todo teste que não é controle; resultado oficial = primeira execução
+    concluída; execução com defeito fica como "invalidada" com o motivo. Nada é apagado.
+  - **Critérios mínimos de aprovação:** 300+ apostas; CLV médio > 0 com p < 0,05 contra a referência; Sharpe
+    deflacionado ≥ 0,95; ROI positivo em 60%+ das temporadas.
+  - **Decisões:** preço da aposta = média do mercado no pré-fechamento (Pinnacle e Bet365 aceitas); **máxima do
+    mercado descartada** (soma < 100% em 45% dos jogos); tetos por aposta de `risk_limits.py`; a banca quebra quando
+    não cobre uma aposta mínima; pausas diária e por queda ficam para a Fase 5. Brasileirão sem backtest de apostas
+    (sem pré-fechamento), só avaliação das probabilidades.
+  - **Regra de plausibilidade** (`odds_math.plausible_market`): mercado com soma de probabilidades fora de 100–120%
+    é erro de dado e fica de fora da importação, do Avaliador e da tabela de margens. Os 70 mercados (0,01%) que
+    estavam no banco foram apagados em 23/11/2026 com autorização do usuário (`scripts/clean_implausible_odds.py`).
+  - **Controles** (`backend/trials/*.json`, fora do N): mercado (0 apostas; sexta erra mais que o fechamento),
+    favorito (ROI −2,2%, CLV −3,8%, quebrou em 2020), zebra (ROI −11,5%, CLV −6,1%, quebrou em 2017), ruído (ROI
+    −2,9%, CLV −5,4%). O motor não inventa lucro.
+  - **Tela Avaliação** (N, testes, registro de controles, detalhe com gráficos ECharts) e passo 7 do onboarding.
+    ECharts 6.1.0; numpy 2.5.4 e scipy 1.18.1 no backend.
+  - 272 testes no backend; build, lint e tipos do frontend passando. Custo mensal: **R$ 0**. N de tentativas: **0**.
+- **23/11/2026, Fase 4 concluída** (`docs/fase-4-modelos.md`):
+  - **Veredito: nenhum valor.** Elo (`forecasting/elo.py`) e Dixon-Coles (`forecasting/dixon_coles.py`), com
+    hiperparâmetros da literatura fixados no pré-registro, erram mais que a média do mercado de sexta em 8 temporadas
+    (log loss 1X2: Elo 0,987, Dixon-Coles 0,985, mercado 0,968, Pinnacle no fechamento 0,964). Apostando onde
+    discordam do mercado: CLV −5,3% e −5,1% (pior que apostar sempre no favorito, −3,8%: seleção adversa), bancas
+    quebradas em 2019. Os dois ficam **desligados** para apostas (regra 6).
+  - **N de tentativas: 2.** Modelos de verdade não podem ser registrados como controle; parâmetros desconhecidos são
+    recusados no registro.
+  - xG não testável (sem histórico com licença limpa). O ROI de +0,3% do handicap no Dixon-Coles (uma temporada, sem
+    CLV, escolhido depois) não é achado.
+  - Próximos caminhos possíveis, cada um soma no N: contexto da tabela na reta final; modelo + mercado combinados;
+    qualidade das probabilidades no Brasileirão; ou seguir para a Fase 5 com os sinais desligados.
+  - 287 testes no backend. Custo mensal: **R$ 0**.
+- **23/11/2026, estudo do Sofascore** (`docs/estudo-sofascore.md`, pedido do usuário): a `/api/v1` é interna, não
+  pública; a central de ajuda diz que não há API por contrato com os fornecedores de dados; há bloqueio anti-robô
+  ativo (403 "challenge"); os Termos (18/09/2024) proíbem raspagem, agregação e solicitações automatizadas (2.9) e a
+  extração do banco de dados (2.8), e dizem que a plataforma não é para apostas (2.11). **A regra de não raspar o
+  Sofascore fica mantida.** Para o ao vivo (Fase 7): índice de pressão próprio a partir dos eventos da API-Football,
+  testado pelo Avaliador; o Pressure Index da Sportmonks (~€ 29 + € 24/mês, a confirmar) fica como alternativa paga.
+- **23/11/2026, estratégia do contexto da tabela** (pedida pelo usuário; `docs/fase-4-modelos.md`, seção 7):
+  `forecasting/table_context.py` decide "sem objetivo" de forma matemática (melhor e pior colocação possíveis do mesmo
+  lado das fronteiras título/4º/6º/3 últimos). Regra pré-registrada: apostar no motivado contra o sem objetivo, odd de
+  sexta. **Reprovada:** 446 apostas, ROI +1,2% (IC −9,6% a +12,4%), CLV −4,7%. O motivado venceu 47,8% contra 45,5%
+  previstos pelo fechamento (p = 0,18). O recorte "motivado fora" (47,5% contra 42,1%) foi visto depois e não é
+  achado; replicação possível no Brasileirão 2012–2026, com pré-registro novo. **N de tentativas: 3.**
+- **23/11/2026, replicação no Brasileirão** (`docs/fase-4-modelos.md`, seção 7.1): mesma regra do contexto da tabela,
+  2012–2026, com fronteiras do Brasil (título, G4, G6, 12º, Z4), aposta à odd de fechamento e critério pré-registrado
+  "vence mais que o fechamento da Pinnacle previa" (o motor exige esse critério com preço de fechamento e o proíbe com
+  preço de sexta). **Inconclusivo:** 107 apostas; motivado venceu 45,8% contra 45,4% previstos (p = 0,47); ROI −6,4%.
+  Secundário "motivado fora": 45,5% contra 41,5% em 55 jogos (p = 0,27), mesma direção, sem evidência. Não juntar com
+  a Europa (foi onde o padrão foi visto). **N de tentativas: 4.** O registro reconhece configurações antigas
+  equivalentes (campos novos com valor padrão não inflam o N).
+- **23/11/2026, motivado fora em 11 ligas novas** (`docs/fase-4-modelos.md`, seção 7.2): importadas 11 ligas só de
+  pesquisa (`RESEARCH_LEAGUES` em `services/leagues.py`; fora do calendário, da OddsPapi e do painel; importação com
+  `scripts/import_football_data_co_uk.py --research`): ~44.400 jogos de 2016/17 a 2026/27. Teste pré-registrado antes
+  de importar: **reprovado**, 536 apostas, visitante motivado venceu 39,6% contra 41,6% previstos pelo fechamento
+  (p = 0,84), ROI −10%. **Hipótese do contexto da tabela encerrada** (Europa +5,4 pontos visto depois → Brasil +4,0
+  sem significância → 11 ligas novas −2,0). **N de tentativas: 5.** Importações grandes em períodos antigos incham
+  os índices comprimidos: rodar `scripts/compact_odds.py` (896 MB → 135 MB). O importador só apaga odds de jogos que
+  já existiam e filtra pelo período (sem isso, estourava o limite de descompressão do TimescaleDB).
+- **23/11/2026, Fase 5 concluída** (`docs/fase-5-banca.md`):
+  - **Agente de Risco** (`services/risk.py`): função pura com vetos em ordem fixa:
+    - kill switch "Parar tudo", sempre no topo;
+    - pausa voluntária;
+    - pausa por queda gravada, com revisão só depois de 7 dias;
+    - stop diário até a meia-noite de Brasília;
+    - jogo não iniciado e odd de no máximo 30 minutos;
+    - faixa de odds de 1,40 a 5,00 e uma aposta por mercado por jogo;
+    - tamanho: 1/4 de Kelly com teto de 1% (palpite manual: 1% fixo), reduzido para caber na exposição de 5% de
+      **todas** as apostas abertas (mais restritivo que "por rodada").
+
+    O usuário nunca escolhe o valor. Os limites só apertam, e afrouxar fica bloqueado durante qualquer pausa. Tetos
+    novos em `risk_limits.py`.
+  - **Apostas no papel** (`services/paper_betting.py`, migração 0006):
+    - a odd vem sempre da foto mais recente (média das casas, o mesmo preço do Avaliador), nunca digitada;
+    - liquidação pelo placar do calendário;
+    - CLV por referência contra o fechamento do histórico (OddsPapi e football-data.co.uk);
+    - `assert_paper_mode` de novo antes de gravar;
+    - histórico do Agente de Risco em `risk_events`;
+    - banca inicial de R$ 1.000 fictícios, que só muda antes da primeira aposta.
+  - **The Odds API** (`services/the_odds_api.py`):
+    - fotos por liga (3 créditos), com reserva de 50 créditos e intervalo de 10 min;
+    - resumo em Pinnacle, Betfair e média de 3+ casas;
+    - pareamento por horário e nome.
+    - **Teste real:** 20 de 20 jogos da Premier League pareados certos. Créditos: 6 de 500 usados no total.
+    - **Limitação do plano grátis:** o handicap pela média das casas é raro (região `eu`).
+  - **Modo Aprovação** (`services/signals.py`): só testes com resultado oficial "aprovado" geram sinais. Aprovar
+    re-precifica (odd caiu = veto) e passa pelo Agente de Risco. Hoje **nenhum componente aprovado, então nenhum
+    sinal**; a tela explica isso.
+    - **Palpite manual** (decisão desta fase): mesmas regras e aposta fixa de 1%, separado dos sinais e fora do N.
+      Serve para o usuário medir o próprio CLV.
+  - **Telas:** Banca (`/banca`) e Sinais e apostas (`/apostas`), "Parar tudo" no cabeçalho, cartão da banca no Painel,
+    passo 8 do onboarding e termos novos no glossário (stop diário, exposição, sinal).
+  - **The Odds API 20K não assinada:** sem sinais, o plano grátis basta.
+  - 356 testes no backend; build, lint, tipos e Prettier do frontend passando. Custo mensal: **R$ 0**.
+    N de tentativas: **5**.
+- **23/11/2026, Fase 6 concluída** (`docs/fase-6-claude.md`):
+  - **Orçamento do Claude:** US$ 10/mês, escolhido pelo usuário. A chamada é recusada antes de ir à API se o pior
+    caso não couber. Custo real gravado em `llm_usage`, com tokens, cache e buscas (US$ 0,01 cada). Modelo por uso,
+    trocável na tela; os dois começam no Opus 5.5. Gasto nos testes: US$ 0,72.
+  - **Feeds RSS descartados (regra 10):**
+    - BBC, Sky, ge, Marca, Gazzetta e Football Italia proíbem leitura automatizada ou por IA;
+    - AS e kicker ficam em zona cinzenta;
+    - as 100 manchetes do ge lidas antes da verificação foram apagadas com autorização do usuário.
+
+    Highlightly fica de fora por decisão do usuário (termos proíbem "support betting"). A API-Football grátis não cobre
+    a temporada atual.
+  - **Notícias:**
+    - notas coladas pelo usuário e organizadas pelo Claude;
+    - "Pesquisar com o Claude" em cada jogo: busca e leitura da Anthropic, como no chat, com até 4 buscas, 3 páginas e
+      6 mil tokens por página, e fatos com a URL da fonte.
+
+    Teste real: 13 fatos em Chapecoense × Palmeiras, por US$ 0,42 antes do limite de tokens por página (o Sonnet ou o
+    Haiku custam menos). Os fatos são contexto e nunca entram em modelo ou risco.
+  - **Estatísticas grátis** (`services/match_context.py`): confronto direto, forma, cartões e escanteios, só com jogos
+    anteriores. O Brasileirão não tem cartões e escanteios no histórico.
+  - **Professor:** explica cada aposta e escreve o resumo da semana a partir de números do código. Os textos ficam
+    guardados; teste real a US$ 0,022 por texto.
+  - **Ao vivo:** hoje só status e placar com atraso (football-data.org). O gráfico de pressão e as estatísticas do
+    Brasileirão ficam para a Fase 7, com fonte paga. Referência de experiência de uso indicada pelo usuário: CornerPro.
+  - Migrações 0007 e 0008. 381 testes no backend; frontend passando. Custo mensal de dados: **R$ 0**.
+- **23/11/2026, API-Football verificada** (preços copiados pelo usuário do dashboard.api-football.com):
+  - **Planos:** Pro US$ 16/mês (7.500 requisições/dia, 300/min), Ultra US$ 26 e Mega US$ 36, mais impostos; descontos
+    de 10% a 30% para 3 a 12 meses.
+  - **Sem renovação automática:** ao vencer, a conta volta ao plano grátis.
+  - **Plano grátis:** 100 requisições/dia e só temporadas antigas.
+  - **Termos (trechos indexados; o site bloqueia leitura automatizada):**
+    - não proíbem estudo pessoal;
+    - uso em plataformas de apostas pode exigir licenças dos detentores de direitos;
+    - revenda proibida.
+  - **Cadastro em Conexões:** `api_football`, com teste pelo `/status`, que não gasta cota.
+  - **Pendente:** o usuário cadastrar a chave grátis para rodar `scripts/check_api_football_coverage.py` (cobertura
+    oficial das 5 ligas) antes de decidir a assinatura.
+- **24/11/2026, Fase 7 concluída no plano grátis da API-Football** (`docs/fase-7-ao-vivo.md`, decisão do usuário):
+  - **Fonte:** o plano grátis entrega ao vivo (lista e jogo pelo id, com eventos, 16 estatísticas, xG e escalações
+    numa requisição), com 3 a 7 minutos de atraso e 100 requisições por dia. Consultas por liga e temporada são
+    recusadas.
+  - **Coletor:** serviço `worker-dev`, um jogo por vez, foto a cada 2 minutos (~60 requisições por jogo), reserva de
+    10.
+  - **Pressão:** hipótese com pesos declarados, janela de 10 minutos e meia-vida de 5. Não entra em modelo nem em
+    sinais até ser testada.
+  - **Modelo ao vivo:** Poisson com tempo restante, força pelas odds pré-jogo sem margem, expulsões. Não gera
+    apostas.
+  - **Alertas:** regras com minuto, placar, pressão sustentada e sinais combinados (finalizações e escanteios em 10
+    minutos). **Cada regra soma no N** (`trial_count` inclui as regras).
+  - **Tela Ao vivo** e passo 9 do onboarding. Referência visual indicada pelo usuário: CornerPro, sem raspagem.
+  - **Teste real:** Santos × Grêmio acompanhado de ponta a ponta.
+  - Migração 0009; 395 testes no backend; frontend passando.
+  - **Pendente:**
+    - decidir o Pro ou outra fonte depois de usar o grátis;
+    - validar a pressão com jogos acompanhados;
+    - tabela de frequências por mercado comparada com o mercado.
+- **24/11/2026, tabela de frequências** (`/frequencias`, `services/frequencies.py`; `docs/fase-7-ao-vivo.md`, seção 9):
+  - **Amostra:** últimos 10 jogos em casa do mandante e 10 fora do visitante, antes do apito.
+  - **Mercados:** gols (+0,5 no 1º tempo, +1,5, +2,5, ambos marcam) e resultado.
+  - **Em cada célula:** odd justa por frequência e margem de erro. Com odds, o mercado sem margem e a diferença, que
+    só ganha cor fora da margem.
+  - É descrição, não sinal; virar estratégia exige pré-registro.
+  - **Lição de Santos × Grêmio:** a pressão do Grêmio subiu depois do gol de pênalti, porque o próprio lance entra no
+    índice. O teste da pressão deve usar só o que veio antes do lance.
+  - 398 testes no backend; frontend passando.
+- **24/11/2026, Fase 8 concluída** (`docs/fase-8-ml-automatico.md`):
+  - **Meta-modelo (Modelo 3, `forecasting/meta.py`, scikit-learn 1.9.1):** regressão logística sobre o mercado sem
+    margem mais as discordâncias do Elo e do Dixon-Coles.
+    - **Reprovado:** log loss 1X2 de 0,9672, contra 0,9675 da sexta (empate técnico) e 0,9644 do fechamento da
+      Pinnacle. Os pesos mostram que ele confia quase só no mercado.
+    - **Apostas:** 1.891, CLV −3,9% (p = 1,0), ROI +0,7% (IC −6,1% a +7,3%), Sharpe deflacionado 0,02.
+    - LightGBM e SHAP não foram tentados: com as mesmas entradas, mais flexibilidade só acha ruído. Uma tentativa
+      nova precisa de informação nova (escalação confirmada, ao vivo validado).
+    - **N de tentativas: 6.**
+  - **Monitor de drift:** um componente aprovado é desligado com CLV médio negativo em 2 verificações diárias
+    seguidas (30 ou mais apostas com fechamento) e só volta com ação do usuário.
+  - **Modo Automático (papel):** aprova sinais pendentes pelo Agente de Risco, no coletor. Não coleta odds nem gera
+    sinais sozinho.
+  - **Notificações:** sininho, aviso do navegador e silenciamento por tipo; só do que já aconteceu (regra 5).
+  - **Painel com faixa de status** e pesos do modelo na página do teste.
+  - Migração 0010; 407 testes no backend; frontend passando. Custo mensal: **R$ 0**.
+- **24/11/2026, Fase 9 em andamento** (`docs/fase-9-observacao.md`). **Observação iniciada pelo usuário em
+  24/11/2026, às 15:41 de Brasília** (protocolo v1, código `11ca52dd`); relatório final a partir de 23/02/2027.
+  **N de tentativas: 7.**
+  - **Protocolo congelado com hash** (`services/observation.py`, migração 0011): 91 dias; relatório final só depois da
+    data mínima, e congelado.
+  - **Perguntas:**
+    - apostas e palpites no papel: CLV, ROI e acertos (descritivo, fora do N);
+    - **a pressão prevê o próximo gol?** (soma 1 no N): pressão só com fotos até 2 min antes do gol, comparada com o
+      previsto pela força dos times (odds pré-jogo e expulsões); teste z; 60+ gols qualificados; resultado escondido
+      até a regra de parada (data mínima com 60 gols, ou 31/05/2027);
+    - regras de alerta: gol em 15 min contra o previsto.
+  - **Acompanhamento automático:** um jogo por vez, com cota de 70+; o primeiro das 5 ligas com apito entre 2 e 20 min
+    atrás (ordem fixa de ligas no empate). Na API-Football, a busca do jogo na lista ao vivo desiste em 30 min (antes,
+    3 h).
+  - **Coleta automática** (`services/collection.py`, `job_runs`): calendário e liquidação a cada hora, fechamento da
+    Pinnacle 1×/dia depois das 06:00 UTC (só ligas com jogos novos) e CSVs do football-data.co.uk a cada 3,5 dias.
+    A The Odds API continua no clique.
+  - Tela `/observacao` e termos "Observação no papel" e "Regra de parada" no glossário.
+  - **Coletor com 768 MB:** a lista de mercados da OddsPapi (22 MB) estourava os 256 MB e o coletor reiniciava em
+    ciclo; agora só as linhas de handicap ficam num arquivo pequeno (`ah_lines.json`).
+  - **CSVs incrementais:** a coleta automática só regrava odds de jogos novos ou dos últimos 14 dias (regravar a
+    temporada toda estourava o limite de descompressão do TimescaleDB); regravação completa só com `--force`.
+  - 422 testes no backend; frontend passando. Custo mensal: **R$ 0**.
+  - **Em 2027:** atualizar `CURRENT_BRAZIL_SEASON` quando o Brasileirão começar.
+- **24/11/2026, Sportmonks grátis integrada** (`docs/fase-9-observacao.md`, seção 7; migração 0012):
+  - **Cobertura:** todos os jogos da Premier League e da Bundesliga ao vivo, uma foto por minuto, com eventos e ~50
+    dados por jogador (chutes do time = soma dos jogadores).
+  - **Fora do grátis:** xG, Pressure Index e trends (403); xG ao vivo custaria ~€ 159/mês.
+  - **Ligas e limite:** Serie A, La Liga, Brasileirão e Champions não estão no grátis; ~180 requisições por hora.
+  - **Fontes separadas por `source`:** o teste da pressão v1 continua só com a API-Football.
+  - **Descartadas:** Betfair Developer (conta de apostas; proxy violaria termos), thebet365api.com (revenda não oficial
+    de preços da bet365), GoalCodex (sem ao vivo) e sportsapi.com (diretório).
+  - 429 testes no backend; frontend passando. Custo mensal: **R$ 0**.
+- **24/11/2026, API-Football Pro assinada pelo usuário** (US$ 16/mês mais impostos, ~R$ 100; sem renovação
+  automática). A mesma chave do cofre passou para o plano Pro (7.500 requisições/dia), válida até 25/12/2026,
+  conferido pelo `/status`. **Custo mensal: ~R$ 100.** Cuidado com IP compartilhado (artigo da API-Football): chamadas
+  espaçadas, sem rajadas, um único coletor, ler os cabeçalhos de limite e recuar no 429.
+- **25/11/2026, coletor de vários jogos** (`services/live_feed.py`; `docs/fase-9-observacao.md`, seção 8; migração
+  0013): todos os jogos de 11 competições (as 5 ligas, Champions, Liga Europa, Championship, Copa do Brasil,
+  Libertadores e Série B), uma foto por minuto com xG, agenda a cada 6 h, odds pré-jogo da API-Football (Pinnacle e
+  média) só para a força dos times. Recuo no 429 e reserva de 5% da cota. Com plano grátis, volta o modo de um jogo
+  por vez. Protocolo v1 inalterado.
+  - **Protocolo v2 da pressão aprovado pelo usuário e registrado em 25/11/2026** (código `747f552b`, tabela
+    `protocol_registrations`, migração 0014): mesmo índice e medição do v1; todos os jogos encerrados das 11
+    competições com apito depois do registro e com odds pré-jogo; tamanho fixo de 500 gols qualificados (resultado
+    escondido até lá e congelado depois); prazo 31/05/2027. **N de tentativas: 8.**
+  - Cinco times de copa duplicados na primeira agenda foram juntados aos times das ligas, com autorização do usuário.
+  - 444 testes no backend. Custo mensal: **~R$ 100**.

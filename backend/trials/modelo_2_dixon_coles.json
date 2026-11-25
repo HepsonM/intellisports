@@ -1,0 +1,7 @@
+{
+  "name": "Modelo 2: Dixon-Coles (1X2, mais/menos 2,5, handicap asiático)",
+  "hypothesis": "Um Dixon-Coles com decaimento temporal xi = 0,0018/dia (valor do artigo original), janela de 3 anos, ridge 2 e referência dos times que sobem = 3 piores da temporada anterior encontra valor contra a média do mercado de sexta/terça nos três mercados quando o lucro esperado passa de 3%.",
+  "expected_result": "Palpite honesto antes de rodar: o Dixon-Coles costuma ficar perto do mercado no 1X2 e um pouco pior no mais/menos, sem vencê-lo depois da margem. Espero CLV negativo e reprovação. Se algum mercado ou liga parecer bom no recorte, isso não vale como achado: seria olhar o histórico depois do teste, e qualquer hipótese nascida daí precisa de um pré-registro novo (soma no N).",
+  "config": {"kind": "model", "model": {"name": "dixon_coles"}, "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA"], "warmup_seasons": ["2016/17", "2017/18"],
+             "evaluation_seasons": ["2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"], "betting": {"markets": ["1x2", "ou", "ah"], "min_edge": 0.03}}
+}

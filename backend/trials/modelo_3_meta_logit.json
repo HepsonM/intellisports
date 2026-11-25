@@ -1,0 +1,13 @@
+{
+  "name": "Modelo 3: meta-modelo mercado + Elo + Dixon-Coles (regressão logística)",
+  "hypothesis": "Uma regressão logística (L2, C = 1,0) que parte da probabilidade sem margem da média do mercado de sexta/terça e aprende quanto as discordâncias do Elo e do Dixon-Coles corrigem o mercado (1X2 multinomial e mais/menos 2,5 binário), treinada só com jogos já revelados e refeita a cada 200 jogos a partir de 1.500, encontra valor contra a média do mercado quando o lucro esperado passa de 3%. Mesmas ligas, temporadas e régua dos Modelos 1 e 2.",
+  "expected_result": "Palpite honesto antes de rodar: o meta-modelo deve ficar muito perto do mercado (log loss igual ou um fio melhor que a média de sexta), porque os modelos sozinhos já perderam para ele e as discordâncias são quase ruído. Com folga de 3%, deve apostar pouco; espero menos de 300 apostas (inconclusivo) ou CLV perto de zero e reprovação. Melhorar o log loss sem CLV positivo não é valor. Recortes por liga ou mercado vistos depois não valem como achado.",
+  "config": {
+    "kind": "model",
+    "model": {"name": "meta_logit", "params": {"C": 1.0, "refit_every": 200, "min_train": 1500}},
+    "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA"],
+    "warmup_seasons": ["2016/17", "2017/18"],
+    "evaluation_seasons": ["2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"],
+    "betting": {"markets": ["1x2", "ou"], "min_edge": 0.03}
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Estratégia 3: motivado fora de casa contra time sem objetivo, 11 ligas não olhadas",
+  "hypothesis": "O recorte visto (depois) na Estratégia 1 e na mesma direção, sem significância, na Estratégia 2: quando o visitante ainda disputa algo na tabela e o mandante já não disputa nada, o fechamento subestima o visitante. Teste em 11 ligas nunca olhadas para esta hipótese (Ligue 1, Eredivisie, Primeira Liga, Süper Lig, Championship, League One, League Two, Serie B, Segunda, 2. Bundesliga e Ligue 2), 2016/17 a 2025/26, com as fronteiras de cada liga fixadas em forecasting/table_context.py (RESEARCH_BOUNDARIES) antes de importar os dados. Regra fixa: apostar na vitória do visitante motivado no apito, à odd de fechamento da Pinnacle, 1% da banca. Critério principal: o visitante motivado vence mais do que a probabilidade justa de fechamento da Pinnacle previa (teste unilateral, p < 0,05), mais os critérios padrão (300 apostas, Sharpe deflacionado >= 0,95 com N = 5, lucro em 60% das temporadas).",
+  "expected_result": "Palpite honesto antes de rodar: o recorte nasceu de olhar os dados (Europa: +5,4 pontos em 240 jogos; Brasil: +4,0 em 55, p = 0,27). Achados assim costumam encolher em dados novos. Espero um efeito bem menor, perto de zero, e reprovação. Se o efeito for real, ele aparece como vitórias acima do fechamento com p < 0,05 numa amostra de alguns milhares de jogos; mesmo assim, para dar lucro precisa superar a margem da Pinnacle (~3%).",
+  "config": {"kind": "strategy", "model": {"name": "table_context", "params": {"side": "away"}},
+             "leagues": ["LIGUE_1", "EREDIVISIE", "PRIMEIRA_LIGA", "SUPER_LIG", "CHAMPIONSHIP", "LEAGUE_ONE", "LEAGUE_TWO", "SERIE_B", "SEGUNDA", "BUNDESLIGA_2", "LIGUE_2"],
+             "evaluation_seasons": ["2016/17", "2017/18", "2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"],
+             "betting": {"markets": ["1x2"], "rule": "pick", "price_source": "pinnacle", "price_phase": "closing"},
+             "criteria": {"primary": "closing_edge", "clv_reference": "pinnacle"}}
+}

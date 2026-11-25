@@ -1,0 +1,110 @@
+"""Observação no papel (Fase 9): começar (congela o protocolo), acompanhar e gerar o relatório final."""
+
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, status
+from pydantic import BaseModel
+
+from intellisports.api.deps import DbDep, UserDep, fail
+from intellisports.models import Observation, as_utc
+from intellisports.services import observation as obs_service
+
+router = APIRouter(prefix="/api/observation", tags=["observation"])
+
+
+class ObservationView(BaseModel):
+    started: bool
+    protocol: dict[str, Any]
+    protocol_hash: str | None
+    started_at: datetime | None
+    min_end_at: datetime | None
+    finished_at: datetime | None
+    auto_track: bool
+    can_finish: bool
+    report: dict[str, Any] | None
+    collection: list[dict[str, Any]]
+
+
+class AutoTrackBody(BaseModel):
+    active: bool
+
+
+def _view(db: DbDep, obs: Observation | None) -> ObservationView:
+    now = datetime.now(UTC)
+    if obs is None:
+        return ObservationView(
+            started=False,
+            protocol=obs_service.PROTOCOL,
+            protocol_hash=None,
+            started_at=None,
+            min_end_at=None,
+            finished_at=None,
+            auto_track=False,
+            can_finish=False,
+            report=None,
+            collection=obs_service.collection_section(db),
+        )
+    report = obs.final_report if obs.final_report is not None else obs_service.report(db, obs, now)
+    return ObservationView(
+        started=True,
+        protocol=obs.protocol,
+        protocol_hash=obs.protocol_hash,
+        started_at=as_utc(obs.started_at),
+        min_end_at=as_utc(obs.min_end_at),
+        finished_at=as_utc(obs.finished_at) if obs.finished_at else None,
+        auto_track=obs.auto_track,
+        can_finish=obs.finished_at is None and now >= as_utc(obs.min_end_at),
+        report=report,
+        collection=obs_service.collection_section(db),
+    )
+
+
+def _required(db: DbDep, user: UserDep) -> Observation:
+    obs = obs_service.get(db, user.id)
+    if obs is None:
+        fail(status.HTTP_409_CONFLICT, "not_started", "A observação ainda não começou.")
+    return obs
+
+
+@router.get("")
+def show(user: UserDep, db: DbDep) -> ObservationView:
+    return _view(db, obs_service.get(db, user.id))
+
+
+@router.post("/start")
+def start(user: UserDep, db: DbDep) -> ObservationView:
+    try:
+        obs = obs_service.start(db, user, datetime.now(UTC))
+    except obs_service.ObservationError as error:
+        fail(status.HTTP_409_CONFLICT, error.code, error.message)
+    return _view(db, obs)
+
+
+@router.put("/auto-track")
+def auto_track(body: AutoTrackBody, user: UserDep, db: DbDep) -> ObservationView:
+    obs = _required(db, user)
+    if obs.finished_at is not None:
+        fail(status.HTTP_409_CONFLICT, "finished", "A observação já terminou.")
+    obs_service.set_auto_track(db, obs, body.active)
+    return _view(db, obs)
+
+
+@router.post("/pressure-v2")
+def register_pressure_v2(user: UserDep, db: DbDep) -> ObservationView:
+    """Registra o protocolo v2 da pressão (congelado, soma 1 no N)."""
+    try:
+        obs_service.register_pressure_v2(db, user, datetime.now(UTC))
+    except obs_service.ObservationError as error:
+        fail(status.HTTP_409_CONFLICT, error.code, error.message)
+    return _view(db, obs_service.get(db, user.id))
+
+
+@router.post("/finish")
+def finish(user: UserDep, db: DbDep) -> ObservationView:
+    obs = _required(db, user)
+    try:
+        obs_service.finish(db, obs, datetime.now(UTC))
+    except obs_service.ObservationError as error:
+        fail(status.HTTP_409_CONFLICT, error.code, error.message)
+    return _view(db, obs)

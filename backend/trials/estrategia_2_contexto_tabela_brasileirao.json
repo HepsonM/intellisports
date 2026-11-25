@@ -1,0 +1,9 @@
+{
+  "name": "Estratégia 2: contexto da tabela no Brasileirão, contra o fechamento (replicação)",
+  "hypothesis": "Replicação independente da Estratégia 1, em dados que não foram olhados para esta hipótese (Brasileirão 2012 a 2026). Quando um time já não disputa mais nada (melhor e pior colocação possíveis do mesmo lado das fronteiras do Brasileirão: título, G4, G6, 12º/Sul-Americana e Z4) e o adversário ainda disputa algo, até o fechamento subestima o time motivado. Regra fixa: apostar na vitória do motivado (1X2) na hora do jogo, à odd de fechamento da média do mercado, 1% da banca. Critério principal (pré-registrado): o motivado vence mais do que a probabilidade justa de fechamento da Pinnacle previa, teste unilateral com p < 0,05; mais os critérios padrão (300 apostas, Sharpe deflacionado >= 0,95, lucro em 60% das temporadas). Resultado secundário declarado antes, que não decide o veredito: o mesmo teste só com o motivado jogando fora de casa (o recorte que pareceu forte na Europa, visto depois).",
+  "expected_result": "Palpite honesto antes de rodar: na Europa o motivado venceu 2,3 pontos a mais que o fechamento previa, sem significância (p = 0,18). Num mercado com mais margem e talvez menos eficiente como o Brasileirão, um efeito pequeno é possível, mas o mais provável é não passar no critério depois da margem (a média do mercado no Brasil cobra ~6,8%). Espero reprovação; o recorte fora de casa provavelmente encolhe (regressão à média de um achado visto depois).",
+  "config": {"kind": "strategy", "model": {"name": "table_context"}, "leagues": ["BRASILEIRAO"],
+             "evaluation_seasons": ["2012", "2013", "2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"],
+             "betting": {"markets": ["1x2"], "rule": "pick", "price_phase": "closing"},
+             "criteria": {"primary": "closing_edge", "clv_reference": "pinnacle"}}
+}

@@ -1,0 +1,205 @@
+# Fase 9: observação no papel
+
+Montada em 24/11/2026. Custo mensal: R$ 0. **Observação iniciada pelo usuário em 24/11/2026, às 15:41 de Brasília**
+(protocolo versão 1, código `11ca52dd`). Relatório final a partir de 23/02/2027. **N de tentativas: 7.**
+
+## 1. O que a observação mede
+
+Nenhum componente passou no Avaliador (Fases 4 e 8). Por isso a observação não mede sinais: mede o que existe de fato,
+com jogos e odds que ninguém viu antes.
+
+| Pergunta | No N? | Critério |
+|---|---|---|
+| **Palpites e apostas no papel**: CLV por referência, ROI com IC, acertos | Não (descritivo) | CLV médio > 0 com p < 0,05 contra a Pinnacle (ou a média), com 100+ apostas |
+| **A pressão prevê o próximo gol?** | **Sim, soma 1** | 60+ gols qualificados e teste z unilateral com p < 0,05 |
+| **Regras de alerta**: gol nos 15 min seguintes contra o previsto | Cada regra já soma 1 ao ser criada | Descritivo |
+
+**Duração:** 91 dias (3 meses, como o plano pede). O relatório final só pode ser gerado depois da data mínima e, uma
+vez gerado, fica congelado (`observations.final_report`).
+
+## 2. O teste da pressão (pré-registrado)
+
+- **Amostra:** gols de jogos acompanhados a partir do início da observação. Gols contra e pênaltis perdidos ficam de
+  fora. Santos × Grêmio, onde a lição foi vista, não entra.
+- **Sem o próprio lance** (a lição de Santos × Grêmio): a pressão de cada time é calculada só com as fotos de até
+  2 minutos antes do gol. A última foto usada precisa estar a até 6 minutos do gol.
+- **Qualificado:** um time com 10 pontos ou mais de pressão a mais que o outro.
+- **Base de comparação:** não é "50%", e sim o que o modelo ao vivo já previa para o próximo gol. Esse modelo usa a
+  força dos times pelas odds pré-jogo sem margem e as expulsões até aquele minuto. Se o favorito pressiona mais e marca
+  mais, isso não é mérito da pressão.
+- **Estatística:** z = (gols do time pressionando − Σp) / √Σp(1 − p), unilateral.
+- **Sem espiar:** a tela mostra só o tamanho da amostra até a regra de parada. A regra é a data mínima com 60 gols
+  qualificados; sem 60 gols, o teste segue até 31/05/2027; abaixo disso, é inconclusivo.
+- **Aprovado não é lucro.** Significa só que a pressão traz informação além da força dos times. Usá-la em apostas ao
+  vivo exigiria outro pré-registro, contra as odds ao vivo.
+
+## 3. Acompanhamento automático (a amostra da pressão)
+
+Para não depender de alguém lembrar de clicar, o coletor acompanha sozinho um jogo por vez, por uma regra fixa.
+
+**A regra:**
+- o jogo começa a ser acompanhado quando a cota do dia da API-Football tem 70 requisições ou mais;
+- o escolhido é o primeiro jogo das 5 ligas com apito entre 2 e 20 minutos atrás;
+- a ordem é pelo horário do apito e, no empate, Premier League, La Liga, Serie A, Bundesliga, Brasileirão.
+
+A escolha não olha nada do jogo além do horário, então não há viés de "escolher o jogo mais interessante". Os jogos
+acompanhados à mão também entram na amostra.
+
+**Custo:** ~60 requisições por jogo, dentro das 100 grátis por dia, o que dá cerca de um jogo por dia. Em 3 meses, isso
+são uns 90 jogos e ~240 gols, dos quais se espera algo como 100 a 150 qualificados.
+
+**Correção no ao vivo:**
+- **Antes:** um jogo que nunca aparecia na lista ao vivo era procurado de novo a cada 2 minutos por até 3 horas, o que
+  podia queimar a cota do dia.
+- **Agora:** a busca desiste depois de 30 minutos, com no máximo ~15 requisições.
+
+## 4. Coleta automática (`services/collection.py`)
+
+O que antes dependia de um clique ou de um script agora roda no coletor (`worker-dev`):
+
+| Tarefa | Quando | Custo |
+|---|---|---|
+| Calendário e placares (football-data.org) e **liquidação das apostas** | a cada hora | 5 requisições (grátis) |
+| **Fechamento da Pinnacle** (OddsPapi) | 1×/dia, depois das 06:00 UTC, só nas ligas com jogos novos | 1 requisição da cota mensal por liga; histórico grátis |
+| CSVs da temporada atual (football-data.co.uk: Betfair, média) | a cada 3,5 dias | 5 downloads, um a cada 4 s |
+
+- **Saúde da coleta:** cada execução fica em `job_runs`, com a hora, se deu certo e um resumo, e aparece na tela.
+- **Falhas:** uma falha grava só o código do erro, nunca o texto da fonte.
+- **Cota da OddsPapi:** por mês, ~4 rodadas × 5 ligas mais as rodadas do meio da semana dão ~40 requisições, dentro
+  das 250 (reserva de 50).
+- **The Odds API:** as odds atuais continuam no clique, porque gastam créditos e só servem para registrar palpites.
+- **Script:** `scripts/import_oddspapi_history.py` passou a usar as mesmas funções da coleta automática.
+- **CSVs incrementais (corrigido em 24/11/2026):**
+  - **Problema:** a primeira execução falhou. O importador regravava as odds de todos os jogos da temporada, e o
+    TimescaleDB recusou descomprimir 291 mil linhas (limite de 100 mil).
+  - **Correção:** na coleta automática, só são regravadas as odds de jogos novos ou com apito nos últimos 14 dias; as
+    de jogos mais antigos, já gravadas, ficam como estão. O `DELETE` agora usa só a janela de horário dos jogos
+    regravados, porque o TimescaleDB separa as partes pelo horário, não pelo jogo.
+  - **Regravação completa:** continua no script, com `--force`.
+- **Memória do coletor (corrigido em 24/11/2026):**
+  - **Problema:** a primeira execução do fechamento carregava a lista completa de mercados da OddsPapi
+    (`markets.json`, 22 MB), que em Python passava dos 256 MB do coletor. O processo era morto e reiniciava a cada
+    ~12 s, sem registrar erro.
+  - **Correção:** agora só as 49 linhas de handicap ficam num arquivo pequeno (`ah_lines.json`, 1,6 KB), e o limite do
+    `worker-dev` subiu para 768 MB, porque o histórico de um jogo pode ter dezenas de MB de JSON.
+
+## 5. Tela Observação (`/observacao`)
+
+- **Antes de começar:** mostra o protocolo, com as perguntas, os critérios, a regra de parada e a regra de escolha dos
+  jogos. O botão "Começar a observação" pede confirmação.
+- **Durante:**
+  - dias passados;
+  - apostas por origem (todas, palpites, sinais), com CLV por referência e p, ROI com IC e acertos;
+  - teste da pressão: só a amostra, com uma barra até 60 gols;
+  - regras de alerta: gol em 15 minutos contra o previsto;
+  - liga e desliga do acompanhamento automático;
+  - coleta automática.
+- **Na data mínima:** o botão "Gerar e congelar o relatório final".
+- **Glossário:** termos novos "Observação no papel" e "Regra de parada".
+
+## 6. Técnico
+
+- **Migração 0011:**
+  - `observations`: protocolo com hash, data mínima, acompanhamento automático e relatório final;
+  - `job_runs`.
+- **N:** `trial_count` soma as perguntas do protocolo com `counts_in_n`.
+- **Testes (`test_observation.py`, 14):**
+  - pressão sem o próprio lance nem fotos posteriores;
+  - gol contra, pênalti perdido e foto velha fora da amostra;
+  - expulsão muda o previsto;
+  - o teste z compara com o modelo, não com 50%;
+  - protocolo congelado, N + 1, relatório só depois da data mínima e congelado;
+  - resultado escondido até a regra de parada;
+  - regra de escolha do acompanhamento automático (ordem, cota, desligar);
+  - desistir de achar o jogo em 30 minutos;
+  - fechamento só de madrugada e só com jogos novos;
+  - CSV idêntico pulado;
+  - falha gravada sem texto da fonte;
+  - linhas de handicap guardadas no arquivo pequeno;
+  - importação incremental sem regravar odds antigas (em `test_football_data_co_uk.py`);
+  - rotas.
+- **Total:** 422 testes no backend; tipos, lint e Prettier do frontend passando.
+- **Pendente na virada da temporada:**
+  - em 2027, atualizar `CURRENT_BRAZIL_SEASON` em `services/leagues.py` quando o Brasileirão 2027 começar, para os
+    CSVs e as importações olharem a temporada nova;
+  - o calendário do football-data.org já segue a temporada atual sozinho.
+
+## 7. Sportmonks grátis: ao vivo de todos os jogos da Premier League e da Bundesliga (24/11/2026)
+
+**Plano grátis, verificado na API em 24/11/2026:**
+- **Ligas:** Premier League, Bundesliga, Escócia e Dinamarca. Serie A, La Liga, Brasileirão e Champions voltam
+  vazias. A Premier League e a Bundesliga não aparecem na página de planos e podem ser temporárias.
+- **Limite:** ~180 requisições por hora para cada tipo de dado.
+- **O que vem:**
+  - placar e minuto;
+  - eventos: gols, pênaltis, gols contra, cartões, substituições e VAR;
+  - por time: posse, escanteios e amarelos;
+  - **por jogador, ao vivo, ~50 dados:** chutes, chutes no gol, passes para finalização, toques, duelos, faltas,
+    defesas e nota.
+- **O que não vem** (a fonte responde 403): xG (pago: ~€ 15 o básico, só depois do jogo; ~€ 159 o ao vivo), Pressure
+  Index, trends, escalação provável e previsões.
+
+**Integração (`services/sportmonks.py`, migração 0012):**
+- **Consulta:** uma requisição `/livescores` com as duas ligas traz todos os jogos. Ela é feita uma vez por minuto e
+  só quando o calendário tem jogo dessas ligas na janela, o que dá ~110 requisições por jogo, dentro do limite.
+- **Estatísticas do time:** os chutes e os chutes no gol são a soma dos jogadores. O xG e os chutes de dentro da
+  área ficam ausentes, nunca zerados.
+- **Pareamento:** com o calendário por liga, horário e nome; os apelidos ficam em `team_aliases`.
+- **Gravação:** fotos e eventos guardam a fonte (`source`), e os jogadores ficam em `live_players`. O
+  acompanhamento da Sportmonks não ocupa a vaga da API-Football.
+- **Separação das fontes:**
+  - o teste da pressão **v1 lê só a API-Football**;
+  - a tela e os alertas leem uma fonte por vez (misturar fontes inventaria saltos nas estatísticas acumuladas);
+  - os alertas valem nos jogos da Sportmonks.
+- **Tela Ao vivo:** "Ver (automático)" nos jogos das duas ligas, um seletor de fonte quando há as duas, e a tabela de
+  jogadores.
+- **Testes (`test_sportmonks.py`, 6):**
+  - leitura e soma dos jogadores;
+  - token no cabeçalho;
+  - fim do jogo sem fotos nem avisos repetidos;
+  - nenhuma consulta sem jogo na janela;
+  - reserva do limite;
+  - v1 sem dados da Sportmonks;
+  - tela com uma fonte só.
+
+**Fontes avaliadas e descartadas no mesmo dia:**
+- **Betfair Developer:** exige conta de apostas. Usar proxy violaria os termos e as regras do projeto.
+- **thebet365api.com:** não oficial; revende preços da bet365 lidos de agregadores, sem autorização da bet365. É
+  "revendedor de dados de casas", e só traz odds.
+- **GoalCodex:** base de gols atualizada uma vez por dia, sem ao vivo e sem API.
+- **sportsapi.com:** um diretório de APIs, não um fornecedor; bloqueia leitura automatizada.
+
+
+## 8. API-Football Pro: todos os jogos de 11 competições (24/11/2026)
+
+Assinatura do usuário: Pro, US$ 16/mês mais impostos (~R$ 100), 7.500 requisições por dia, sem renovação automática
+(válida até 25/12/2026). A mesma chave do cofre passou para o Pro; o IP das chamadas é o da casa do usuário, sem
+nuvem, VPN ou proxy (conferido no painel da API-Football).
+
+**Competições** (ids conferidos na fonte): Premier League 39, Serie A 135, La Liga 140, Bundesliga 78, Brasileirão 71,
+Champions 2, Liga Europa 3, Championship 40, Copa do Brasil 73, Libertadores 13 e Série B 72. Todas com estatísticas
+(xG incluído), eventos e escalações; a Copa do Brasil não tem odds na fonte.
+
+**Coletor** (`services/live_feed.py`, só com plano pago; com o grátis volta o modo de um jogo por vez):
+
+- agenda a cada 6 horas (2 requisições): jogos de hoje e de amanhã. Nas 5 ligas, pareia com o calendário; nas outras,
+  cria o jogo, pareando os times pelos apelidos de todas as fontes (nome oficial do football-data.org incluído) ou
+  criando um time novo quando não há par seguro;
+- uma volta por minuto com jogo na janela: uma requisição `ids=` para até 20 jogos (placar, eventos, estatísticas com
+  xG), 1 segundo entre requisições, regras de alerta em cada foto;
+- odds pré-jogo (Pinnacle e média das casas) até 1 hora antes do apito, 1 requisição por jogo, guardadas em
+  `prematch_odds` (migração 0013) **só para a força dos times no modelo ao vivo**; nunca viram preço de aposta;
+- cuidados do artigo da API-Football sobre IPs compartilhados: ritmo fixo, recuo no 429 (2, 4, 8 e até 16 minutos,
+  com aviso), reserva de 5% da cota do dia (375) e um coletor só;
+- o plano é lido do limite diário que a fonte informa; informação com mais de 12 horas não vale (a assinatura pode ter
+  vencido ou começado).
+
+**Protocolo v1 inalterado:** a amostra continua sendo o jogo escolhido pela regra (um por vez). Mudou só a fonte das
+fotos desse jogo (agora uma por minuto, do coletor) e a força dos times, que passa a usar as odds pré-jogo da
+API-Football quando a The Odds API não tem foto. Nenhuma das mudanças olha resultado.
+
+**Gasto esperado:** ~2 a 3 mil requisições num sábado cheio, bem abaixo das 7.500.
+
+**Primeira agenda:** 33 jogos ligados (31 criados, 2 do Brasileirão pareados). Cinco times de copa ficaram duplicados
+antes da melhora do pareamento (Manchester United, Bayer Leverkusen, Atletico Madrid, Real Sociedad e Celta Vigo,
+criados como "World"); só afeta o nome e o histórico na tabela de frequências.

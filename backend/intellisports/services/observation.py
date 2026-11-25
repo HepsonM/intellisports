@@ -1,0 +1,667 @@
+"""Observação no papel (Fase 9): protocolo congelado, coleta da amostra e relatório honesto.
+
+Nenhum componente passou no Avaliador (Fases 4 e 8), então a observação não mede sinais: mede o que existe de fato.
+
+1. **Palpites e apostas no papel** (descritivo, fora do N): CLV por referência, ROI com intervalo, taxa de acerto.
+   Serve para o usuário ver se o próprio olho bate o fechamento.
+2. **A pressão prevê o próximo gol?** (pré-registrado, **soma 1 no N**). Para cada gol de um jogo acompanhado depois
+   do início da observação, mede a pressão de cada time com fotos de até 2 minutos antes do gol (a lição de
+   Santos × Grêmio: o próprio lance não pode entrar). Quando um time tem 10 pontos ou mais de pressão a mais, a
+   pergunta é se ele marca o próximo gol mais vezes do que a força dos times (odds pré-jogo sem margem e expulsões, o
+   modelo ao vivo) já previa. Teste z unilateral: (gols do time pressionando − soma das probabilidades) /
+   √Σp(1 − p).
+3. **Regras de alerta** (já somam no N quando criadas): frequência de gol nos 15 minutos seguintes ao disparo contra o
+   que o modelo ao vivo previa para aquele minuto e placar.
+
+Sem espiar: o resultado do teste da pressão só aparece quando a regra de parada do protocolo é atingida (data mínima
+e 60 gols, ou o prazo final). Antes disso, a tela mostra só o tamanho da amostra.
+"""
+
+import hashlib
+import json
+import math
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import numpy as np
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from intellisports.config import Settings
+from intellisports.evaluation import stats
+from intellisports.models import (
+    AlertEvent,
+    AlertRule,
+    LiveEvent,
+    LiveSnapshot,
+    LiveTrack,
+    Match,
+    Observation,
+    PaperBet,
+    ProtocolRegistration,
+    Signal,
+    User,
+    as_utc,
+)
+from intellisports.services import (
+    alerts,
+    api_football,
+    collection,
+    live,
+    live_model,
+    notifications,
+    paper_betting,
+    risk,
+)
+from intellisports.services import pressure as pressure_index
+from intellisports.services.connections import API_FOOTBALL
+from intellisports.services.credentials import MissingCredentialError, load_secret
+
+MIN_DAYS = 91  # 3 meses, como o plano pede
+PRESSURE_DEADLINE = datetime(2027, 5, 31, tzinfo=UTC)  # fim das temporadas europeias
+PRESSURE_MIN_GOALS = 60
+PRESSURE_MIN_GAP = 10.0
+PRESSURE_LOOKBACK = 2  # minutos antes do gol: fotos depois disso podem já conter o lance
+PRESSURE_MAX_STALENESS = 6  # a última foto usada precisa estar a até 6 minutos do gol
+PRESSURE_ALPHA = 0.05
+EXCLUDED_GOALS = ("Missed Penalty", "Own Goal")
+
+AUTO_TRACK_MIN_QUOTA = 70  # um jogo gasta ~60 requisições; a reserva da fonte é de 10
+AUTO_TRACK_FROM = timedelta(minutes=2)  # depois do apito: antes disso o jogo ainda não está na lista ao vivo
+AUTO_TRACK_UNTIL = timedelta(minutes=20)
+AUTO_TRACK_LEAGUE_ORDER = ("EPL", "LA_LIGA", "SERIE_A", "BUNDESLIGA", "BRASILEIRAO")
+
+PROTOCOL: dict[str, Any] = {
+    "version": 1,
+    "min_days": MIN_DAYS,
+    "questions": [
+        {
+            "id": "bets",
+            "name": "Palpites e apostas no papel",
+            "counts_in_n": False,
+            "hypothesis": "Descritivo: CLV, ROI e acerto das apostas registradas no período.",
+            "criterion": "CLV médio > 0 com p < 0,05 contra a Pinnacle (ou a média, sem ela), com 100+ apostas.",
+        },
+        {
+            "id": "pressure_next_goal",
+            "name": "A pressão prevê o próximo gol?",
+            "counts_in_n": True,
+            "hypothesis": (
+                "Quando um time tem 10+ pontos de pressão a mais que o outro (fotos até 2 min antes do gol), ele "
+                "marca o próximo gol mais vezes do que o modelo ao vivo (força pelas odds pré-jogo e expulsões) previa."
+            ),
+            "sample": (
+                "Gols de jogos acompanhados a partir do início da observação; sem gols contra e pênaltis perdidos."
+            ),
+            "criterion": f"{PRESSURE_MIN_GOALS}+ gols qualificados e teste z unilateral com p < 0,05.",
+            "stop_rule": (
+                "Resultado só na data mínima com 60+ gols; sem 60 gols, segue até 31/05/2027; abaixo disso, "
+                "inconclusivo."
+            ),
+            "weights": pressure_index.PRESSURE_WEIGHTS,
+            "window_minutes": pressure_index.WINDOW_MINUTES,
+            "half_life_minutes": pressure_index.HALF_LIFE_MINUTES,
+            "min_gap": PRESSURE_MIN_GAP,
+            "lookback_minutes": PRESSURE_LOOKBACK,
+        },
+        {
+            "id": "alerts",
+            "name": "Regras de alerta",
+            "counts_in_n": False,
+            "hypothesis": "Descritivo: gol nos 15 min seguintes ao alerta contra o previsto pelo modelo ao vivo.",
+            "criterion": "Cada regra já soma 1 no N quando é criada.",
+        },
+    ],
+    "auto_track_rule": (
+        "Um jogo por vez, quando a cota do dia tem 70+ requisições: o primeiro jogo das 5 ligas com apito entre 2 e "
+        "20 minutos atrás, por horário do apito e, no empate, na ordem Premier League, La Liga, Serie A, Bundesliga, "
+        "Brasileirão. A escolha não olha nada do jogo além do horário."
+    ),
+}
+
+
+PRESSURE_V2_KEY = "pressure_next_goal_v2"
+PRESSURE_V2_TARGET = 500
+PRESSURE_V2_DEADLINE = PRESSURE_DEADLINE
+
+# Aprovado pelo usuário em 25/11/2026, depois do plano Pro da API-Football. Mesmo índice e mesma medição do v1; muda a
+# amostra (todos os jogos de 11 competições) e o tamanho, fixo, decidido antes de ver qualquer dado.
+PRESSURE_V2: dict[str, Any] = {
+    "key": PRESSURE_V2_KEY,
+    "version": 2,
+    "counts_in_n": True,
+    "name": "A pressão prevê o próximo gol? (v2: todos os jogos de 11 competições)",
+    "hypothesis": (
+        "Quando um time tem 10+ pontos de pressão a mais que o outro (fotos até 2 min antes do gol), ele marca o "
+        "próximo gol mais vezes do que o modelo ao vivo (força pelas odds pré-jogo e expulsões) previa."
+    ),
+    "competitions": sorted(api_football.FEED_LEAGUE_IDS),
+    "sample": (
+        "Gols de todos os jogos encerrados coletados pela API-Football Pro nas 11 competições, com apito a partir do "
+        "registro e odds pré-jogo (Pinnacle ou média das casas) para a força dos times; jogos sem odds ficam de fora "
+        "(sem a força dos times, a pressão poderia só mostrar quem é melhor). Sem gols contra e pênaltis perdidos."
+    ),
+    "criterion": (
+        f"Os primeiros {PRESSURE_V2_TARGET} gols qualificados, em ordem de horário; teste z unilateral com p < 0,05."
+    ),
+    "stop_rule": (
+        f"Resultado só ao chegar a {PRESSURE_V2_TARGET} gols qualificados (tamanho fixo, sem olhar antes). Sem isso "
+        "até 31/05/2027, inconclusivo."
+    ),
+    "weights": pressure_index.PRESSURE_WEIGHTS,
+    "window_minutes": pressure_index.WINDOW_MINUTES,
+    "half_life_minutes": pressure_index.HALF_LIFE_MINUTES,
+    "min_gap": PRESSURE_MIN_GAP,
+    "lookback_minutes": PRESSURE_LOOKBACK,
+    "max_staleness_minutes": PRESSURE_MAX_STALENESS,
+    "target_goals": PRESSURE_V2_TARGET,
+    "deadline": PRESSURE_V2_DEADLINE.date().isoformat(),
+    "note": "O v1 é um pedaço desta amostra: os dois não são provas independentes.",
+}
+
+
+class ObservationError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def protocol_hash(protocol: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(protocol, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def get(db: Session, user_id: uuid.UUID) -> Observation | None:
+    return db.get(Observation, user_id)
+
+
+def start(db: Session, user: User, now: datetime) -> Observation:
+    """Congela o protocolo e começa a contar. Só uma observação por usuário; nada é apagado."""
+    if get(db, user.id) is not None:
+        raise ObservationError("already_started", "A observação já começou; o protocolo não pode ser trocado.")
+    obs = Observation(
+        user_id=user.id,
+        started_at=now,
+        min_end_at=now + timedelta(days=MIN_DAYS),
+        protocol=PROTOCOL,
+        protocol_hash=protocol_hash(PROTOCOL),
+        auto_track=True,
+    )
+    db.add(obs)
+    notifications.notify(
+        db,
+        user.id,
+        "system",
+        "Observação no papel iniciada",
+        f"Protocolo congelado. Relatório final a partir de {_brasilia(obs.min_end_at)}.",
+        "/observacao",
+        now,
+    )
+    db.commit()
+    return obs
+
+
+def set_auto_track(db: Session, obs: Observation, active: bool) -> None:
+    obs.auto_track = active
+    db.commit()
+
+
+def _brasilia(value: datetime) -> str:
+    return as_utc(value).astimezone(risk.BRASILIA).strftime("%d/%m/%Y")
+
+
+# --- Acompanhamento automático ----------------------------------------------------------------------------------------
+
+
+def auto_track_candidate(db: Session, user_id: uuid.UUID, now: datetime) -> Match | None:
+    """A regra do protocolo: o primeiro jogo com apito entre 2 e 20 minutos atrás, ainda não acompanhado."""
+    tracked = select(LiveTrack.match_id).where(LiveTrack.user_id == user_id)
+    rows = db.scalars(
+        select(Match).where(
+            Match.league.in_(AUTO_TRACK_LEAGUE_ORDER),
+            Match.status.in_(("scheduled", "live")),
+            Match.kickoff_utc <= now - AUTO_TRACK_FROM,
+            Match.kickoff_utc >= now - AUTO_TRACK_UNTIL,
+            Match.id.not_in(tracked),
+        )
+    ).all()
+    if not rows:
+        return None
+    return min(rows, key=lambda m: (as_utc(m.kickoff_utc), AUTO_TRACK_LEAGUE_ORDER.index(m.league), m.id))
+
+
+def auto_track(db: Session, settings: Settings, now: datetime) -> int:
+    """Começa o acompanhamento automático onde a regra manda. Devolve quantos começou."""
+    started = 0
+    for obs in db.scalars(select(Observation).where(Observation.auto_track, Observation.finished_at.is_(None))):
+        if live.active_tracks(db, obs.user_id):
+            continue
+        left = api_football.quota_left(db, now)
+        if left is not None and left < AUTO_TRACK_MIN_QUOTA:
+            continue
+        try:
+            load_secret(db, settings, API_FOOTBALL, obs.user_id)
+        except MissingCredentialError:
+            continue
+        match = auto_track_candidate(db, obs.user_id, now)
+        if match is None:
+            continue
+        try:
+            live.start(db, obs.user_id, match.id, now)
+            started += 1
+        except live.LiveError:
+            continue
+    return started
+
+
+# --- Teste da pressão -------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PressureGoal:
+    match_id: int
+    minute: int
+    scorer: str  # home | away
+    pressure_home: float
+    pressure_away: float
+    p_home_next: float  # pelo modelo ao vivo, sem a pressão
+
+    @property
+    def gap(self) -> float:
+        return self.pressure_home - self.pressure_away
+
+    @property
+    def qualified(self) -> bool:
+        return abs(self.gap) >= PRESSURE_MIN_GAP
+
+    @property
+    def leader(self) -> str:
+        return "home" if self.gap > 0 else "away"
+
+    @property
+    def leader_scored(self) -> bool:
+        return self.scorer == self.leader
+
+    @property
+    def p_leader(self) -> float:
+        return self.p_home_next if self.leader == "home" else 1.0 - self.p_home_next
+
+
+def goal_pressure(
+    snapshots: list[LiveSnapshot], events: list[LiveEvent], lambdas: tuple[float, float], match_id: int
+) -> list[PressureGoal]:
+    """Uma linha por gol, com a pressão medida só com fotos até 2 minutos antes dele (sem o próprio lance)."""
+    result = []
+    goals = [e for e in events if e.type == "Goal" and e.detail not in EXCLUDED_GOALS]
+    for goal in goals:
+        usable = [s for s in snapshots if s.minute <= goal.minute - PRESSURE_LOOKBACK]
+        if len(usable) < 2 or goal.minute - usable[-1].minute > PRESSURE_MAX_STALENESS:
+            continue
+        series = pressure_index.series(pressure_index.snapshot_points(usable))
+        if not series:
+            continue
+        last = series[-1]
+        reds = [e for e in events if e.type == "Card" and "Red" in e.detail and e.minute < goal.minute]
+        probs = live_model.probabilities(
+            lambdas[0],
+            lambdas[1],
+            usable[-1].minute,
+            usable[-1].home_goals,
+            usable[-1].away_goals,
+            red_home=sum(1 for e in reds if e.side == "home"),
+            red_away=sum(1 for e in reds if e.side == "away"),
+        )
+        total = probs.next_goal_home + probs.next_goal_away
+        p_home = probs.next_goal_home / total if total > 0 else 0.5
+        result.append(PressureGoal(match_id, goal.minute, goal.side, last.home, last.away, p_home))
+    return result
+
+
+def pressure_sample(
+    db: Session, user_id: uuid.UUID, since: datetime, source: str = live.API_FOOTBALL_SOURCE
+) -> tuple[int, list[PressureGoal]]:
+    """(jogos acompanhados no período, gols medidos). Só a fonte do protocolo: o v1 é da API-Football."""
+    match_ids = sorted(
+        set(
+            db.scalars(
+                select(LiveTrack.match_id).where(
+                    LiveTrack.user_id == user_id,
+                    LiveTrack.started_at >= since,
+                    LiveTrack.status != "active",
+                    LiveTrack.source == source,
+                )
+            )
+        )
+    )
+    goals: list[PressureGoal] = []
+    for match_id in match_ids:
+        match = db.get(Match, match_id)
+        if match is None:
+            continue
+        snaps = live.snapshots_of(db, match_id, source)
+        events = live.events_of(db, match_id, source)
+        lambdas, _ = live.prematch_lambdas(db, match)
+        goals.extend(goal_pressure(snaps, events, lambdas, match_id))
+    return len(match_ids), goals
+
+
+def pressure_test(goals: list[PressureGoal]) -> dict[str, Any]:
+    qualified = [g for g in goals if g.qualified]
+    n = len(qualified)
+    observed = sum(1 for g in qualified if g.leader_scored)
+    expected = sum(g.p_leader for g in qualified)
+    variance = sum(g.p_leader * (1 - g.p_leader) for g in qualified)
+    z = (observed - expected) / math.sqrt(variance) if variance > 0 else None
+    p_value = 1.0 - stats.normal_cdf(z) if z is not None else None
+    return {
+        "qualified": n,
+        "observed_rate": observed / n if n else None,
+        "expected_rate": expected / n if n else None,
+        "z": z,
+        "p_value": p_value,
+    }
+
+
+def pressure_section(db: Session, obs: Observation, now: datetime, final: bool) -> dict[str, Any]:
+    games, goals = pressure_sample(db, obs.user_id, as_utc(obs.started_at))
+    qualified = sum(1 for g in goals if g.qualified)
+    after_min = now >= as_utc(obs.min_end_at)
+    ready = (after_min and qualified >= PRESSURE_MIN_GOALS) or now >= PRESSURE_DEADLINE or final
+    section: dict[str, Any] = {
+        "games": games,
+        "goals": len(goals),
+        "qualified": qualified,
+        "min_goals": PRESSURE_MIN_GOALS,
+        "ready": ready,
+        "result": None,
+        "verdict": None,
+    }
+    if not ready:
+        return section  # sem espiar: só o tamanho da amostra
+    result = pressure_test(goals)
+    section["result"] = result
+    if qualified < PRESSURE_MIN_GOALS:
+        section["verdict"] = "inconclusive"
+    elif result["p_value"] is not None and result["p_value"] < PRESSURE_ALPHA:
+        section["verdict"] = "approved"
+    else:
+        section["verdict"] = "rejected"
+    return section
+
+
+# --- Pressão v2 (registro próprio, depois do início da observação) ----------------------------------------------------
+
+
+def registration(db: Session, user_id: uuid.UUID, key: str = PRESSURE_V2_KEY) -> ProtocolRegistration | None:
+    return db.scalar(
+        select(ProtocolRegistration).where(ProtocolRegistration.user_id == user_id, ProtocolRegistration.key == key)
+    )
+
+
+def register_pressure_v2(db: Session, user: User, now: datetime) -> ProtocolRegistration:
+    """Congela o protocolo v2 com data e hash. Uma vez só; nada é trocado depois."""
+    if registration(db, user.id) is not None:
+        raise ObservationError("already_registered", "O protocolo v2 da pressão já foi registrado.")
+    reg = ProtocolRegistration(
+        user_id=user.id,
+        key=PRESSURE_V2_KEY,
+        registered_at=now,
+        protocol=PRESSURE_V2,
+        protocol_hash=protocol_hash(PRESSURE_V2),
+    )
+    db.add(reg)
+    notifications.notify(
+        db,
+        user.id,
+        "system",
+        "Protocolo v2 da pressão registrado",
+        f"Resultado só com {PRESSURE_V2_TARGET} gols qualificados. Soma 1 no N.",
+        "/observacao",
+        now,
+    )
+    db.commit()
+    return reg
+
+
+@dataclass(frozen=True)
+class TimedGoal:
+    at: datetime  # apito + minuto do gol: a ordem que define os primeiros 500
+    goal: PressureGoal
+
+
+def pressure_v2_sample(db: Session, since: datetime) -> tuple[int, int, list[TimedGoal]]:
+    """(jogos medidos, jogos sem odds pré-jogo e fora, gols em ordem de horário). Só jogos encerrados da API-Football
+    nas competições do protocolo, com apito a partir do registro."""
+    with_snapshots = select(LiveSnapshot.match_id).where(LiveSnapshot.source == live.API_FOOTBALL_SOURCE).distinct()
+    matches = db.scalars(
+        select(Match)
+        .where(
+            Match.id.in_(with_snapshots),
+            Match.league.in_(PRESSURE_V2["competitions"]),
+            Match.kickoff_utc >= since,
+            Match.status == "finished",
+        )
+        .order_by(Match.kickoff_utc, Match.id)
+    ).all()
+    games = without_odds = 0
+    goals: list[TimedGoal] = []
+    for match in matches:
+        lambdas, label = live.prematch_lambdas(db, match)
+        if lambdas == live_model.DEFAULT_LAMBDAS and label.startswith("média padrão"):
+            without_odds += 1
+            continue
+        games += 1
+        snaps = live.snapshots_of(db, match.id, live.API_FOOTBALL_SOURCE)
+        events = live.events_of(db, match.id, live.API_FOOTBALL_SOURCE)
+        kickoff = as_utc(match.kickoff_utc)
+        goals.extend(
+            TimedGoal(kickoff + timedelta(minutes=g.minute), g) for g in goal_pressure(snaps, events, lambdas, match.id)
+        )
+    goals.sort(key=lambda t: (t.at, t.goal.match_id))
+    return games, without_odds, goals
+
+
+def pressure_v2_section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
+    reg = registration(db, user_id)
+    if reg is None:
+        return {"registered": False, "protocol": PRESSURE_V2}
+    base = {
+        "registered": True,
+        "registered_at": as_utc(reg.registered_at).isoformat(),
+        "protocol_hash": reg.protocol_hash,
+        "protocol": reg.protocol,
+        "target": int(reg.protocol["target_goals"]),
+    }
+    if reg.result is not None:
+        return {**base, **reg.result}
+    games, without_odds, goals = pressure_v2_sample(db, as_utc(reg.registered_at))
+    qualified = [t.goal for t in goals if t.goal.qualified]
+    target = int(reg.protocol["target_goals"])
+    section: dict[str, Any] = {
+        "games": games,
+        "games_without_odds": without_odds,
+        "goals": len(goals),
+        "qualified": min(len(qualified), target),
+        "ready": False,
+        "result": None,
+        "verdict": None,
+    }
+    deadline_passed = now >= PRESSURE_V2_DEADLINE
+    if len(qualified) < target and not deadline_passed:
+        return {**base, **section}  # sem espiar
+    used = qualified[:target]
+    result = pressure_test(used)
+    if len(used) < target:
+        verdict = "inconclusive"
+    elif result["p_value"] is not None and result["p_value"] < PRESSURE_ALPHA:
+        verdict = "approved"
+    else:
+        verdict = "rejected"
+    section.update(ready=True, result=result, verdict=verdict, frozen_at=now.isoformat())
+    reg.result, reg.finished_at = section, now  # congelado: novos jogos não mudam mais o resultado
+    db.commit()
+    return {**base, **section}
+
+
+# --- Apostas no papel ---------------------------------------------------------------------------------------------
+
+
+def _bets_block(db: Session, rows: list[tuple[PaperBet, Match]]) -> dict[str, Any]:
+    settled = [(b, m) for b, m in rows if b.status == "settled"]
+    stakes = np.array([b.stake for b, _ in settled], dtype=float)
+    profits = np.array([b.profit or 0.0 for b, _ in settled], dtype=float)
+    staked = float(stakes.sum())
+    ci = stats.bootstrap_ratio_ci(profits, stakes) if len(settled) >= 10 else None
+    clv: dict[str, dict[str, Any]] = {}
+    for bet, match in rows:
+        for reference, value in paper_betting.closing_clv(db, bet, match).items():
+            clv.setdefault(reference, {"values": []})["values"].append(value)
+    clv_out = {}
+    for reference, data in clv.items():
+        values = np.array(data["values"], dtype=float)
+        test = stats.mean_test(values)
+        clv_out[reference] = {
+            "n": len(values),
+            "mean": float(values.mean()),
+            "p_value": test[1] if test else None,
+        }
+    return {
+        "bets": len(rows),
+        "open": sum(1 for b, _ in rows if b.status == "open"),
+        "settled": len(settled),
+        "won": sum(1 for b, _ in settled if (b.profit or 0) > 0),
+        "staked": staked,
+        "profit": float(profits.sum()),
+        "roi": float(profits.sum() / staked) if staked > 0 else None,
+        "roi_ci": list(ci) if ci else None,
+        "clv": clv_out,
+    }
+
+
+def bets_section(db: Session, obs: Observation) -> dict[str, Any]:
+    rows: list[tuple[PaperBet, Match]] = [
+        (bet, match)
+        for bet, match in db.execute(
+            select(PaperBet, Match)
+            .join(Match, Match.id == PaperBet.match_id)
+            .where(PaperBet.user_id == obs.user_id, PaperBet.created_at >= as_utc(obs.started_at))
+            .order_by(PaperBet.created_at)
+        )
+    ]
+    origins = sorted({bet.origin for bet, _ in rows})
+    by_origin = {origin: _bets_block(db, [r for r in rows if r[0].origin == origin]) for origin in origins}
+    signals = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Signal)
+            .where(Signal.user_id == obs.user_id, Signal.created_at >= as_utc(obs.started_at))
+        )
+        or 0
+    )
+    return {"all": _bets_block(db, rows), "by_origin": by_origin, "signals": signals}
+
+
+# --- Alertas ---------------------------------------------------------------------------------------------------------
+
+
+def alerts_section(db: Session, obs: Observation) -> list[dict[str, Any]]:
+    out = []
+    since = as_utc(obs.started_at)
+    for rule in db.scalars(select(AlertRule).where(AlertRule.user_id == obs.user_id).order_by(AlertRule.id)):
+        events = list(db.scalars(select(AlertEvent).where(AlertEvent.rule_id == rule.id, AlertEvent.at >= since)))
+        evaluated = goals = 0
+        expected = 0.0
+        for e in events:
+            match = db.get(Match, e.match_id)
+            if match is None or match.status != "finished":
+                continue
+            evaluated += 1
+            goals += int(
+                bool(
+                    db.scalar(
+                        select(func.count())
+                        .select_from(LiveEvent)
+                        .where(
+                            LiveEvent.match_id == e.match_id,
+                            LiveEvent.type == "Goal",
+                            LiveEvent.detail != "Missed Penalty",
+                            LiveEvent.minute > e.minute,
+                            LiveEvent.minute <= e.minute + alerts.FOLLOW_UP_MINUTES,
+                        )
+                    )
+                )
+            )
+            (lh, la), _ = live.prematch_lambdas(db, match)
+            window = min(alerts.FOLLOW_UP_MINUTES, max(0.0, live_model.MATCH_MINUTES - e.minute))
+            expected += 1.0 - math.exp(-(lh + la) * window / live_model.MATCH_MINUTES)
+        out.append(
+            {
+                "rule_id": rule.id,
+                "name": rule.name,
+                "active": rule.active,
+                "alerts": len(events),
+                "evaluated": evaluated,
+                "goal_rate": goals / evaluated if evaluated else None,
+                "expected_rate": expected / evaluated if evaluated else None,
+            }
+        )
+    return out
+
+
+# --- Relatório -------------------------------------------------------------------------------------------------------
+
+
+def collection_section(db: Session) -> list[dict[str, Any]]:
+    result = []
+    for job in collection.JOBS:
+        run = collection.last_run(db, job.name)
+        result.append(
+            {
+                "name": job.name,
+                "label": job.label,
+                "every_hours": job.every.total_seconds() / 3600,
+                "last_run_at": as_utc(run.last_run_at).isoformat() if run else None,
+                "ok": run.ok if run else None,
+                "detail": run.detail if run else None,
+            }
+        )
+    return result
+
+
+def report(db: Session, obs: Observation, now: datetime, final: bool = False) -> dict[str, Any]:
+    started, min_end = as_utc(obs.started_at), as_utc(obs.min_end_at)
+    return {
+        "generated_at": now.isoformat(),
+        "final": final,
+        "days_elapsed": max(0, (now - started).days),
+        "days_total": (min_end - started).days,
+        "bets": bets_section(db, obs),
+        "pressure": pressure_section(db, obs, now, final),
+        "pressure_v2": pressure_v2_section(db, obs.user_id, now),
+        "alerts": alerts_section(db, obs),
+    }
+
+
+def finish(db: Session, obs: Observation, now: datetime) -> dict[str, Any]:
+    """Gera e congela o relatório final. Só depois da data mínima; uma vez gerado, não muda mais."""
+    if obs.finished_at is not None:
+        raise ObservationError("finished", "O relatório final já foi gerado.")
+    if now < as_utc(obs.min_end_at):
+        raise ObservationError(
+            "too_soon", f"O relatório final só pode ser gerado a partir de {_brasilia(obs.min_end_at)}."
+        )
+    final = report(db, obs, now, final=True)
+    obs.final_report, obs.finished_at, obs.auto_track = final, now, False
+    notifications.notify(
+        db,
+        obs.user_id,
+        "system",
+        "Relatório final da observação gerado",
+        "O relatório ficou congelado.",
+        "/observacao",
+        now,
+    )
+    db.commit()
+    return final

@@ -1,0 +1,456 @@
+"""Coletor de vários jogos ao vivo pela API-Football (plano Pro, assinado em 24/11/2026).
+
+Só funciona em plano pago: com o grátis (100 requisições por dia), o sistema volta ao acompanhamento de um jogo por vez
+(`services/live.py`). O plano é conhecido pelo limite diário que a própria fonte informa em cada resposta.
+
+1. **Agenda** (`run_schedule`, a cada 6 horas, 2 requisições): os jogos de hoje e de amanhã das 11 competições.
+   - Nas 5 ligas do projeto, o jogo do calendário é pareado pelo horário e pelos nomes dos times.
+   - Nas competições só do ao vivo, o jogo é criado no banco, com os times pareados pelos apelidos já gravados ou por
+     nome. Sem par seguro, o time é criado.
+2. **Fotos** (`poll_due`, a cada 60 segundos, só quando há jogo na janela): uma requisição para até 20 jogos
+   (`/fixtures?ids=`), com placar, eventos e estatísticas com xG. Cada foto passa pelas regras de alerta.
+3. **Odds pré-jogo** (até 1 hora antes do apito, 1 requisição por jogo): Pinnacle e média das casas, só para a força
+   dos times no modelo ao vivo. Nunca viram preço de aposta.
+
+Cuidados com o limite da fonte (artigo da API-Football sobre IPs compartilhados):
+- ritmo fixo, sem rajadas: no máximo 1 lote por minuto, com 1 segundo entre requisições;
+- no erro 429, recua (2, 4, 8 e até 16 minutos) em vez de insistir;
+- reserva de 5% da cota do dia;
+- um coletor só: o painel nunca chama a fonte.
+"""
+
+import difflib
+import logging
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from statistics import mean
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from intellisports.config import Settings
+from intellisports.models import (
+    AlertRule,
+    JobRun,
+    LiveSnapshot,
+    LiveTrack,
+    Match,
+    PrematchOdds,
+    Team,
+    TeamAlias,
+    as_utc,
+)
+from intellisports.services import alerts, api_football, live, notifications, odds_math
+from intellisports.services.connections import API_FOOTBALL
+from intellisports.services.credentials import MissingCredentialError, load_secret
+from intellisports.services.http import HttpResponse, get_json
+from intellisports.services.leagues import LEAGUES, LIVE_ONLY_LEAGUES, League, europe_season_label
+from intellisports.services.team_matching import normalize_name
+
+logger = logging.getLogger("intellisports.live_feed")
+
+SOURCE = live.API_FOOTBALL_SOURCE
+TICK = timedelta(seconds=60)
+BATCH = 20  # máximo de jogos por consulta `ids=` na API-Football
+SPACING_SECONDS = 1.0
+WINDOW_BEFORE = timedelta(minutes=1)  # começa a pedir fotos 1 minuto antes do apito marcado
+WINDOW_AFTER = timedelta(hours=3)
+LINK_WINDOW = timedelta(hours=3)
+ODDS_FROM = timedelta(minutes=60)
+ODDS_RETRY_WITHIN = timedelta(minutes=15)  # sem odds na primeira tentativa: mais uma, nos 15 minutos finais
+ODDS_PER_TICK = 5
+BACKOFF_START = timedelta(minutes=2)
+BACKOFF_MAX = timedelta(minutes=16)
+TEAM_MATCH_MIN = 0.8
+TEAM_MATCH_MARGIN = 0.1
+DOMESTIC_POOLS = ("England", "Italy", "Spain", "Germany", "Brazil")
+FEED_JOB = "live_feed"
+FEED_LEAGUES: dict[str, League] = {**LEAGUES, **LIVE_ONLY_LEAGUES}
+CODE_BY_API_ID = {api_id: code for code, api_id in api_football.FEED_LEAGUE_IDS.items()}
+STOPPED = api_football.FINISHED | api_football.CANCELLED
+
+
+@dataclass
+class FeedState:
+    last_tick: datetime | None = None
+    backoff: timedelta | None = None
+    backoff_until: datetime | None = None
+
+
+_state = FeedState()
+
+
+def reset() -> None:
+    """Zera o ritmo e o recuo (testes e reinício do coletor)."""
+    global _state
+    _state = FeedState()
+
+
+def enabled(db: Session, now: datetime) -> bool | None:
+    return api_football.paid_plan(db, now)
+
+
+# --- Agenda --------------------------------------------------------------------------------------------------------
+
+
+def season_label(league: League, state: api_football.FixtureState) -> str:
+    year = state.season or state.kickoff_utc.year
+    return europe_season_label(year) if league.calendar == "europe" else str(year)
+
+
+def match_status(code: str) -> str:
+    if code in api_football.FINISHED:
+        return "finished"
+    if code in ("PST",):
+        return "postponed"
+    if code in api_football.CANCELLED:
+        return "cancelled"
+    return "scheduled" if code in ("NS", "TBD") else "live"
+
+
+def _score(name: str, candidate: str) -> float:
+    return difflib.SequenceMatcher(None, normalize_name(name), normalize_name(candidate)).ratio()
+
+
+def resolve_team(db: Session, league: League, name: str) -> int:
+    """Id do time no banco: apelido já gravado, nome parecido sem ambiguidade ou, sem par seguro, um time novo."""
+    aliases = list(db.scalars(select(TeamAlias).where(TeamAlias.source == SOURCE, TeamAlias.alias == name)))
+    if aliases:
+        same_country = [a for a in aliases if a.country == league.country]
+        return (same_country or aliases)[0].team_id
+    countries = DOMESTIC_POOLS if league.country == "World" else (league.country,)
+    # Cada time concorre com o nome do banco e com os apelidos de todas as fontes (o football-data.org usa o nome
+    # oficial, "Manchester United FC", que se parece mais com o da API-Football do que o "Man United" dos CSVs).
+    labels: dict[int, set[str]] = {}
+    for known in db.scalars(select(Team).where(Team.country.in_(countries))):
+        labels.setdefault(known.id, set()).add(known.name)
+    for alias in db.scalars(select(TeamAlias).where(TeamAlias.team_id.in_(list(labels)))):
+        labels[alias.team_id].add(alias.alias)
+    target = normalize_name(name)
+    exact = [team_id for team_id, names in labels.items() if target in {normalize_name(n) for n in names}]
+    if len(exact) == 1:
+        return exact[0]
+    scored = sorted(((max(_score(name, n) for n in names), team_id) for team_id, names in labels.items()), reverse=True)
+    if scored and scored[0][0] >= TEAM_MATCH_MIN:
+        second = scored[1][0] if len(scored) > 1 else 0.0
+        if scored[0][0] - second >= TEAM_MATCH_MARGIN:
+            return scored[0][1]
+    country = "World" if league.country == "World" else league.country
+    team = db.scalar(select(Team).where(Team.country == country, Team.name == name))
+    if team is None:
+        team = Team(country=country, name=name[:100])
+        db.add(team)
+        db.flush()
+    return team.id
+
+
+def _link_calendar(db: Session, code: str, state: api_football.FixtureState) -> bool:
+    kickoff = state.kickoff_utc
+    candidates = db.scalars(
+        select(Match).where(
+            Match.league == code,
+            Match.api_football_id.is_(None),
+            Match.kickoff_utc >= kickoff - LINK_WINDOW,
+            Match.kickoff_utc <= kickoff + LINK_WINDOW,
+        )
+    ).all()
+    scored = sorted(((api_football.pair_score(db, m, state), m) for m in candidates), key=lambda x: -x[0])
+    if not scored or scored[0][0] < 0.6:
+        return False
+    api_football.link(db, scored[0][1], state, LEAGUES[code].country)
+    return True
+
+
+def _create_live_only(db: Session, code: str, state: api_football.FixtureState) -> Match:
+    league = LIVE_ONLY_LEAGUES[code]
+    home_id = resolve_team(db, league, state.home)
+    away_id = resolve_team(db, league, state.away)
+    base = season_label(league, state)
+    # Copa: o mesmo confronto pode se repetir na temporada (fase de liga e mata-mata). A chave única do banco é
+    # (competição, temporada, mandante, visitante), então a repetição ganha um sufixo na temporada.
+    for suffix in ("", "#2", "#3", "#4"):
+        season = f"{base}{suffix}"
+        existing = db.scalar(
+            select(Match).where(
+                Match.league == code,
+                Match.season == season,
+                Match.home_team_id == home_id,
+                Match.away_team_id == away_id,
+            )
+        )
+        if existing is None:
+            match = Match(
+                league=code,
+                season=season,
+                kickoff_utc=state.kickoff_utc,
+                kickoff_has_time=True,
+                home_team_id=home_id,
+                away_team_id=away_id,
+                status=match_status(state.status),
+                source=SOURCE,
+            )
+            db.add(match)
+            db.flush()
+            api_football.link(db, match, state, league.country)
+            return match
+        if existing.api_football_id is None:  # o jogo já veio do CSV de pesquisa (Championship)
+            api_football.link(db, existing, state, league.country)
+            return existing
+    raise ValueError("confronto repetido demais na temporada")
+
+
+def upsert_fixture(db: Session, code: str, state: api_football.FixtureState) -> str:
+    """Um jogo da agenda: 'known', 'linked', 'created' ou 'unlinked'. Sem commit."""
+    match = db.scalar(select(Match).where(Match.api_football_id == state.fixture_id))
+    if match is not None:
+        if match.league in LIVE_ONLY_LEAGUES:  # nas ligas do calendário, quem manda no horário é o calendário
+            match.kickoff_utc = state.kickoff_utc
+            if match.status not in ("finished",):
+                match.status = match_status(state.status)
+        return "known"
+    if code in LEAGUES:
+        return "linked" if _link_calendar(db, code, state) else "unlinked"
+    _create_live_only(db, code, state)
+    return "created"
+
+
+def _record(db: Session, name: str, now: datetime, ok: bool, detail: str) -> None:
+    run = db.get(JobRun, name) or JobRun(name=name)
+    run.last_run_at, run.ok, run.detail = now, ok, detail[:500]
+    db.merge(run)
+    db.commit()
+
+
+def run_schedule(db: Session, settings: Settings, now: datetime, fetch: Callable[..., HttpResponse] = get_json) -> str:
+    """Agenda de hoje e amanhã (UTC). Devolve o resumo gravado em `job_runs`."""
+    if enabled(db, now) is False:
+        return "plano grátis: agenda desligada"
+    try:
+        key = load_secret(db, settings, API_FOOTBALL)
+    except MissingCredentialError:
+        return "sem chave da API-Football"
+    counts = {"known": 0, "linked": 0, "created": 0, "unlinked": 0}
+    today = now.astimezone(UTC).date()
+    for day in (today, today + timedelta(days=1)):
+        items = api_football.call(db, key, f"/fixtures?date={day.isoformat()}", now, fetch)
+        if enabled(db, now) is False:
+            return "plano grátis: agenda desligada"
+        states = [api_football.parse_fixture(i) for i in items]
+        ours = [(CODE_BY_API_ID[s.league_id], s) for s in states if s.league_id in CODE_BY_API_ID]
+        # As ligas do calendário primeiro: os apelidos que elas gravam ajudam a parear os times nas copas.
+        ours.sort(key=lambda cs: (cs[0] not in LEAGUES, cs[1].kickoff_utc))
+        for code, state in ours:
+            try:
+                with db.begin_nested():
+                    counts[upsert_fixture(db, code, state)] += 1
+            except (IntegrityError, ValueError):
+                counts["unlinked"] += 1
+        db.commit()
+    return (
+        f"{counts['created']} jogos criados, {counts['linked']} pareados com o calendário, "
+        f"{counts['known']} já conhecidos, {counts['unlinked']} sem par"
+    )
+
+
+# --- Odds pré-jogo -------------------------------------------------------------------------------------------------
+
+
+def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
+    """(casas, preços): Pinnacle e média das casas em 1X2 e mais/menos 2,5, só com mercados completos e plausíveis."""
+    books = (items[0].get("bookmakers") if items else None) or []
+    collected: dict[str, list[dict[str, float]]] = {"1x2": [], "ou2.5": []}
+    pinnacle: dict[str, dict[str, float]] = {}
+    for book in books:
+        bets = {str(b.get("name")): b.get("values") or [] for b in book.get("bets") or []}
+        winner = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get("Match Winner", [])}
+        totals = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get("Goals Over/Under", [])}
+        markets = {
+            "1x2": {"home": winner.get("Home"), "draw": winner.get("Draw"), "away": winner.get("Away")},
+            "ou2.5": {"over": totals.get("Over 2.5"), "under": totals.get("Under 2.5")},
+        }
+        name = str(book.get("name") or "").lower()
+        for market, raw in markets.items():
+            if not all(p is not None and p > 1.0 for p in raw.values()):
+                continue
+            prices = {k: float(v) for k, v in raw.items() if v is not None}
+            if not odds_math.plausible_market(name, list(prices.values())):
+                continue
+            collected[market].append(prices)
+            if name == "pinnacle":
+                pinnacle[market] = prices
+    average = {
+        market: {k: round(mean(p[k] for p in rows), 4) for k in rows[0]} for market, rows in collected.items() if rows
+    }
+    prices_out: dict[str, Any] = {}
+    if pinnacle:
+        prices_out["pinnacle"] = pinnacle
+    if average:
+        prices_out["market_avg"] = average
+    return (len(collected["1x2"]) if average else 0), prices_out
+
+
+def _odds_due(db: Session, match: Match, now: datetime) -> bool:
+    kickoff = as_utc(match.kickoff_utc)
+    if not (now < kickoff <= now + ODDS_FROM):
+        return False
+    row = db.get(PrematchOdds, (match.id, SOURCE))
+    if row is None:
+        return True
+    return (
+        row.books == 0 and kickoff - now <= ODDS_RETRY_WITHIN and as_utc(row.captured_at) < kickoff - ODDS_RETRY_WITHIN
+    )
+
+
+def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: datetime) -> int:
+    books, prices = parse_odds(items)
+    row = db.get(PrematchOdds, (match.id, SOURCE)) or PrematchOdds(match_id=match.id, source=SOURCE)
+    row.captured_at, row.books, row.prices = now, books, prices
+    db.merge(row)
+    return books
+
+
+# --- Fotos ---------------------------------------------------------------------------------------------------------
+
+
+def _finished_ids(db: Session, match_ids: list[int]) -> set[int]:
+    """Jogos cuja última foto desta fonte já é o apito final (o calendário grátis às vezes atrasa o status)."""
+    done = set()
+    for match_id in match_ids:
+        last = db.scalar(
+            select(LiveSnapshot.status)
+            .where(LiveSnapshot.match_id == match_id, LiveSnapshot.source == SOURCE)
+            .order_by(LiveSnapshot.captured_at.desc())
+            .limit(1)
+        )
+        if last in STOPPED:
+            done.add(match_id)
+    return done
+
+
+def window_matches(db: Session, now: datetime) -> list[Match]:
+    rows = list(
+        db.scalars(
+            select(Match)
+            .where(
+                Match.api_football_id.is_not(None),
+                Match.league.in_(list(api_football.FEED_LEAGUE_IDS)),
+                Match.status.in_(("scheduled", "live")),
+                Match.kickoff_utc >= now - WINDOW_AFTER,
+                Match.kickoff_utc <= now + WINDOW_BEFORE,
+            )
+            .order_by(Match.kickoff_utc, Match.id)
+        )
+    )
+    done = _finished_ids(db, [m.id for m in rows])
+    return [m for m in rows if m.id not in done]
+
+
+def odds_candidates(db: Session, now: datetime) -> list[Match]:
+    rows = db.scalars(
+        select(Match)
+        .where(
+            Match.api_football_id.is_not(None),
+            Match.league.in_(list(api_football.FEED_LEAGUE_IDS)),
+            Match.status == "scheduled",
+            Match.kickoff_utc > now,
+            Match.kickoff_utc <= now + ODDS_FROM,
+        )
+        .order_by(Match.kickoff_utc, Match.id)
+    )
+    return [m for m in rows if _odds_due(db, m, now)][:ODDS_PER_TICK]
+
+
+def _alert_users(db: Session) -> list[uuid.UUID]:
+    return list(db.scalars(select(AlertRule.user_id).where(AlertRule.active).distinct()))
+
+
+def _rate_limited(db: Session, now: datetime) -> None:
+    _state.backoff = min(BACKOFF_MAX, (_state.backoff or BACKOFF_START / 2) * 2)
+    _state.backoff_until = now + _state.backoff
+    minutes = int(_state.backoff.total_seconds() // 60)
+    _record(db, FEED_JOB, now, False, f"429 da API-Football: pausa de {minutes} min")
+    if _state.backoff == BACKOFF_START:  # avisa uma vez por episódio
+        for user_id in db.scalars(select(LiveTrack.user_id).distinct()):
+            notifications.notify(
+                db,
+                user_id,
+                "live",
+                "API-Football: excesso de requisições",
+                "A fonte recusou por limite por minuto. O coletor pausou e tenta de novo sozinho. Se repetir com "
+                "cota sobrando, pode ser IP compartilhado (VPN ou provedor).",
+                "/ao-vivo",
+                now,
+            )
+        db.commit()
+
+
+def poll_due(
+    db: Session,
+    settings: Settings,
+    now: datetime,
+    fetch: Callable[..., HttpResponse] = get_json,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Uma volta do coletor, se venceu o minuto. Devolve quantas fotos foram gravadas."""
+    if _state.last_tick is not None and now - _state.last_tick < TICK:
+        return 0
+    if _state.backoff_until is not None and now < _state.backoff_until:
+        return 0
+    if enabled(db, now) is not True:
+        return 0
+    _state.last_tick = now
+    matches = window_matches(db, now)
+    odds = odds_candidates(db, now)
+    if not matches and not odds:
+        return 0
+    try:
+        key = load_secret(db, settings, API_FOOTBALL)
+    except MissingCredentialError:
+        return 0
+    by_fixture = {m.api_football_id: m for m in matches}
+    stored: list[Match] = []
+    first = True
+    try:
+        for start in range(0, len(matches), BATCH):
+            chunk = matches[start : start + BATCH]
+            if not first:
+                sleep(SPACING_SECONDS)
+            first = False
+            ids = "-".join(str(m.api_football_id) for m in chunk)
+            for item in api_football.call(db, key, f"/fixtures?ids={ids}", now, fetch):
+                state = api_football.parse_fixture(item)
+                match = by_fixture.get(state.fixture_id)
+                if match is None or state.status in ("NS", "TBD"):
+                    continue
+                live.store_state(db, match, state, now, SOURCE)
+                for track in live.active_tracks(db, source=SOURCE):
+                    if track.match_id == match.id:
+                        live.track_polled(db, track, state, now)
+                stored.append(match)
+            db.commit()
+        odds_stored = 0
+        for match in odds:
+            if not first:
+                sleep(SPACING_SECONDS)
+            first = False
+            items = api_football.call(db, key, f"/odds?fixture={match.api_football_id}", now, fetch)
+            odds_stored += int(store_odds(db, match, items, now) > 0)
+            db.commit()
+    except api_football.ApiFootballError as error:
+        db.rollback()
+        if error.code == "rate_limited":
+            _rate_limited(db, now)
+        else:
+            _record(db, FEED_JOB, now, False, f"erro da API-Football: {error.code}")
+        return len(stored)
+    _state.backoff = _state.backoff_until = None
+    for match in stored:
+        for user_id in _alert_users(db):
+            alerts.evaluate(db, user_id, match, now, SOURCE)
+    _record(db, FEED_JOB, now, True, f"{len(stored)} fotos, {odds_stored} odds pré-jogo")
+    return len(stored)

@@ -1,0 +1,113 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter);
+  --font-heading: var(--font-display);
+  --color-rail: var(--rail);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-accent-soft: var(--accent-soft);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* Tema claro. Destaque verde-gramado mais escuro, para manter contraste no branco. */
+:root {
+  --background: #f3f4f8;
+  --foreground: #141827;
+  --rail: #e9ebf2;
+  --card: #ffffff;
+  --card-foreground: #141827;
+  --popover: #ffffff;
+  --popover-foreground: #141827;
+  --primary: #2f7d32;
+  --primary-foreground: #ffffff;
+  --secondary: #e9ebf2;
+  --secondary-foreground: #141827;
+  --muted: #e9ebf2;
+  --muted-foreground: #555c70;
+  --accent: #e9ebf2;
+  --accent-foreground: #141827;
+  --accent-soft: rgb(47 125 50 / 0.1);
+  --destructive: #c22a3e;
+  --border: #dfe2ea;
+  --input: #c9cdd8;
+  --ring: #2f7d32;
+  --up: #0b7a50;
+  --down: #c22a3e;
+  --radius: 0.75rem;
+}
+
+/* Tema escuro (padrão). Tokens de base iguais aos do IntelliQuant; destaque verde-gramado provisório. */
+.dark {
+  --background: #0e1220;
+  --foreground: #eceef5;
+  --rail: #0a0d18;
+  --card: #181d2e;
+  --card-foreground: #eceef5;
+  --popover: #1f2538;
+  --popover-foreground: #eceef5;
+  --primary: #8fd760;
+  --primary-foreground: #0e1a08;
+  --secondary: #232a40;
+  --secondary-foreground: #eceef5;
+  --muted: #232a40;
+  --muted-foreground: #a0a7ba;
+  --accent: #232a40;
+  --accent-foreground: #eceef5;
+  --accent-soft: rgb(143 215 96 / 0.14);
+  --destructive: #ff7a88;
+  --border: #2a3145;
+  --input: #40475c;
+  --ring: #8fd760;
+  --up: #3dd598;
+  --down: #ff7a88;
+}
+
+/* Alternativa para daltonismo: azul para ganho, laranja para perda. */
+.cb {
+  --up: #1565c0;
+  --down: #a84b00;
+}
+.dark.cb {
+  --up: #5aa9ff;
+  --down: #ffa24d;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-variant-numeric: tabular-nums;
+  }
+  html {
+    @apply font-sans;
+  }
+}

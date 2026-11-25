@@ -1,0 +1,7 @@
+{
+  "name": "Controle 4: mercado com ruído aleatório (falsas oportunidades)",
+  "hypothesis": "Um 'modelo' que é o mercado mais ruído enxerga muito valor que não existe. O motor não pode transformar isso em lucro.",
+  "expected_result": "Muitas apostas, ROI negativo (perto da margem ou pior), CLV negativo contra as três referências, Sharpe deflacionado baixo.",
+  "config": {"kind": "control", "model": {"name": "market_noise", "params": {"noise": 0.15, "seed": 7}}, "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA"],
+             "evaluation_seasons": ["2016/17", "2017/18", "2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"], "betting": {"markets": ["1x2", "ou", "ah"], "min_edge": 0.03}}
+}

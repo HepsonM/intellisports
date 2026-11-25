@@ -1,0 +1,138 @@
+# Uso:
+#   docker compose --profile dev up --build    (desenvolvimento, com recarga automática)
+#   docker compose --profile prod up --build   (imagens de produção)
+# Banco e Redis sobem nos dois perfis. As portas ficam presas a 127.0.0.1 e não colidem com o IntelliQuant
+# (que usa 18000, 3000 e 5432 nesta máquina).
+name: intellisports
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?defina no .env}:${POSTGRES_PASSWORD:?defina no .env}@db:5432/${POSTGRES_DB:-intellisports}
+  REDIS_URL: redis://redis:6379/0
+
+services:
+  db:
+    image: timescale/timescaledb:2.31.0-pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-intellisports}
+    volumes:
+      - sportsdb:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DB_PORT:-15433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+    restart: unless-stopped
+
+  api-dev:
+    profiles: [dev]
+    image: intellisports-api-dev
+    build: { context: ./backend, target: dev }
+    env_file: .env
+    environment:
+      <<: *api-env
+      COOKIE_SECURE: "false"
+      PYTHONPATH: /app
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ./backend:/app
+    ports:
+      - "127.0.0.1:${API_PORT:-18100}:8000"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 768m }
+    restart: unless-stopped
+
+  # Coletor ao vivo (Fase 7): tira as fotos dos jogos acompanhados, separado da API.
+  worker-dev:
+    profiles: [dev]
+    image: intellisports-api-dev
+    command: ["python", "-m", "intellisports.workers.live"]
+    env_file: .env
+    environment:
+      <<: *api-env
+      PYTHONPATH: /app
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db: { condition: service_healthy }
+      api-dev: { condition: service_started }
+    # 768 MB: o histórico de um jogo na OddsPapi pode ter dezenas de MB de JSON (com 256 MB o processo era morto).
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 768m }
+    restart: unless-stopped
+
+  web-dev:
+    profiles: [dev]
+    build: { context: ./frontend, target: dev }
+    environment:
+      API_INTERNAL_URL: http://api-dev:8000
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3100}:3000"
+    depends_on: [api-dev]
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 2g }
+
+  api:
+    profiles: [prod]
+    image: intellisports-api
+    build: { context: ./backend, target: prod }
+    env_file: .env
+    environment:
+      <<: *api-env
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512m }
+    restart: unless-stopped
+
+  web:
+    profiles: [prod]
+    build:
+      context: ./frontend
+      target: prod
+      args:
+        API_INTERNAL_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3100}:3000"
+    depends_on: [api]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512m }
+    restart: unless-stopped
+
+volumes:
+  sportsdb:

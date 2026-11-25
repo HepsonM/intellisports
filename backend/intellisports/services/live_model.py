@@ -1,0 +1,111 @@
+"""Modelo ao vivo: probabilidades minuto a minuto com placar, tempo restante e expulsões (Fase 7).
+
+1. **Antes do jogo:** a força de cada time vem do próprio mercado. As odds pré-jogo sem margem (1X2 e, se houver,
+   mais/menos 2,5) são convertidas nas médias de gols λ do mandante e do visitante de um Poisson independente
+   (mínimos quadrados). Sem odds, usa a média de gols da liga no nosso histórico.
+2. **Durante o jogo:** os gols que ainda faltam seguem Poisson com λ × (tempo restante / 94 minutos). Cada expulsão
+   multiplica o λ do time por 0,70 e o do adversário por 1,20 (hipótese inicial, da ordem do que a literatura
+   descreve; a testar).
+3. O resultado final é o placar atual mais os gols que faltam.
+
+Sem vazamento: cada cálculo usa só o placar, o minuto e os cartões **até aquele minuto**. A pressão não entra: ela
+ainda não provou que prevê gols. Este modelo não gera sinais nem apostas ao vivo nesta fase; ele mostra como o
+mercado "deveria" se mover com o placar e o relógio.
+"""
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.optimize import minimize
+
+MATCH_MINUTES = 94.0  # 90 + acréscimos médios
+RED_OWN = 0.70
+RED_OPPONENT = 1.20
+MAX_GOALS = 12
+DEFAULT_LAMBDAS = (1.45, 1.15)
+
+
+@dataclass(frozen=True)
+class LiveProbabilities:
+    minute: int
+    home: float
+    draw: float
+    away: float
+    over_2_5: float
+    next_goal_home: float
+    next_goal_away: float
+    no_more_goals: float
+    expected_home: float  # gols esperados no fim (atual + restante)
+    expected_away: float
+
+
+def _poisson(lam: float) -> np.ndarray:
+    out = np.zeros(MAX_GOALS + 1)
+    if lam <= 0:
+        out[0] = 1.0
+        return out
+    for k in range(MAX_GOALS + 1):
+        out[k] = math.exp(k * math.log(lam) - lam - math.lgamma(k + 1))
+    return out
+
+
+def _matrix(lh: float, la: float) -> np.ndarray:
+    m: np.ndarray = np.outer(_poisson(lh), _poisson(la))
+    total = float(m.sum())
+    return m / total
+
+
+def prematch_lambdas(
+    p_home: float, p_draw: float, p_away: float, p_over_2_5: float | None = None
+) -> tuple[float, float]:
+    """λ do mandante e do visitante que melhor reproduzem as probabilidades do mercado (sem margem)."""
+
+    def loss(x: np.ndarray) -> float:
+        lh, la = float(np.exp(x[0])), float(np.exp(x[1]))
+        m = _matrix(lh, la)
+        home = float(np.tril(m, -1).sum())
+        away = float(np.triu(m, 1).sum())
+        draw = float(np.trace(m))
+        err = (home - p_home) ** 2 + (draw - p_draw) ** 2 + (away - p_away) ** 2
+        if p_over_2_5 is not None:
+            totals = np.add.outer(np.arange(MAX_GOALS + 1), np.arange(MAX_GOALS + 1))
+            err += (float(m[totals > 2.5].sum()) - p_over_2_5) ** 2
+        return err
+
+    start = np.log(np.array(DEFAULT_LAMBDAS))
+    result = minimize(loss, start, method="Nelder-Mead", options={"xatol": 1e-6, "fatol": 1e-10, "maxiter": 2000})
+    lh, la = np.exp(result.x)
+    return float(lh), float(la)
+
+
+def probabilities(
+    lambda_home: float,
+    lambda_away: float,
+    minute: int,
+    home_goals: int,
+    away_goals: int,
+    red_home: int = 0,
+    red_away: int = 0,
+    finished: bool = False,
+) -> LiveProbabilities:
+    remaining = 0.0 if finished else max(0.0, MATCH_MINUTES - min(minute, MATCH_MINUTES)) / MATCH_MINUTES
+    lh = lambda_home * remaining * (RED_OWN**red_home) * (RED_OPPONENT**red_away)
+    la = lambda_away * remaining * (RED_OWN**red_away) * (RED_OPPONENT**red_home)
+    m = _matrix(lh, la)
+    final_diff = np.subtract.outer(np.arange(MAX_GOALS + 1), np.arange(MAX_GOALS + 1)) + (home_goals - away_goals)
+    totals = np.add.outer(np.arange(MAX_GOALS + 1), np.arange(MAX_GOALS + 1)) + home_goals + away_goals
+    any_goal = 1.0 - math.exp(-(lh + la))
+    share = lh / (lh + la) if lh + la > 0 else 0.5
+    return LiveProbabilities(
+        minute=minute,
+        home=float(m[final_diff > 0].sum()),
+        draw=float(m[final_diff == 0].sum()),
+        away=float(m[final_diff < 0].sum()),
+        over_2_5=float(m[totals > 2.5].sum()),
+        next_goal_home=any_goal * share,
+        next_goal_away=any_goal * (1 - share),
+        no_more_goals=1.0 - any_goal,
+        expected_home=home_goals + lh,
+        expected_away=away_goals + la,
+    )

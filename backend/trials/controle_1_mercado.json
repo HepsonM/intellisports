@@ -1,0 +1,7 @@
+{
+  "name": "Controle 1: o próprio mercado (média do pré-fechamento)",
+  "hypothesis": "A probabilidade sem margem da média do mercado na sexta/terça é o baseline. Usada como modelo, nunca vê valor contra o próprio preço.",
+  "expected_result": "Zero apostas (o lucro esperado contra o próprio preço é sempre a margem negativa). Log loss igual ao benchmark de pré-fechamento e pior que o fechamento da Pinnacle, porque entre sexta e o apito chega informação.",
+  "config": {"kind": "control", "model": {"name": "market"}, "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA"], "evaluation_seasons": ["2016/17", "2017/18", "2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"],
+             "betting": {"markets": ["1x2", "ou", "ah"]}}
+}

@@ -1,0 +1,746 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, Radio, Square } from "lucide-react";
+import { useState } from "react";
+
+import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
+import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { Term } from "@/components/term";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { api, formatDateTime, formatPct } from "@/lib/api";
+import { LEAGUE_NAMES } from "@/lib/football";
+import type { AlertRuleConfig, AlertRules, LiveOverview, LivePlayer, LiveStat, MatchLive } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const STAT_LABELS: Record<string, string> = {
+  xg: "Gols esperados (xG)",
+  possession: "Posse de bola (%)",
+  shots: "Finalizações",
+  shots_on: "Finalizações no gol",
+  shots_in_box: "Finalizações na área",
+  corners: "Escanteios",
+  fouls: "Faltas",
+  yellow: "Amarelos",
+  red: "Vermelhos",
+  saves: "Defesas do goleiro",
+  key_passes: "Passes para finalização",
+};
+const SOURCE_NAMES: Record<string, string> = { api_football: "API-Football", sportmonks: "Sportmonks" };
+const STAT_ORDER = [
+  "xg",
+  "possession",
+  "shots",
+  "shots_on",
+  "shots_in_box",
+  "key_passes",
+  "corners",
+  "fouls",
+  "yellow",
+  "red",
+  "saves",
+];
+
+const fmt = (v: number | null, digits = 1) =>
+  v === null ? "–" : v.toLocaleString("pt-BR", { maximumFractionDigits: digits });
+
+// --- Estatísticas ao vivo ------------------------------------------------------------------------------------------
+
+function StatsBars({ data }: { data: MatchLive }) {
+  const stats = STAT_ORDER.map((k) => data.stats.find((s) => s.key === k)).filter(Boolean) as LiveStat[];
+  if (!stats.length) return <EmptyState title="Sem estatísticas ainda" />;
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <div className="text-muted-foreground grid grid-cols-[1fr_auto_1fr] text-xs">
+        <span>{data.home}</span>
+        <span>total · últimos 10 min</span>
+        <span className="text-right">{data.away}</span>
+      </div>
+      {stats.map((s) => {
+        const total = s.home_total + s.away_total;
+        const share = total > 0 ? (s.home_total / total) * 100 : 50;
+        const digits = s.key === "xg" ? 2 : 0;
+        return (
+          <div key={s.key} className="flex flex-col gap-1">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-2">
+              <span className="font-semibold tabular-nums">
+                {fmt(s.home_total, digits)}
+                {s.home_last10 !== null && (
+                  <span className="text-muted-foreground ml-1 text-xs font-normal">({fmt(s.home_last10, digits)})</span>
+                )}
+              </span>
+              <span className="text-muted-foreground text-center text-xs">{STAT_LABELS[s.key] ?? s.key}</span>
+              <span className="text-right font-semibold tabular-nums">
+                {s.away_last10 !== null && (
+                  <span className="text-muted-foreground mr-1 text-xs font-normal">({fmt(s.away_last10, digits)})</span>
+                )}
+                {fmt(s.away_total, digits)}
+              </span>
+            </div>
+            <div className="bg-down/70 flex h-1.5 overflow-hidden rounded-full" aria-hidden="true">
+              <div className="bg-up h-full" style={{ width: `${share}%` }} />
+            </div>
+          </div>
+        );
+      })}
+      <p className="text-muted-foreground text-xs">
+        Entre parênteses: o que cada time fez nos últimos 10 minutos (o ritmo atual pesa mais que o total).
+      </p>
+    </div>
+  );
+}
+
+// --- Eventos -------------------------------------------------------------------------------------------------------
+
+const EVENT_FILTERS = { all: "Todos", Goal: "Gols", Card: "Cartões", subst: "Substituições" } as const;
+
+function EventsList({ data }: { data: MatchLive }) {
+  const [filter, setFilter] = useState<keyof typeof EVENT_FILTERS>("all");
+  const events = data.events
+    .filter((e) => filter === "all" || e.type === filter)
+    .slice()
+    .reverse();
+  const label = (e: MatchLive["events"][number]) => {
+    if (e.type === "Goal")
+      return e.detail === "Own Goal" ? "Gol contra" : e.detail === "Missed Penalty" ? "Pênalti perdido" : "Gol";
+    if (e.type === "Card") return e.detail.includes("Red") ? "Cartão vermelho" : "Cartão amarelo";
+    if (e.type === "subst") return "Substituição";
+    if (e.type === "Var") return "VAR";
+    return e.type;
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filtrar eventos">
+        {Object.entries(EVENT_FILTERS).map(([id, name]) => (
+          <Button
+            key={id}
+            role="tab"
+            aria-selected={filter === id}
+            variant={filter === id ? "default" : "outline"}
+            className="h-11"
+            onClick={() => setFilter(id as keyof typeof EVENT_FILTERS)}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+      {events.length === 0 ? (
+        <p className="text-muted-foreground text-sm">Nenhum evento ainda.</p>
+      ) : (
+        <ul className="divide-y text-sm">
+          {events.map((e, i) => (
+            <li key={i} className={cn("flex gap-3 py-1.5", e.side === "away" && "flex-row-reverse text-right")}>
+              <span className="text-muted-foreground w-10 shrink-0 tabular-nums">
+                {e.minute}
+                {e.extra ? `+${e.extra}` : ""}&apos;
+              </span>
+              <span>
+                <strong>{label(e)}</strong> · {e.side === "home" ? data.home : data.away}
+                {e.player ? ` · ${e.player}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// --- Jogadores (Sportmonks) ------------------------------------------------------------------------------------------
+
+const PLAYER_COLUMNS: { key: string; label: string; digits?: number }[] = [
+  { key: "minutes_played", label: "Min" },
+  { key: "shots_total", label: "Chutes" },
+  { key: "shots_on_target", label: "No gol" },
+  { key: "key_passes", label: "Passes p/ chute" },
+  { key: "touches", label: "Toques" },
+  { key: "duels_won", label: "Duelos ganhos" },
+  { key: "fouls", label: "Faltas" },
+  { key: "saves", label: "Defesas" },
+  { key: "rating", label: "Nota", digits: 1 },
+];
+
+function PlayersTable({ players, team }: { players: LivePlayer[]; team: string }) {
+  const rows = [...players]
+    .filter((p) => p.starter || (p.stats.minutes_played ?? 0) > 0)
+    .sort(
+      (a, b) =>
+        (b.stats.shots_total ?? 0) - (a.stats.shots_total ?? 0) || (b.stats.touches ?? 0) - (a.stats.touches ?? 0),
+    );
+  if (!rows.length) return null;
+  return (
+    <div className="overflow-x-auto">
+      <p className="mb-1 text-sm font-medium">{team}</p>
+      <table className="w-full text-xs">
+        <thead className="text-muted-foreground text-left">
+          <tr>
+            <th className="py-1 pr-2 font-normal">Jogador</th>
+            {PLAYER_COLUMNS.map((c) => (
+              <th key={c.key} className="px-1 py-1 text-right font-normal">
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.player_id} className="border-t">
+              <td className="py-1 pr-2">
+                {p.number !== null && <span className="text-muted-foreground mr-1 tabular-nums">{p.number}</span>}
+                {p.name}
+                {!p.starter && <span className="text-muted-foreground ml-1">(entrou)</span>}
+              </td>
+              {PLAYER_COLUMNS.map((c) => (
+                <td key={c.key} className="px-1 py-1 text-right tabular-nums">
+                  {p.stats[c.key] === undefined ? "–" : fmt(p.stats[c.key], c.digits ?? 0)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// --- Painel do jogo ------------------------------------------------------------------------------------------------
+
+function MatchPanel({ matchId }: { matchId: number }) {
+  const [source, setSource] = useState<string | null>(null);
+  const query = useQuery({
+    queryKey: ["live-match", matchId, source],
+    queryFn: () => api<MatchLive>(`/api/live/matches/${matchId}${source ? `?source=${source}` : ""}`),
+    refetchInterval: 30_000,
+  });
+  if (query.isPending) return <LoadingState />;
+  if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
+  const d = query.data;
+  const p = d.probabilities.at(-1);
+  const now = d.pressure.at(-1);
+  const xg = d.stats.find((s) => s.key === "xg");
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
+          <p className="text-muted-foreground text-xs">
+            {LEAGUE_NAMES[d.league] ?? d.league} · {formatDateTime(d.kickoff_utc)}
+          </p>
+          <p className="font-heading text-2xl font-semibold">
+            {d.home} <span className="tabular-nums">{d.home_goals ?? "–"}</span> ×{" "}
+            <span className="tabular-nums">{d.away_goals ?? "–"}</span> {d.away}
+          </p>
+          <p className="text-sm">
+            {d.minute !== null ? (
+              <span className="text-down font-semibold">
+                {d.status === "FT" ? "Encerrado" : d.status === "HT" ? "Intervalo" : `${d.minute}'`}
+              </span>
+            ) : (
+              "Aguardando a primeira foto do coletor"
+            )}
+            {d.last_update && (
+              <span className="text-muted-foreground"> · atualizado {formatDateTime(d.last_update)}</span>
+            )}
+          </p>
+          <p className="text-muted-foreground text-xs">
+            Fonte: {SOURCE_NAMES[d.source] ?? d.source}. {d.delay_note}
+          </p>
+          {d.sources.length > 1 && (
+            <div className="mt-1 flex gap-2" role="group" aria-label="Fonte dos dados">
+              {d.sources.map((s) => (
+                <Button
+                  key={s}
+                  variant={s === d.source ? "default" : "outline"}
+                  className="h-9"
+                  onClick={() => setSource(s)}
+                >
+                  {SOURCE_NAMES[s] ?? s}
+                </Button>
+              ))}
+            </div>
+          )}
+          {(now || xg) && (
+            <p className="mt-1 text-sm tabular-nums">
+              {now && (
+                <>
+                  Pressão agora: <strong className="text-up">{now.home.toFixed(0)}</strong> ·{" "}
+                  <strong className="text-down">{now.away.toFixed(0)}</strong>
+                </>
+              )}
+              {xg && (
+                <>
+                  {" "}
+                  · <Term id="xg">xG</Term> {fmt(xg.home_total, 2)} · {fmt(xg.away_total, 2)}
+                  {xg.home_last10 !== null && ` (últimos 10': ${fmt(xg.home_last10, 2)} · ${fmt(xg.away_last10, 2)})`}
+                </>
+              )}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+      {d.alerts.length > 0 && (
+        <div
+          role="status"
+          className="border-primary bg-accent-soft/40 flex flex-col gap-1 rounded-xl border p-3 text-sm"
+        >
+          {d.alerts.slice(0, 3).map((a) => (
+            <p key={a.id} className="flex items-start gap-2">
+              <Bell className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" /> {a.message}
+            </p>
+          ))}
+        </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Gráfico de pressão</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {d.pressure.length ? <PressureChart data={d} /> : <EmptyState title="Sem fotos suficientes ainda" />}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Probabilidades ao vivo</CardTitle>
+            {p && (
+              <CardDescription>
+                Agora: {d.home} {formatPct(p.home)} · empate {formatPct(p.draw)} · {d.away} {formatPct(p.away)} ·
+                próximo gol: {d.home} {formatPct(p.next_goal_home)}, {d.away} {formatPct(p.next_goal_away)}, nenhum{" "}
+                {formatPct(p.no_more_goals)}
+              </CardDescription>
+            )}
+          </CardHeader>
+          <CardContent>
+            {d.probabilities.length ? <ProbabilityChart data={d} /> : <EmptyState title="Sem fotos ainda" />}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Estatísticas</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <StatsBars data={d} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Eventos</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <EventsList data={d} />
+          </CardContent>
+        </Card>
+      </div>
+      {d.players.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Jogadores</CardTitle>
+            <CardDescription>
+              Dados por jogador ao vivo (Sportmonks), ordenados por chutes. Os chutes do time no quadro de estatísticas
+              são a soma desta tabela.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 lg:grid-cols-2">
+            <PlayersTable players={d.players.filter((p) => p.side === "home")} team={d.home} />
+            <PlayersTable players={d.players.filter((p) => p.side === "away")} team={d.away} />
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+// --- Regras de alerta ----------------------------------------------------------------------------------------------
+
+const SCORE_STATES: Record<AlertRuleConfig["score_state"], string> = {
+  any: "Qualquer placar",
+  level: "Empate",
+  home_ahead: "Mandante vencendo",
+  away_ahead: "Visitante vencendo",
+  not_level: "Alguém vencendo",
+};
+const PRESSURE_SIDES: Record<AlertRuleConfig["pressure_side"], string> = {
+  either: "Qualquer time",
+  home: "Mandante",
+  away: "Visitante",
+  losing: "Quem está perdendo",
+  none: "Sem condição de pressão",
+};
+
+function NumberField({
+  label,
+  value,
+  onChange,
+  help,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  help: string;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      <input
+        type="number"
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="bg-background min-h-11 w-28 rounded-lg border px-3 tabular-nums"
+      />
+      <span className="text-muted-foreground text-xs">{help}</span>
+    </label>
+  );
+}
+
+function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [hypothesis, setHypothesis] = useState("");
+  const [c, setC] = useState<AlertRuleConfig>({ ...defaults, minute_from: 60, minute_to: 80, score_state: "level" });
+  const [error, setError] = useState<string | null>(null);
+  const create = useMutation({
+    mutationFn: () => api("/api/live/rules", { method: "POST", body: { name, hypothesis, config: c } }),
+    onSuccess: onDone,
+    onError: (e) => setError(e.message),
+  });
+  const set = <K extends keyof AlertRuleConfig>(key: K, value: AlertRuleConfig[K]) => setC({ ...c, [key]: value });
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        create.mutate();
+      }}
+    >
+      <p className="text-muted-foreground text-sm">
+        Registrar uma regra é um <Term id="pre-registro">pré-registro</Term>: ela soma no{" "}
+        <Term id="n-tentativas">N de tentativas</Term> (regra 7) e não pode ser editada, só desligada. Escreva antes o
+        que espera que ela capture.
+      </p>
+      <label className="flex flex-col gap-1 text-sm">
+        Nome
+        <input
+          required
+          minLength={3}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="bg-background min-h-11 rounded-lg border px-3"
+          placeholder="Ex.: Pressão do mandante no empate"
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Hipótese
+        <textarea
+          required
+          minLength={10}
+          value={hypothesis}
+          onChange={(e) => setHypothesis(e.target.value)}
+          className="bg-background min-h-16 rounded-lg border px-3 py-2"
+          placeholder="Ex.: Pressão sustentada no empate, com finalizações e escanteios, antecede gol nos 15 minutos seguintes."
+        />
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <NumberField
+          label="Do minuto"
+          value={c.minute_from}
+          onChange={(v) => set("minute_from", v)}
+          help="Começo da faixa de minutos."
+        />
+        <NumberField
+          label="Até o minuto"
+          value={c.minute_to}
+          onChange={(v) => set("minute_to", v)}
+          help="Fim da faixa (95 = fim do jogo)."
+        />
+        <label className="flex flex-col gap-1 text-sm">
+          Placar
+          <select
+            value={c.score_state}
+            onChange={(e) => set("score_state", e.target.value as AlertRuleConfig["score_state"])}
+            className="bg-background min-h-11 rounded-lg border px-3"
+          >
+            {Object.entries(SCORE_STATES).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Pressão de
+          <select
+            value={c.pressure_side}
+            onChange={(e) => set("pressure_side", e.target.value as AlertRuleConfig["pressure_side"])}
+            className="bg-background min-h-11 rounded-lg border px-3"
+          >
+            {Object.entries(PRESSURE_SIDES).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <NumberField
+          label="Pressão acima de (0–100)"
+          value={c.pressure_min}
+          onChange={(v) => set("pressure_min", v)}
+          help="Maior: menos alertas, só pressão forte. Menor: mais alertas, mais falsos."
+        />
+        <NumberField
+          label="Por quantos minutos seguidos"
+          value={c.pressure_minutes}
+          onChange={(v) => set("pressure_minutes", v)}
+          help="Maior: só pressão em bloco. Menor: reage a lances isolados."
+        />
+        <NumberField
+          label="Mín. finalizações no gol (10 min)"
+          value={c.min_shots_on_10}
+          onChange={(v) => set("min_shots_on_10", v)}
+          help="Do time pressionando. Exigir sinais juntos reduz alarmes falsos."
+        />
+        <NumberField
+          label="Mín. escanteios (10 min)"
+          value={c.min_corners_10}
+          onChange={(v) => set("min_corners_10", v)}
+          help="Do time pressionando, nos últimos 10 minutos."
+        />
+        <NumberField
+          label="Silêncio entre alertas (min)"
+          value={c.cooldown_minutes}
+          onChange={(v) => set("cooldown_minutes", v)}
+          help="Depois de avisar, espera este tempo antes de avisar de novo no mesmo jogo."
+        />
+      </div>
+      {error && (
+        <p role="alert" className="text-down text-sm">
+          {error}
+        </p>
+      )}
+      <div>
+        <Button type="submit" className="h-11" disabled={create.isPending}>
+          Registrar regra
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function RulesCard() {
+  const client = useQueryClient();
+  const [creating, setCreating] = useState(false);
+  const query = useQuery({ queryKey: ["alert-rules"], queryFn: () => api<AlertRules>("/api/live/rules") });
+  const toggle = useMutation({
+    mutationFn: (id: number) => api(`/api/live/rules/${id}/toggle`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["alert-rules"] }),
+  });
+  let body: React.ReactNode;
+  if (query.isPending) body = <LoadingState />;
+  else if (query.isError) body = <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
+  else {
+    const d = query.data;
+    body = (
+      <div className="flex flex-col gap-4">
+        {d.rules.length === 0 ? (
+          <EmptyState title="Nenhuma regra ainda">
+            Crie a primeira para ser avisado durante o jogo acompanhado.
+          </EmptyState>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {d.rules.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border p-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {r.name} {!r.active && <span className="text-muted-foreground">(desligada)</span>}
+                  </p>
+                  <p className="text-muted-foreground text-xs">
+                    {r.config.minute_from}&apos;–{r.config.minute_to}&apos; · {SCORE_STATES[r.config.score_state]} ·{" "}
+                    {r.config.pressure_side === "none"
+                      ? "sem pressão"
+                      : `pressão de ${PRESSURE_SIDES[r.config.pressure_side].toLowerCase()} ≥ ${r.config.pressure_min} por ${r.config.pressure_minutes} min`}
+                  </p>
+                  <p className="text-muted-foreground text-xs">
+                    {r.alerts} alerta(s).{" "}
+                    {r.evaluated > 0
+                      ? `Gol nos ${d.follow_up_minutes} min seguintes em ${r.goal_after} de ${r.evaluated} (${formatPct(r.goal_after / r.evaluated, 0)}). Amostra pequena não prova nada.`
+                      : "Sem jogos encerrados com alerta: ainda não há taxa de acerto."}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  className="h-11"
+                  onClick={() => toggle.mutate(r.id)}
+                  disabled={toggle.isPending}
+                >
+                  {r.active ? "Desligar" : "Ligar"}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {creating ? (
+          <RuleForm
+            defaults={d.defaults}
+            onDone={() => {
+              setCreating(false);
+              client.invalidateQueries({ queryKey: ["alert-rules"] });
+            }}
+          />
+        ) : (
+          <div>
+            <Button variant="outline" className="h-11" onClick={() => setCreating(true)}>
+              Nova regra
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Bell className="text-primary size-4" aria-hidden="true" /> Regras de alerta
+        </CardTitle>
+        <CardDescription>
+          {query.data ? `N de tentativas: ${query.data.trials_in_n} (testes do Avaliador + regras). ` : ""}O alerta é um
+          aviso para olhar o jogo: não registra aposta.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>{body}</CardContent>
+    </Card>
+  );
+}
+
+// --- Página --------------------------------------------------------------------------------------------------------
+
+export default function LivePage() {
+  const client = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const overview = useQuery({
+    queryKey: ["live-overview"],
+    queryFn: () => api<LiveOverview>("/api/live"),
+    refetchInterval: 30_000,
+  });
+  const start = useMutation({
+    mutationFn: (matchId: number) => api("/api/live/tracks", { method: "POST", body: { match_id: matchId } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["live-overview"] }),
+    onError: (e) => setError(e.message),
+  });
+  const stop = useMutation({
+    mutationFn: (trackId: number) => api(`/api/live/tracks/${trackId}/stop`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["live-overview"] }),
+  });
+  const [selected, setSelected] = useState<number | null>(null);
+  const data = overview.data;
+  const apiTracks = data?.tracks.filter((t) => t.source === "api_football") ?? [];
+  const current = apiTracks.find((t) => t.status === "active") ?? apiTracks[0];
+  const autoLive = data?.matches.find((m) => m.auto_source && m.status === "live");
+  const shown = selected ?? current?.match_id ?? autoLive?.match_id ?? null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold">
+          <Radio className="text-primary size-5" aria-hidden="true" /> Ao vivo
+        </h1>
+        <p className="text-muted-foreground">
+          Gráfico de pressão, probabilidades minuto a minuto e regras de alerta. Todos os jogos de 11 competições (as 5
+          ligas, Champions, Liga Europa, Championship, Copa do Brasil, Libertadores e Série B) são coletados sozinhos
+          pela API-Football Pro: uma foto por minuto, com xG, mais o atraso da própria fonte. Premier League e
+          Bundesliga também têm a Sportmonks grátis, com dados por jogador e sem xG.
+        </p>
+      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Jogos em andamento ou começando</CardTitle>
+          <CardDescription>
+            {data?.quota_remaining !== null && data?.quota_remaining !== undefined
+              ? `Requisições restantes hoje na API-Football: ${data.quota_remaining} (zera às 21:00 de Brasília). Um jogo inteiro gasta ~60.`
+              : "O saldo de requisições aparece depois da primeira coleta."}{" "}
+            Status e placar da lista vêm do calendário; atualize-o no Painel se faltar algum jogo.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {overview.isPending && <LoadingState />}
+          {overview.isError && <ErrorState message={overview.error.message} onRetry={() => overview.refetch()} />}
+          {error && (
+            <p role="alert" className="text-down text-sm">
+              {error}
+            </p>
+          )}
+          {data && data.matches.length === 0 && (
+            <EmptyState title="Nenhum jogo das 5 ligas em andamento agora">
+              Dá para acompanhar a partir de 15 minutos antes do apito.
+            </EmptyState>
+          )}
+          {data && data.matches.length > 0 && (
+            <ul className="divide-y">
+              {data.matches.map((m) => (
+                <li key={m.match_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span>
+                    <span className="text-muted-foreground mr-2 text-xs">{LEAGUE_NAMES[m.league]}</span>
+                    <strong>{m.home}</strong> {m.home_goals ?? ""} × {m.away_goals ?? ""} <strong>{m.away}</strong>
+                    <span className="text-muted-foreground ml-2 text-xs">
+                      {m.status === "live" ? "ao vivo" : `começa ${formatDateTime(m.kickoff_utc)}`}
+                    </span>
+                  </span>
+                  {m.auto_source ? (
+                    <Button
+                      variant={shown === m.match_id ? "default" : "outline"}
+                      className="h-11"
+                      onClick={() => setSelected(m.match_id)}
+                    >
+                      Ver (automático)
+                    </Button>
+                  ) : m.tracked ? (
+                    <Button variant="ghost" className="h-11" onClick={() => setSelected(m.match_id)}>
+                      Acompanhando · ver
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      className="h-11"
+                      disabled={start.isPending}
+                      onClick={() => {
+                        setError(null);
+                        start.mutate(m.match_id);
+                      }}
+                    >
+                      Acompanhar
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {current && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
+              <span>
+                {current.status === "active" ? "Acompanhando" : "Último acompanhamento"}:{" "}
+                <strong>
+                  {current.home} × {current.away}
+                </strong>{" "}
+                · {current.polls} foto(s)
+                {current.last_polled_at ? ` · última ${formatDateTime(current.last_polled_at)}` : ""}
+                {current.status === "finished" && " · terminou"}
+                {current.error_message && <span className="text-down block text-xs">{current.error_message}</span>}
+              </span>
+              {current.status === "active" && (
+                <Button
+                  variant="outline"
+                  className="h-11"
+                  onClick={() => stop.mutate(current.id)}
+                  disabled={stop.isPending}
+                >
+                  <Square aria-hidden="true" /> Parar
+                </Button>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      {shown !== null && <MatchPanel key={shown} matchId={shown} />}
+      <RulesCard />
+    </div>
+  );
+}

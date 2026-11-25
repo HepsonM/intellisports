@@ -1,0 +1,8 @@
+{
+  "name": "Estratégia 1: contexto da tabela (time motivado contra time sem objetivo)",
+  "hypothesis": "Quando um time já não disputa mais nada na tabela (melhor e pior colocação possíveis do mesmo lado de todas as fronteiras: título, Champions = 4º, vaga europeia = 6º e rebaixamento = 3 últimos, calculado só com jogos já disputados) e o adversário ainda disputa algo, o mercado de sexta/terça subestima o time motivado. Regra fixa, sem parâmetro: apostar na vitória do time motivado (1X2), à odd da média do mercado no pré-fechamento, 1% da banca.",
+  "expected_result": "Palpite honesto antes de rodar: a situação da tabela é pública e fácil de ver; o mercado provavelmente já a precifica, ao menos no fechamento. Espero CLV perto de zero ou levemente negativo e reprovação. Um sinal real apareceria como CLV positivo (o preço de sexta subestima o motivado e o fechamento corrige), não só como ROI positivo, que nesta amostra (algumas centenas de apostas) pode ser sorte.",
+  "config": {"kind": "strategy", "model": {"name": "table_context"}, "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA"],
+             "evaluation_seasons": ["2016/17", "2017/18", "2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"],
+             "betting": {"markets": ["1x2"], "rule": "pick"}}
+}

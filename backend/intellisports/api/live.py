@@ -1,0 +1,493 @@
+"""Ao vivo (Fase 7): acompanhar um jogo, ver pressão, probabilidades, estatísticas, eventos e alertas."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, status
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import aliased
+
+from intellisports.api.deps import DbDep, UserDep, fail
+from intellisports.models import AlertEvent, AlertRule, LivePlayer, LiveTrack, Match, Team, as_utc
+from intellisports.services import alerts, api_football, live, sportmonks
+
+router = APIRouter(prefix="/api/live", tags=["live"])
+
+_ERRORS = {
+    "not_found_live": "O jogo ainda não apareceu na lista ao vivo da API-Football. O coletor tenta de novo sozinho.",
+    "quota_reserve": "A cota do dia da API-Football chegou à reserva. Ela zera às 21:00 de Brasília (00:00 UTC).",
+    "quota_exhausted": "A cota do dia da API-Football acabou. Ela zera às 21:00 de Brasília (00:00 UTC).",
+    "plan": "O plano da API-Football não dá acesso a este dado.",
+    "invalid_key": "A API-Football recusou a chave. Confira em Conexões.",
+    "not_configured": "Cadastre a chave da API-Football em Conexões.",
+    "rate_limited": "Muitas requisições por minuto. O coletor tenta de novo na próxima volta.",
+    "network": "Falha de rede ao falar com a API-Football. O coletor tenta de novo.",
+    "empty": "A API-Football não devolveu dados deste jogo agora.",
+    "unknown": "A API-Football devolveu um erro inesperado.",
+}
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class LiveMatch(BaseModel):
+    match_id: int
+    league: str
+    kickoff_utc: datetime
+    status: str
+    home: str
+    away: str
+    home_goals: int | None
+    away_goals: int | None
+    tracked: bool
+    # Premier League e Bundesliga: coletadas sozinhas pela Sportmonks (grátis), sem ocupar a vaga da API-Football.
+    auto_source: str | None = None
+
+
+class TrackView(BaseModel):
+    id: int
+    match_id: int
+    home: str
+    away: str
+    league: str
+    status: str
+    started_at: datetime
+    last_polled_at: datetime | None
+    polls: int
+    interval_seconds: int
+    last_error: str | None
+    error_message: str | None
+    source: str
+
+
+class LiveOverview(BaseModel):
+    matches: list[LiveMatch]
+    tracks: list[TrackView]
+    quota_remaining: int | None
+    max_active: int = live.MAX_ACTIVE_TRACKS
+    interval_seconds: int = live.DEFAULT_INTERVAL_SECONDS
+
+
+class TrackBody(BaseModel):
+    match_id: int
+
+
+def _teams(db: Any, match: Match) -> tuple[str, str]:
+    home, away = db.get(Team, match.home_team_id), db.get(Team, match.away_team_id)
+    return (home.name if home else "?"), (away.name if away else "?")
+
+
+def _track_view(db: Any, track: LiveTrack) -> TrackView:
+    match = db.get(Match, track.match_id)
+    home, away = _teams(db, match) if match else ("?", "?")
+    return TrackView(
+        id=track.id,
+        match_id=track.match_id,
+        home=home,
+        away=away,
+        league=match.league if match else "",
+        status=track.status,
+        started_at=as_utc(track.started_at),
+        last_polled_at=as_utc(track.last_polled_at) if track.last_polled_at else None,
+        polls=track.polls,
+        interval_seconds=track.interval_seconds,
+        last_error=track.last_error,
+        error_message=_ERRORS.get(track.last_error or "") if track.last_error else None,
+        source=track.source,
+    )
+
+
+@router.get("")
+def overview(user: UserDep, db: DbDep) -> LiveOverview:
+    now = _now()
+    home, away = aliased(Team), aliased(Team)
+    rows = db.execute(
+        select(Match, home.name, away.name)
+        .join(home, home.id == Match.home_team_id)
+        .join(away, away.id == Match.away_team_id)
+        .where(
+            Match.league.in_(list(api_football.FEED_LEAGUE_IDS)),
+            Match.status.in_(("scheduled", "live")),
+            Match.kickoff_utc >= now - live.GIVE_UP_AFTER,
+            Match.kickoff_utc <= now + live.START_WINDOW,
+        )
+        .order_by(Match.kickoff_utc)
+    ).all()
+    tracks = list(
+        db.scalars(
+            select(LiveTrack).where(LiveTrack.user_id == user.id).order_by(LiveTrack.started_at.desc()).limit(10)
+        )
+    )
+    active = {t.match_id for t in tracks if t.status == "active" and t.source == live.API_FOOTBALL_SOURCE}
+    paid = api_football.paid_plan(db, now) is True
+
+    def auto_source(m: Match) -> str | None:
+        if paid and m.api_football_id is not None:
+            return live.API_FOOTBALL_SOURCE
+        return live.SPORTMONKS_SOURCE if m.league in sportmonks.LEAGUE_IDS else None
+
+    if not paid:  # sem o plano pago, as competições só do ao vivo não têm coleta
+        rows = [r for r in rows if r[0].league in api_football.LEAGUE_IDS]
+    return LiveOverview(
+        matches=[
+            LiveMatch(
+                match_id=m.id,
+                league=m.league,
+                kickoff_utc=as_utc(m.kickoff_utc),
+                status=m.status,
+                home=h,
+                away=a,
+                home_goals=m.home_goals,
+                away_goals=m.away_goals,
+                tracked=m.id in active,
+                auto_source=auto_source(m),
+            )
+            for m, h, a in rows
+        ],
+        tracks=[_track_view(db, t) for t in tracks],
+        quota_remaining=api_football.quota_left(db, now),
+    )
+
+
+@router.post("/tracks", status_code=status.HTTP_201_CREATED)
+def start_track(body: TrackBody, user: UserDep, db: DbDep) -> TrackView:
+    try:
+        track = live.start(db, user.id, body.match_id, _now())
+    except live.LiveError as error:
+        code = status.HTTP_404_NOT_FOUND if error.code == "not_found" else status.HTTP_409_CONFLICT
+        fail(code, error.code, error.message)
+    return _track_view(db, track)
+
+
+@router.post("/tracks/{track_id}/stop")
+def stop_track(track_id: int, user: UserDep, db: DbDep) -> TrackView:
+    try:
+        live.stop(db, user.id, track_id, _now())
+    except live.LiveError as error:
+        fail(status.HTTP_404_NOT_FOUND, error.code, error.message)
+    track = db.get(LiveTrack, track_id)
+    if track is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Acompanhamento não encontrado.")
+    return _track_view(db, track)
+
+
+# --- Um jogo -------------------------------------------------------------------------------------------------------
+
+
+class PressureRow(BaseModel):
+    minute: int
+    home: float
+    away: float
+
+
+class ProbabilityRow(BaseModel):
+    minute: int
+    home: float
+    draw: float
+    away: float
+    over_2_5: float
+    next_goal_home: float
+    next_goal_away: float
+    no_more_goals: float
+
+
+class EventRow(BaseModel):
+    minute: int
+    extra: int
+    side: str
+    type: str
+    detail: str
+    player: str
+
+
+class WindowStat(BaseModel):
+    key: str
+    home_total: float
+    away_total: float
+    home_per_min: float | None
+    away_per_min: float | None
+    home_last5: float | None
+    away_last5: float | None
+    home_last10: float | None
+    away_last10: float | None
+
+
+class PlayerRow(BaseModel):
+    player_id: int
+    side: str
+    name: str
+    number: int | None
+    starter: bool
+    formation_field: str | None
+    stats: dict[str, float]
+
+
+class AlertView(BaseModel):
+    id: int
+    rule: str
+    minute: int
+    at: datetime
+    message: str
+
+
+class MatchLive(BaseModel):
+    match_id: int
+    league: str
+    home: str
+    away: str
+    kickoff_utc: datetime
+    status: str
+    minute: int | None
+    home_goals: int | None
+    away_goals: int | None
+    last_update: datetime | None
+    pressure: list[PressureRow]
+    probabilities: list[ProbabilityRow]
+    lambdas: tuple[float, float]
+    lambdas_source: str
+    events: list[EventRow]
+    stats: list[WindowStat]
+    alerts: list[AlertView]
+    delay_note: str
+    source: str
+    sources: list[str]
+    players: list[PlayerRow]
+
+
+STAT_ORDER = (
+    "shots",
+    "shots_on",
+    "shots_in_box",
+    "corners",
+    "xg",
+    "key_passes",
+    "possession",
+    "fouls",
+    "yellow",
+    "red",
+    "saves",
+)
+DELAY_NOTES = {
+    live.API_FOOTBALL_SOURCE: (
+        "API-Football: uma foto por minuto no plano Pro (a cada 2 minutos no grátis). A própria fonte atrasa: no "
+        "grátis, medimos de 3 a 7 minutos."
+    ),
+    live.SPORTMONKS_SOURCE: (
+        "Sportmonks (grátis): uma foto por minuto, com cerca de 1 minuto de atraso. Sem xG e sem chutes de dentro da "
+        "área no plano grátis; os chutes do time são a soma dos jogadores."
+    ),
+}
+
+
+def _window(view: live.LiveView, side: str, key: str, minutes: int) -> float | None:
+    snaps = view.snapshots
+    if not snaps:
+        return None
+    last = snaps[-1]
+    before = [s for s in snaps if s.minute <= last.minute - minutes]
+    if not before:
+        return None
+    return float(last.stats.get(side, {}).get(key, 0.0)) - float(before[-1].stats.get(side, {}).get(key, 0.0))
+
+
+@router.get("/matches/{match_id}")
+def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = None) -> MatchLive:
+    match = db.get(Match, match_id)
+    if match is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
+    sources = live.sources_of(db, match.id)
+    if source is not None and source not in sources:
+        fail(status.HTTP_404_NOT_FOUND, "no_source", "Não há dados desta fonte para este jogo.")
+    data = live.view(db, match, source)
+    present = {k for snap in data.snapshots for side in ("home", "away") for k in snap.stats.get(side, {})}
+    last = data.snapshots[-1] if data.snapshots else None
+    home, away = _teams(db, match)
+    stats = []
+    if last is not None:
+        minute = max(1, last.minute)
+        for key in STAT_ORDER:
+            if key not in present:
+                continue  # a fonte não entrega este dado: mostrar zero enganaria
+            h = float(last.stats.get("home", {}).get(key, 0.0))
+            a = float(last.stats.get("away", {}).get(key, 0.0))
+            rate = key not in ("possession",)
+            stats.append(
+                WindowStat(
+                    key=key,
+                    home_total=h,
+                    away_total=a,
+                    home_per_min=h / minute if rate else None,
+                    away_per_min=a / minute if rate else None,
+                    home_last5=_window(data, "home", key, 5) if rate else None,
+                    away_last5=_window(data, "away", key, 5) if rate else None,
+                    home_last10=_window(data, "home", key, 10) if rate else None,
+                    away_last10=_window(data, "away", key, 10) if rate else None,
+                )
+            )
+    rule_names = {r.id: r.name for r in db.scalars(select(AlertRule).where(AlertRule.user_id == user.id))}
+    alert_rows = list(
+        db.scalars(
+            select(AlertEvent)
+            .where(AlertEvent.match_id == match_id, AlertEvent.rule_id.in_(list(rule_names) or [-1]))
+            .order_by(AlertEvent.at.desc())
+        )
+    )
+    return MatchLive(
+        match_id=match.id,
+        league=match.league,
+        home=home,
+        away=away,
+        kickoff_utc=as_utc(match.kickoff_utc),
+        status=last.status if last else match.status,
+        minute=last.minute if last else None,
+        home_goals=last.home_goals if last else match.home_goals,
+        away_goals=last.away_goals if last else match.away_goals,
+        last_update=as_utc(last.captured_at) if last else None,
+        pressure=[PressureRow(minute=p.minute, home=round(p.home, 1), away=round(p.away, 1)) for p in data.pressure],
+        probabilities=[
+            ProbabilityRow(
+                minute=p.minute,
+                home=p.home,
+                draw=p.draw,
+                away=p.away,
+                over_2_5=p.over_2_5,
+                next_goal_home=p.next_goal_home,
+                next_goal_away=p.next_goal_away,
+                no_more_goals=p.no_more_goals,
+            )
+            for p in data.probabilities
+        ],
+        lambdas=data.lambdas,
+        lambdas_source=data.lambdas_source,
+        events=[
+            EventRow(minute=e.minute, extra=e.extra, side=e.side, type=e.type, detail=e.detail, player=e.player)
+            for e in data.events
+        ],
+        stats=stats,
+        alerts=[
+            AlertView(id=a.id, rule=rule_names.get(a.rule_id, "?"), minute=a.minute, at=as_utc(a.at), message=a.message)
+            for a in alert_rows
+        ],
+        delay_note=DELAY_NOTES.get(data.source, ""),
+        source=data.source,
+        sources=sources,
+        players=[
+            PlayerRow(
+                player_id=p.player_id,
+                side=p.side,
+                name=p.name,
+                number=p.number,
+                starter=p.starter,
+                formation_field=p.formation_field,
+                stats=p.stats,
+            )
+            for p in db.scalars(select(LivePlayer).where(LivePlayer.match_id == match.id).order_by(LivePlayer.side))
+        ]
+        if data.source == live.SPORTMONKS_SOURCE
+        else [],
+    )
+
+
+# --- Regras de alerta ----------------------------------------------------------------------------------------------
+
+
+class RuleBody(BaseModel):
+    name: str = Field(min_length=3, max_length=120)
+    hypothesis: str = Field(min_length=10, max_length=2000)
+    config: dict[str, Any]
+
+
+class RuleView(BaseModel):
+    id: int
+    name: str
+    hypothesis: str
+    config: dict[str, Any]
+    active: bool
+    created_at: datetime
+    alerts: int
+    evaluated: int
+    goal_after: int
+
+
+class RulesView(BaseModel):
+    rules: list[RuleView]
+    trials_in_n: int
+    follow_up_minutes: int = alerts.FOLLOW_UP_MINUTES
+    defaults: dict[str, Any]
+
+
+def _rule_view(db: Any, rule: AlertRule) -> RuleView:
+    s = alerts.rule_stats(db, rule.id)
+    return RuleView(
+        id=rule.id,
+        name=rule.name,
+        hypothesis=rule.hypothesis,
+        config=rule.config,
+        active=rule.active,
+        created_at=as_utc(rule.created_at),
+        alerts=s.alerts,
+        evaluated=s.evaluated,
+        goal_after=s.goal_after,
+    )
+
+
+@router.get("/rules")
+def list_rules(user: UserDep, db: DbDep) -> RulesView:
+    from intellisports.evaluation.trials import trial_count
+
+    rules = db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.created_at.desc()))
+    return RulesView(
+        rules=[_rule_view(db, r) for r in rules],
+        trials_in_n=trial_count(db, user.id),
+        defaults=alerts.RuleConfig().model_dump(),
+    )
+
+
+@router.post("/rules", status_code=status.HTTP_201_CREATED)
+def create_rule(body: RuleBody, user: UserDep, db: DbDep) -> RuleView:
+    """Registra a regra (pré-registro: nome, hipótese e condições). Soma no N; não dá para editar, só desligar."""
+    try:
+        config = alerts.RuleConfig.model_validate(body.config)
+    except ValidationError as error:
+        message = error.errors()[0].get("msg", "Condições inválidas.").removeprefix("Value error, ")
+        fail(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_rule", message)
+    rule = AlertRule(
+        user_id=user.id,
+        created_at=_now(),
+        name=body.name.strip(),
+        hypothesis=body.hypothesis.strip(),
+        config=config.model_dump(),
+        active=True,
+    )
+    db.add(rule)
+    db.commit()
+    return _rule_view(db, rule)
+
+
+@router.post("/rules/{rule_id}/toggle")
+def toggle_rule(rule_id: int, user: UserDep, db: DbDep) -> RuleView:
+    rule = db.get(AlertRule, rule_id)
+    if rule is None or rule.user_id != user.id:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Regra não encontrada.")
+    rule.active = not rule.active
+    db.commit()
+    return _rule_view(db, rule)
+
+
+@router.get("/alerts")
+def recent_alerts(user: UserDep, db: DbDep) -> list[AlertView]:
+    rules = {r.id: r.name for r in db.scalars(select(AlertRule).where(AlertRule.user_id == user.id))}
+    if not rules:
+        return []
+    since = _now() - timedelta(days=2)
+    return [
+        AlertView(id=a.id, rule=rules[a.rule_id], minute=a.minute, at=as_utc(a.at), message=a.message)
+        for a in db.scalars(
+            select(AlertEvent)
+            .where(AlertEvent.rule_id.in_(list(rules)), AlertEvent.at >= since)
+            .order_by(AlertEvent.at.desc())
+            .limit(30)
+        )
+    ]

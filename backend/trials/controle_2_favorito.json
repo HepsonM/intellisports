@@ -1,0 +1,7 @@
+{
+  "name": "Controle 2: sempre no favorito (1X2, média do pré-fechamento)",
+  "hypothesis": "Apostar sem vantagem só paga a margem. Pelo viés favorito-zebra, o favorito perde menos que a média.",
+  "expected_result": "ROI negativo, perto de -3% a -5% (a margem média da média do mercado no 1X2 é ~4-5%). CLV levemente negativo.",
+  "config": {"kind": "control", "model": {"name": "market"}, "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA"], "evaluation_seasons": ["2016/17", "2017/18", "2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"],
+             "betting": {"markets": ["1x2"], "rule": "favorite"}}
+}

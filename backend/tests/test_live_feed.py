@@ -1,0 +1,342 @@
+"""Coletor de vários jogos (API-Football Pro): agenda, pareamento, fotos em lote, odds pré-jogo, ritmo e recuo."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from cryptography.fernet import Fernet
+
+from intellisports.config import Settings
+from intellisports.models import (
+    AlertRule,
+    JobRun,
+    LiveSnapshot,
+    LiveTrack,
+    Match,
+    Notification,
+    PrematchOdds,
+    SourceQuota,
+    Team,
+    TeamAlias,
+    User,
+)
+from intellisports.services import api_football, live, live_feed, live_model
+from intellisports.services.http import HttpResponse
+
+KICKOFF = datetime(2026, 11, 25, 20, 0, tzinfo=UTC)
+
+
+def fx(fid, league, home, away, status="NS", minute=None, kickoff=KICKOFF, season=2026, goals=(None, None)):
+    return {
+        "fixture": {"id": fid, "timestamp": int(kickoff.timestamp()), "status": {"short": status, "elapsed": minute}},
+        "league": {"id": league, "season": season},
+        "teams": {"home": {"id": fid * 10, "name": home}, "away": {"id": fid * 10 + 1, "name": away}},
+        "goals": {"home": goals[0], "away": goals[1]},
+        "events": [],
+        "statistics": [
+            {
+                "team": {"id": fid * 10},
+                "statistics": [
+                    {"type": "Shots on Goal", "value": 2},
+                    {"type": "Shots insidebox", "value": 3},
+                    {"type": "expected_goals", "value": "0.61"},
+                ],
+            },
+            {"team": {"id": fid * 10 + 1}, "statistics": [{"type": "Shots on Goal", "value": 0}]},
+        ]
+        if status not in ("NS", "TBD")
+        else [],
+    }
+
+
+def odds_body(pinnacle=(2.0, 3.6, 3.9), other=(1.95, 3.5, 4.0), broken=(1.01, 1.01, 1.01)):
+    def book(name, prices):
+        return {
+            "name": name,
+            "bets": [
+                {
+                    "name": "Match Winner",
+                    "values": [
+                        {"value": "Home", "odd": str(prices[0])},
+                        {"value": "Draw", "odd": str(prices[1])},
+                        {"value": "Away", "odd": str(prices[2])},
+                    ],
+                },
+                {
+                    "name": "Goals Over/Under",
+                    "values": [{"value": "Over 2.5", "odd": "1.9"}, {"value": "Under 2.5", "odd": "1.95"}],
+                },
+            ],
+        }
+
+    return [{"bookmakers": [book("Pinnacle", pinnacle), book("Bet365", other), book("Broken", broken)]}]
+
+
+class FakeApi:
+    def __init__(self, limit="7500"):
+        self.calls: list[str] = []
+        self.limit = limit
+        self.routes: dict[str, list] = {}
+        self.status = 200
+
+    def __call__(self, url, headers=None, **_):
+        self.calls.append(url)
+        path = url.split("v3.football.api-sports.io")[1]
+        body = next((v for k, v in self.routes.items() if path.startswith(k)), [])
+        return HttpResponse(
+            self.status,
+            {"errors": [], "response": body},
+            {"x-ratelimit-requests-remaining": "7000", "x-ratelimit-requests-limit": self.limit},
+        )
+
+
+@pytest.fixture
+def world(session_factory):
+    live_feed.reset()
+    settings = Settings(
+        _env_file=None,
+        database_url="sqlite://",
+        jwt_secret="j" * 40,
+        credentials_encryption_key=Fernet.generate_key().decode(),
+        api_football_api_key="k" * 32,
+    )
+    with session_factory() as db:
+        user = User(email="f@exemplo.com", password_hash="x", adult_confirmed_at=KICKOFF)
+        arsenal, chelsea = Team(country="England", name="Arsenal"), Team(country="England", name="Chelsea")
+        db.add_all([user, arsenal, chelsea])
+        db.flush()
+        epl = Match(
+            league="EPL",
+            season="2026/27",
+            kickoff_utc=KICKOFF,
+            home_team_id=arsenal.id,
+            away_team_id=chelsea.id,
+            status="scheduled",
+            source="football_data_org",
+        )
+        db.add(epl)
+        db.commit()
+        return session_factory, settings, user.id, epl.id
+
+
+def paid(db, limit=7500, at=KICKOFF):
+    db.merge(SourceQuota(source="api_football", remaining=7000, limit_day=limit, updated_at=at))
+    db.commit()
+
+
+def test_schedule_links_calendar_and_creates_cup_games(world):
+    factory, settings, _, epl_id = world
+    api = FakeApi()
+    api.routes["/fixtures?date="] = [
+        fx(901, 2, "Arsenal FC", "Sabah FA", kickoff=KICKOFF + timedelta(hours=1)),  # Champions
+        fx(900, 39, "Arsenal", "Chelsea"),  # Premier League: pareia com o calendário
+        fx(902, 61, "PSG", "Lyon"),  # Ligue 1: fora das competições
+    ]
+    with factory() as db:
+        detail = live_feed.run_schedule(db, settings, KICKOFF - timedelta(hours=5), api)
+        assert len(api.calls) == 2 and "date=2026-11-25" in api.calls[0] and "date=2026-11-26" in api.calls[1]
+        assert db.get(Match, epl_id).api_football_id == 900
+        ucl = db.query(Match).filter(Match.league == "UCL").one()
+        assert ucl.api_football_id == 901 and ucl.season == "2026/27" and ucl.status == "scheduled"
+        # "Arsenal FC" é parecido o bastante com o Arsenal do banco; o Sabah vira um time novo.
+        assert ucl.home_team_id == db.get(Match, epl_id).home_team_id
+        assert db.get(Team, ucl.away_team_id).country == "World"
+        assert db.query(Match).count() == 2
+        assert "1 jogos criados" in detail and "1 pareados" in detail
+        # Rodar de novo não duplica nada.
+        live_feed.run_schedule(db, settings, KICKOFF - timedelta(hours=4), api)
+        assert db.query(Match).count() == 2
+
+
+def test_cup_rematch_in_same_season_gets_suffix(world):
+    factory, settings, _, _ = world
+    api = FakeApi()
+    api.routes["/fixtures?date="] = [
+        fx(911, 13, "Flamengo", "River Plate", kickoff=KICKOFF),
+        fx(912, 13, "Flamengo", "River Plate", kickoff=KICKOFF + timedelta(hours=1)),
+    ]
+    with factory() as db:
+        live_feed.run_schedule(db, settings, KICKOFF - timedelta(hours=5), api)
+        seasons = sorted(m.season for m in db.query(Match).filter(Match.league == "LIBERTADORES"))
+        assert seasons == ["2026", "2026#2"]
+
+
+def test_ambiguous_team_name_is_not_forced(world):
+    factory, _, _, _ = world
+    with factory() as db:
+        db.add_all([Team(country="England", name="Bristol City"), Team(country="England", name="Bristol Rovers")])
+        db.commit()
+        league = live_feed.LIVE_ONLY_LEAGUES["CHAMPIONSHIP"]
+        team_id = live_feed.resolve_team(db, league, "Bristol")
+        assert db.get(Team, team_id).name == "Bristol"  # sem par seguro: time novo, nunca o errado
+        db.add(TeamAlias(source="api_football", country="England", alias="Bristol C", team_id=2))
+        db.commit()
+        assert live_feed.resolve_team(db, league, "Bristol C") == 2  # apelido gravado vence
+
+
+def test_parse_odds_uses_only_plausible_complete_markets():
+    books, prices = live_feed.parse_odds(odds_body())
+    assert books == 2  # a casa com soma de probabilidades absurda fica de fora
+    assert prices["pinnacle"]["1x2"] == {"home": 2.0, "draw": 3.6, "away": 3.9}
+    assert prices["market_avg"]["1x2"]["home"] == pytest.approx(1.975)
+    assert prices["market_avg"]["ou2.5"] == {"over": 1.9, "under": 1.95}
+    assert live_feed.parse_odds([]) == (0, {})
+
+
+def test_poll_batches_live_games_tracks_and_finishes(world):
+    factory, settings, user_id, epl_id = world
+    api = FakeApi()
+    with factory() as db:
+        paid(db)
+        match = db.get(Match, epl_id)
+        match.api_football_id = 900
+        db.add(
+            AlertRule(user_id=user_id, created_at=KICKOFF, name="regra", hypothesis="h" * 10, config={}, active=True)
+        )
+        db.commit()
+        track = live.start(db, user_id, epl_id, KICKOFF + timedelta(minutes=5))  # o acompanhamento do protocolo v1
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "1H", 6, goals=(0, 0))]
+        now = KICKOFF + timedelta(minutes=6)
+        assert live_feed.poll_due(db, settings, now, api, sleep=lambda s: None) == 1
+        assert api.calls == ["https://v3.football.api-sports.io/fixtures?ids=900"]
+        snap = db.query(LiveSnapshot).one()
+        assert snap.source == "api_football" and snap.stats["home"]["xg"] == 0.61
+        assert track.polls == 1 and track.api_fixture_id == 900
+        # O acompanhamento não chama a fonte de novo: o coletor de vários jogos já cobre o jogo.
+        assert live.poll_due(db, settings, now + timedelta(minutes=5), api) == 0 and len(api.calls) == 1
+        # Ritmo: no máximo uma volta por minuto.
+        assert live_feed.poll_due(db, settings, now + timedelta(seconds=30), api) == 0 and len(api.calls) == 1
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "FT", 90, goals=(2, 1))]
+        assert live_feed.poll_due(db, settings, now + timedelta(minutes=100), api, sleep=lambda s: None) == 1
+        assert track.status == "finished" and db.get(Match, epl_id).status == "finished"
+        assert db.get(JobRun, "live_feed").ok
+        # Jogo encerrado: nenhuma requisição a mais, mesmo se o calendário atrasar o status.
+        db.get(Match, epl_id).status = "live"
+        db.commit()
+        calls = len(api.calls)
+        assert live_feed.poll_due(db, settings, now + timedelta(minutes=102), api) == 0 and len(api.calls) == calls
+
+
+def test_more_than_20_games_are_split_and_spaced(world):
+    factory, settings, _, _ = world
+    api = FakeApi()
+    pauses: list[float] = []
+    with factory() as db:
+        paid(db)
+        for i in range(25):
+            home, away = Team(country="World", name=f"H{i}"), Team(country="World", name=f"A{i}")
+            db.add_all([home, away])
+            db.flush()
+            db.add(
+                Match(
+                    league="UCL",
+                    season="2026/27",
+                    kickoff_utc=KICKOFF,
+                    home_team_id=home.id,
+                    away_team_id=away.id,
+                    status="live",
+                    source="api_football",
+                    api_football_id=1000 + i,
+                )
+            )
+        db.commit()
+        live_feed.poll_due(db, settings, KICKOFF + timedelta(minutes=30), api, sleep=pauses.append)
+        ids = [call.split("ids=")[1].split("-") for call in api.calls]
+        assert [len(chunk) for chunk in ids] == [20, 5]
+        assert pauses == [live_feed.SPACING_SECONDS]
+
+
+def test_rate_limit_backs_off_and_warns_once(world):
+    factory, settings, user_id, epl_id = world
+    api = FakeApi()
+    with factory() as db:
+        paid(db)
+        db.get(Match, epl_id).api_football_id = 900
+        db.commit()
+        live.start(db, user_id, epl_id, KICKOFF + timedelta(minutes=5))
+        api.status = 429
+        now = KICKOFF + timedelta(minutes=10)
+        assert live_feed.poll_due(db, settings, now, api) == 0
+        assert live_feed._state.backoff == timedelta(minutes=2)
+        assert live_feed.poll_due(db, settings, now + timedelta(minutes=1), api) == 0 and len(api.calls) == 1
+        assert live_feed.poll_due(db, settings, now + timedelta(minutes=2), api) == 0 and len(api.calls) == 2
+        assert live_feed._state.backoff == timedelta(minutes=4)
+        assert db.query(Notification).filter(Notification.title.like("API-Football: excesso%")).count() == 1
+        assert not db.get(JobRun, "live_feed").ok
+        api.status = 200
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "1H", 20)]
+        assert live_feed.poll_due(db, settings, now + timedelta(minutes=6), api) == 1
+        assert live_feed._state.backoff is None
+
+
+def test_free_plan_keeps_the_old_one_game_mode(world):
+    factory, settings, user_id, epl_id = world
+    api = FakeApi(limit="100")
+    with factory() as db:
+        paid(db, limit=100)
+        db.get(Match, epl_id).api_football_id = 900
+        db.commit()
+        assert live_feed.poll_due(db, settings, KICKOFF + timedelta(minutes=10), api) == 0 and api.calls == []
+        assert live_feed.run_schedule(db, settings, KICKOFF, api) == "plano grátis: agenda desligada"
+        assert not live.covered_by_feed(db, db.get(Match, epl_id), KICKOFF)
+
+
+def test_prematch_odds_once_then_used_for_strength(world):
+    factory, settings, _, epl_id = world
+    api = FakeApi()
+    api.routes["/odds?fixture="] = odds_body()
+    with factory() as db:
+        paid(db)
+        db.get(Match, epl_id).api_football_id = 900
+        db.commit()
+        assert live_feed.poll_due(db, settings, KICKOFF - timedelta(hours=2), api) == 0 and api.calls == []
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=50), api)
+        assert api.calls == ["https://v3.football.api-sports.io/odds?fixture=900"]
+        row = db.get(PrematchOdds, (epl_id, "api_football"))
+        assert row.books == 2
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=40), api)
+        assert len(api.calls) == 1  # uma foto por jogo basta
+        lambdas, label = live.prematch_lambdas(db, db.get(Match, epl_id))
+        assert "Pinnacle" in label and lambdas != live_model.DEFAULT_LAMBDAS and lambdas[0] > lambdas[1]
+
+
+def test_quota_reserve_scales_with_plan(world):
+    factory, _, _, _ = world
+    with factory() as db:
+        assert api_football.quota_reserve(db) == api_football.QUOTA_RESERVE
+        paid(db)
+        assert api_football.quota_reserve(db) == 375
+
+
+def test_live_overview_lists_cup_games_as_automatic(client, auth_headers, session_factory):
+    with session_factory() as db:
+        paid(db, at=datetime.now(UTC))
+        home, away = Team(country="World", name="Sabah FA"), Team(country="World", name="Barcelona")
+        db.add_all([home, away])
+        db.flush()
+        db.add(
+            Match(
+                league="UCL",
+                season="2026/27",
+                kickoff_utc=datetime.now(UTC) - timedelta(minutes=10),
+                home_team_id=home.id,
+                away_team_id=away.id,
+                status="live",
+                source="api_football",
+                api_football_id=4242,
+            )
+        )
+        db.commit()
+    body = client.get("/api/live", headers=auth_headers).json()
+    game = next(m for m in body["matches"] if m["league"] == "UCL")
+    assert game["auto_source"] == "api_football"
+    _ = LiveTrack  # o acompanhamento manual continua disponível nas 5 ligas
+
+
+def test_old_plan_info_is_not_trusted(world):
+    """Saldo do plano grátis de ontem não pode desligar o Pro de hoje: a próxima resposta da fonte decide."""
+    factory, _, _, _ = world
+    with factory() as db:
+        paid(db, limit=100, at=KICKOFF - timedelta(days=1))
+        assert api_football.paid_plan(db, KICKOFF) is None
+        paid(db, limit=100, at=KICKOFF - timedelta(hours=1))
+        assert api_football.paid_plan(db, KICKOFF) is False

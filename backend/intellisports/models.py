@@ -1,0 +1,706 @@
+"""Tabelas da aplicação."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Double,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def as_utc(value: datetime) -> datetime:
+    """O SQLite devolve datas sem fuso; o PostgreSQL já as devolve em UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    totp_secret_encrypted: Mapped[str | None] = mapped_column(Text)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    totp_last_counter: Mapped[int | None] = mapped_column(Integer)
+    # Declaração de maioridade feita no cadastro (jogo responsável: público 18+).
+    adult_confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Pausa voluntária: até esta data o sistema não registra apostas, nem no papel. Não pode ser encurtada.
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LoginFailure(Base):
+    __tablename__ = "login_failures"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Credential(Base):
+    """Credenciais e estado de uma integração. `ciphertext` nulo significa chaves vindas do .env."""
+
+    __tablename__ = "credentials"
+    __table_args__ = (UniqueConstraint("user_id", "provider"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(50))
+    ciphertext: Mapped[str | None] = mapped_column(Text)
+    masked: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20))
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_code: Mapped[str | None] = mapped_column(String(50))
+
+
+class OnboardingProgress(Base):
+    __tablename__ = "onboarding_progress"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    current_step: Mapped[int] = mapped_column(Integer, default=1)
+    completed_steps: Mapped[list[int]] = mapped_column(JSON, default=list)
+
+
+# --- Dados de futebol (Fase 2) -----------------------------------------------------------------------------------
+
+
+class Team(Base):
+    """Time com nome canônico (o do football-data.co.uk). Nomes de outras fontes ficam em TeamAlias."""
+
+    __tablename__ = "teams"
+    __table_args__ = (UniqueConstraint("country", "name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    country: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(100))
+
+
+class TeamAlias(Base):
+    __tablename__ = "team_aliases"
+    __table_args__ = (UniqueConstraint("source", "country", "alias"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(40))
+    country: Mapped[str] = mapped_column(String(40))
+    alias: Mapped[str] = mapped_column(String(100))
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+
+
+class Match(Base):
+    """Um jogo. Cada confronto acontece uma vez por temporada (turno e returno): a chave natural evita duplicatas."""
+
+    __tablename__ = "matches"
+    __table_args__ = (
+        UniqueConstraint("league", "season", "home_team_id", "away_team_id"),
+        Index("ix_matches_league_kickoff", "league", "kickoff_utc"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    league: Mapped[str] = mapped_column(String(20))
+    season: Mapped[str] = mapped_column(String(9))  # "2025/26" na Europa, "2025" no Brasil
+    kickoff_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # False quando a fonte só traz a data (temporadas antigas): o horário gravado é meia-noite de Londres.
+    kickoff_has_time: Mapped[bool] = mapped_column(Boolean, default=True)
+    home_team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)
+    away_team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)
+    # finished | scheduled | live | postponed | cancelled (só 'finished' entra em backtest e cobertura)
+    status: Mapped[str] = mapped_column(String(12))
+    matchday: Mapped[int | None] = mapped_column(SmallInteger)
+    # Identificador do jogo no football-data.org, que traz o calendário da temporada atual.
+    football_data_org_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    # Identificador do jogo na API-Football (ao vivo, Fase 7), gravado quando o jogo é acompanhado.
+    api_football_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    # Identificador do jogo na Sportmonks (ao vivo grátis da Premier League e da Bundesliga).
+    sportmonks_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    home_goals: Mapped[int | None] = mapped_column(SmallInteger)
+    away_goals: Mapped[int | None] = mapped_column(SmallInteger)
+    home_goals_ht: Mapped[int | None] = mapped_column(SmallInteger)
+    away_goals_ht: Mapped[int | None] = mapped_column(SmallInteger)
+    home_shots: Mapped[int | None] = mapped_column(SmallInteger)
+    away_shots: Mapped[int | None] = mapped_column(SmallInteger)
+    home_shots_on_target: Mapped[int | None] = mapped_column(SmallInteger)
+    away_shots_on_target: Mapped[int | None] = mapped_column(SmallInteger)
+    home_corners: Mapped[int | None] = mapped_column(SmallInteger)
+    away_corners: Mapped[int | None] = mapped_column(SmallInteger)
+    home_fouls: Mapped[int | None] = mapped_column(SmallInteger)
+    away_fouls: Mapped[int | None] = mapped_column(SmallInteger)
+    home_yellow: Mapped[int | None] = mapped_column(SmallInteger)
+    away_yellow: Mapped[int | None] = mapped_column(SmallInteger)
+    home_red: Mapped[int | None] = mapped_column(SmallInteger)
+    away_red: Mapped[int | None] = mapped_column(SmallInteger)
+    home_xg: Mapped[float | None] = mapped_column(Double)
+    away_xg: Mapped[float | None] = mapped_column(Double)
+    referee: Mapped[str | None] = mapped_column(String(80))
+    source: Mapped[str] = mapped_column(String(40))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class OddsQuote(Base):
+    """Odd histórica de uma casa num mercado.
+
+    `phase`: 'pre_closing' (coletada antes do jogo; no football-data.co.uk, sexta ou terça à tarde) ou 'closing'
+    (a última antes do apito). Um modelo pré-jogo nunca pode usar 'closing' como entrada: ela só existe no apito.
+
+    No Postgres é uma hypertable do TimescaleDB, particionada e comprimida pelo horário do jogo (migração 0004).
+    Por isso a chave é a natural e inclui `kickoff_utc`, cópia do horário de `matches`.
+    """
+
+    __tablename__ = "odds_quotes"
+    __table_args__ = (Index("ix_odds_quotes_market", "market", "bookmaker", "phase"),)
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True, index=True)
+    source: Mapped[str] = mapped_column(String(40), primary_key=True)
+    bookmaker: Mapped[str] = mapped_column(String(40), primary_key=True)
+    market: Mapped[str] = mapped_column(String(12), primary_key=True)  # 1x2 | ou | ah
+    # Linha do mercado: 2.5 no mais/menos; handicap do mandante no asiático; 0 no 1X2 (nunca nulo, por causa da chave).
+    line: Mapped[float] = mapped_column(Double, primary_key=True, default=0.0)
+    selection: Mapped[str] = mapped_column(String(8), primary_key=True)  # home | draw | away | over | under
+    phase: Mapped[str] = mapped_column(String(12), primary_key=True)
+    kickoff_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    price: Mapped[float] = mapped_column(Double)
+
+
+class DataImport(Base):
+    """Registro de cada importação (auditoria e tela Dados)."""
+
+    __tablename__ = "data_imports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(40))
+    league: Mapped[str] = mapped_column(String(20))
+    season: Mapped[str] = mapped_column(String(9))
+    file_sha256: Mapped[str] = mapped_column(String(64))
+    matches: Mapped[int] = mapped_column(Integer)
+    quotes: Mapped[int] = mapped_column(Integer)
+    skipped_rows: Mapped[int] = mapped_column(Integer)
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --- Avaliador (Fase 3) --------------------------------------------------------------------------------------------
+
+
+class Trial(Base):
+    """Um teste pré-registrado (regra 7): hipótese, configuração e critérios congelados antes de rodar.
+
+    Nunca é apagado nem editado. Mudar a configuração cria outro teste, que soma no N de tentativas. Controles
+    (`kind = control`) medem o motor e não contam no N: não podem ser aprovados.
+    """
+
+    __tablename__ = "trials"
+    __table_args__ = (UniqueConstraint("user_id", "config_hash"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    kind: Mapped[str] = mapped_column(String(12))  # strategy | model | control
+    name: Mapped[str] = mapped_column(String(120))
+    hypothesis: Mapped[str] = mapped_column(Text)
+    expected_result: Mapped[str | None] = mapped_column(Text)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON)
+    config_hash: Mapped[str] = mapped_column(String(64))
+    counts_in_n: Mapped[bool] = mapped_column(Boolean)
+
+
+class BacktestRun(Base):
+    """Uma execução de um teste. O relatório da primeira execução concluída é o resultado oficial."""
+
+    __tablename__ = "backtest_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    trial_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trials.id", ondelete="CASCADE"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # running | done | error | invalid. "invalid" = concluída, mas com um defeito descoberto depois (ex.: dado
+    # corrompido na fonte). Fica no histórico com o motivo em `error_code`; deixa de ser o resultado oficial.
+    status: Mapped[str] = mapped_column(String(12), default="running")
+    trials_at_run: Mapped[int] = mapped_column(Integer, default=0)  # N usado no Sharpe deflacionado
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    error_code: Mapped[str | None] = mapped_column(String(50))
+
+
+# --- Banca fictícia, apostas no papel e sinais (Fase 5) ---------------------------------------------------------
+
+
+class OddsSnapshotRun(Base):
+    """Uma coleta de odds atuais (The Odds API) de uma liga, com o consumo de créditos informado pela fonte."""
+
+    __tablename__ = "odds_snapshot_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    league: Mapped[str] = mapped_column(String(20))
+    events: Mapped[int] = mapped_column(Integer)
+    linked: Mapped[int] = mapped_column(Integer)
+    unmatched: Mapped[list[str]] = mapped_column(JSON, default=list)
+    credits_used: Mapped[int | None] = mapped_column(Integer)  # custo desta chamada
+    credits_remaining: Mapped[int | None] = mapped_column(Integer)
+
+
+class OddsSnapshot(Base):
+    """Odd de um momento ("foto"), já resumida: Pinnacle, Betfair Exchange e média das casas (`books` = quantas).
+
+    É a odd que uma aposta no papel registra. As odds de fechamento continuam vindo do histórico (`odds_quotes`).
+    """
+
+    __tablename__ = "odds_snapshots"
+    __table_args__ = (Index("ix_odds_snapshots_match_time", "match_id", "captured_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("odds_snapshot_runs.id", ondelete="CASCADE"), index=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
+    bookmaker: Mapped[str] = mapped_column(String(40))  # pinnacle | betfair_exchange | market_avg
+    market: Mapped[str] = mapped_column(String(12))
+    line: Mapped[float] = mapped_column(Double, default=0.0)
+    selection: Mapped[str] = mapped_column(String(8))
+    price: Mapped[float] = mapped_column(Double)
+    books: Mapped[int] = mapped_column(SmallInteger, default=1)
+
+
+class Bankroll(Base):
+    """A banca fictícia do usuário. O saldo não é gravado: é a banca inicial mais o lucro das apostas liquidadas."""
+
+    __tablename__ = "bankrolls"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    initial: Mapped[float] = mapped_column(Double)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Pico do saldo, para medir a queda. Só sobe; a revisão depois de uma pausa por queda o traz para o saldo atual.
+    peak_balance: Mapped[float] = mapped_column(Double)
+    # Limites do usuário (UserRiskLimits); vazio = os tetos do código.
+    limits: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    kill_switch: Mapped[bool] = mapped_column(Boolean, default=False)
+    kill_switch_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    drawdown_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Modo Automático (Fase 8): aprova sozinho os sinais pendentes, sempre no papel e sob o Agente de Risco.
+    auto_mode: Mapped[bool] = mapped_column(Boolean, default=False)
+    auto_mode_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Signal(Base):
+    """Sinal de um componente aprovado no Avaliador, esperando aprovação manual (Modo Aprovação)."""
+
+    __tablename__ = "signals"
+    __table_args__ = (UniqueConstraint("user_id", "trial_id", "match_id", "market"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    trial_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trials.id", ondelete="CASCADE"))
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    market: Mapped[str] = mapped_column(String(12))
+    line: Mapped[float] = mapped_column(Double, default=0.0)
+    selection: Mapped[str] = mapped_column(String(8))
+    odd: Mapped[float] = mapped_column(Double)
+    price_source: Mapped[str] = mapped_column(String(40))
+    odds_captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    model_probability: Mapped[float | None] = mapped_column(Double)
+    market_probability: Mapped[float | None] = mapped_column(Double)  # do mercado, sem a margem
+    expected_profit: Mapped[float] = mapped_column(Double)
+    explanation: Mapped[str] = mapped_column(Text)
+    # pending | approved | rejected | vetoed | expired
+    status: Mapped[str] = mapped_column(String(10), default="pending")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    veto_reasons: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+
+class PaperBet(Base):
+    """Aposta no papel. Registrada com a odd da foto do momento; nunca editada depois (só liquidada)."""
+
+    __tablename__ = "paper_bets"
+    # Uma aposta por mercado por jogo (regra 4), garantida também pelo banco.
+    __table_args__ = (UniqueConstraint("user_id", "match_id", "market"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    origin: Mapped[str] = mapped_column(String(10))  # signal | manual
+    signal_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("signals.id", ondelete="SET NULL"))
+    market: Mapped[str] = mapped_column(String(12))
+    line: Mapped[float] = mapped_column(Double, default=0.0)
+    selection: Mapped[str] = mapped_column(String(8))
+    odd: Mapped[float] = mapped_column(Double)
+    price_source: Mapped[str] = mapped_column(String(40))
+    odds_captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expected_profit: Mapped[float | None] = mapped_column(Double)
+    stake: Mapped[float] = mapped_column(Double)
+    balance_before: Mapped[float] = mapped_column(Double)
+    risk_checks: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(8), default="open")  # open | settled | void
+    outcome: Mapped[str | None] = mapped_column(String(12))  # ganhou, meio ganho, devolvida, meia perda, perdeu
+    profit: Mapped[float | None] = mapped_column(Double)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RiskEvent(Base):
+    """Histórico do Agente de Risco: kill switch, pausas, revisões, limites alterados e vetos."""
+
+    __tablename__ = "risk_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    kind: Mapped[str] = mapped_column(String(24))
+    detail: Mapped[str] = mapped_column(Text)
+
+
+# --- Claude: Notícias, Escalações e Professor (Fase 6) ----------------------------------------------------------
+
+
+class LlmSettings(Base):
+    """Orçamento mensal e modelo de cada uso do Claude, por usuário."""
+
+    __tablename__ = "llm_settings"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    monthly_budget_usd: Mapped[float] = mapped_column(Double, default=10.0)
+    news_model: Mapped[str] = mapped_column(String(40))
+    professor_model: Mapped[str] = mapped_column(String(40))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class LlmUsage(Base):
+    """Cada chamada ao Claude, com tokens e custo em dólares (para o teto do orçamento e a tela de custos)."""
+
+    __tablename__ = "llm_usage"
+    __table_args__ = (Index("ix_llm_usage_user_at", "user_id", "at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    purpose: Mapped[str] = mapped_column(String(20))  # news | professor
+    model: Mapped[str] = mapped_column(String(40))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_creation_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    web_searches: Mapped[int] = mapped_column(Integer, default=0)  # buscas na web (US$ 0,01 cada)
+    cost_usd: Mapped[float] = mapped_column(Double, default=0.0)
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    error_code: Mapped[str | None] = mapped_column(String(40))
+
+
+class NewsItem(Base):
+    """Item de um feed RSS: só título, link, data e o resumo do próprio feed (a página da notícia nunca é baixada)."""
+
+    __tablename__ = "news_items"
+    __table_args__ = (
+        UniqueConstraint("source", "link"),
+        Index("ix_news_items_league_published", "league", "published_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(30))
+    league: Mapped[str] = mapped_column(String(20))
+    link: Mapped[str] = mapped_column(String(600))
+    title: Mapped[str] = mapped_column(String(400))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NewsFeedFetch(Base):
+    """Última leitura de cada feed (para respeitar o intervalo mínimo e mostrar o estado na tela)."""
+
+    __tablename__ = "news_feed_fetches"
+
+    source: Mapped[str] = mapped_column(String(30), primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(20))  # ok | error code
+    items: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class NewsNote(Base):
+    """Fato extraído das notícias pelo Claude (desfalque, volta, escalação, rodízio). Contexto, fora dos modelos."""
+
+    __tablename__ = "news_notes"
+    __table_args__ = (Index("ix_news_notes_user_league", "user_id", "league", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    league: Mapped[str] = mapped_column(String(20))
+    item_id: Mapped[int] = mapped_column(ForeignKey("news_items.id", ondelete="CASCADE"))
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"))
+    match_id: Mapped[int | None] = mapped_column(ForeignKey("matches.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(12))  # injury | suspension | return | lineup | rotation | coach | other
+    status: Mapped[str] = mapped_column(String(12))  # out | doubtful | available | confirmed | unknown
+    player: Mapped[str | None] = mapped_column(String(120))
+    summary: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    model: Mapped[str] = mapped_column(String(40))
+
+
+class ProfessorNote(Base):
+    """Texto do Professor. Gerado uma vez por assunto e guardado: abrir de novo não gasta créditos."""
+
+    __tablename__ = "professor_notes"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "ref"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(12))  # bet | signal | weekly
+    ref: Mapped[str] = mapped_column(String(64))  # id da aposta/sinal ou a semana ("2026-W48")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    model: Mapped[str] = mapped_column(String(40))
+    text: Mapped[str] = mapped_column(Text)
+    cost_usd: Mapped[float] = mapped_column(Double, default=0.0)
+
+
+# --- Ao vivo: acompanhamento, fotos, eventos e alertas (Fase 7) ------------------------------------------------
+
+
+class LiveTrack(Base):
+    """Um jogo acompanhado ao vivo. No plano grátis da API-Football, um por vez (cota de 100 requisições por dia)."""
+
+    __tablename__ = "live_tracks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), index=True)
+    api_fixture_id: Mapped[int | None] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    interval_seconds: Mapped[int] = mapped_column(Integer, default=120)
+    status: Mapped[str] = mapped_column(String(12), default="active")  # active | finished | stopped | error
+    last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    polls: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(String(40))
+    # Fonte dos dados ao vivo: api_football (Fase 7, protocolo v1 da pressão) ou sportmonks (Premier League e
+    # Bundesliga).
+    source: Mapped[str] = mapped_column(String(20), default="api_football")
+
+
+class LiveSnapshot(Base):
+    """Foto do jogo num instante: minuto, placar e estatísticas acumuladas de cada time (como a fonte entrega)."""
+
+    __tablename__ = "live_snapshots"
+    __table_args__ = (Index("ix_live_snapshots_match_time", "match_id", "captured_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(6))  # 1H, HT, 2H, ET, P, FT...
+    minute: Mapped[int] = mapped_column(SmallInteger)
+    extra: Mapped[int | None] = mapped_column(SmallInteger)
+    home_goals: Mapped[int] = mapped_column(SmallInteger)
+    away_goals: Mapped[int] = mapped_column(SmallInteger)
+    stats: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # {"home": {...}, "away": {...}}
+    source: Mapped[str] = mapped_column(String(20), default="api_football")
+
+
+class LiveEvent(Base):
+    """Gol, cartão ou substituição, como a fonte registra."""
+
+    __tablename__ = "live_events"
+    __table_args__ = (UniqueConstraint("match_id", "source", "minute", "extra", "side", "type", "detail", "player"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), index=True)
+    minute: Mapped[int] = mapped_column(SmallInteger)
+    extra: Mapped[int] = mapped_column(SmallInteger, default=0)
+    side: Mapped[str] = mapped_column(String(4))  # home | away
+    type: Mapped[str] = mapped_column(String(12))  # Goal | Card | subst | Var
+    detail: Mapped[str] = mapped_column(String(60), default="")
+    player: Mapped[str] = mapped_column(String(120), default="")
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    source: Mapped[str] = mapped_column(String(20), default="api_football")
+
+
+class LivePlayer(Base):
+    """Estatísticas de um jogador no jogo, na última foto (Sportmonks: dezenas de dados por jogador, ao vivo)."""
+
+    __tablename__ = "live_players"
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    side: Mapped[str] = mapped_column(String(4))
+    name: Mapped[str] = mapped_column(String(120))
+    number: Mapped[int | None] = mapped_column(SmallInteger)
+    starter: Mapped[bool] = mapped_column(Boolean, default=True)
+    formation_field: Mapped[str | None] = mapped_column(String(10))
+    stats: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ProtocolRegistration(Base):
+    """Hipótese pré-registrada depois do início da observação (ex.: pressão v2). Congelada pelo hash; o resultado,
+    uma vez atingida a regra de parada, também fica congelado. Soma no N quando `protocol["counts_in_n"]`."""
+
+    __tablename__ = "protocol_registrations"
+    __table_args__ = (UniqueConstraint("user_id", "key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(40))
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    protocol: Mapped[dict[str, Any]] = mapped_column(JSON)
+    protocol_hash: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PrematchOdds(Base):
+    """Odds pré-jogo de um jogo acompanhado ao vivo, só para medir a força dos times no modelo ao vivo.
+
+    Vêm da API-Football (Pinnacle e média das casas), uma foto até 1 hora antes do apito. Nunca viram preço de aposta
+    no papel: essas continuam vindo de `odds_snapshots` (The Odds API). `books = 0` registra que a fonte não tinha odds.
+    `prices`: {"pinnacle" | "market_avg": {"1x2": {"home", "draw", "away"}, "ou2.5": {"over", "under"}}}.
+    """
+
+    __tablename__ = "prematch_odds"
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(20), primary_key=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    books: Mapped[int] = mapped_column(SmallInteger, default=0)
+    prices: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class SourceQuota(Base):
+    """Saldo de requisições informado pela fonte na última resposta (para não estourar a cota do dia)."""
+
+    __tablename__ = "source_quotas"
+
+    source: Mapped[str] = mapped_column(String(30), primary_key=True)
+    remaining: Mapped[int | None] = mapped_column(Integer)
+    limit_day: Mapped[int | None] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AlertRule(Base):
+    """Regra de alerta do usuário. Pela regra 7, toda regra registrada soma no N de tentativas."""
+
+    __tablename__ = "alert_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    name: Mapped[str] = mapped_column(String(120))
+    hypothesis: Mapped[str] = mapped_column(Text)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class AlertEvent(Base):
+    """Um disparo de regra num jogo."""
+
+    __tablename__ = "alert_events"
+    __table_args__ = (Index("ix_alert_events_rule_match", "rule_id", "match_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("alert_rules.id", ondelete="CASCADE"))
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    minute: Mapped[int] = mapped_column(SmallInteger)
+    home_goals: Mapped[int] = mapped_column(SmallInteger)
+    away_goals: Mapped[int] = mapped_column(SmallInteger)
+    message: Mapped[str] = mapped_column(Text)
+
+
+# --- Notificações, Modo Automático e monitor dos componentes (Fase 8) --------------------------------------------
+
+
+class Notification(Base):
+    """Aviso ao usuário: título, texto curto e o link da tela que explica o que aconteceu."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notifications_user_created", "user_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    kind: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(160))
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str | None] = mapped_column(String(200))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NotificationSettings(Base):
+    __tablename__ = "notification_settings"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    muted_kinds: Mapped[list[str]] = mapped_column(JSON, default=list)
+    browser: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ComponentStatus(Base):
+    """Estado de um componente aprovado em operação (monitor de drift): ligado ou desligado por piora."""
+
+    __tablename__ = "component_status"
+
+    trial_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trials.id", ondelete="CASCADE"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | disabled
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worse_streak: Mapped[int] = mapped_column(SmallInteger, default=0)
+    last_report: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# --- Observação no papel e coleta automática (Fase 9) ------------------------------------------------------------
+
+
+class Observation(Base):
+    """O período de observação no papel (Fase 9): protocolo congelado no início, data mínima e relatório final.
+
+    O protocolo (perguntas, critérios, regra de escolha dos jogos ao vivo) é gravado com hash no início e nunca muda.
+    O relatório final só pode ser gerado depois da data mínima e, uma vez gerado, também fica congelado.
+    """
+
+    __tablename__ = "observations"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    min_end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    protocol: Mapped[dict[str, Any]] = mapped_column(JSON)
+    protocol_hash: Mapped[str] = mapped_column(String(64))
+    # Acompanhar sozinho um jogo por dia (regra de escolha do protocolo), para a amostra do teste da pressão.
+    auto_track: Mapped[bool] = mapped_column(Boolean, default=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    final_report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+
+
+class JobRun(Base):
+    """Última execução de cada tarefa periódica do coletor (calendário, fechamento, CSVs), para a tela mostrar a saúde
+    da coleta."""
+
+    __tablename__ = "job_runs"
+
+    name: Mapped[str] = mapped_column(String(30), primary_key=True)
+    last_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ok: Mapped[bool] = mapped_column(Boolean)
+    detail: Mapped[str] = mapped_column(Text, default="")
