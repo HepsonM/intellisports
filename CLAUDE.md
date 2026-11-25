@@ -521,3 +521,13 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Disco C: lotado (250 MB livres):** limpos o cache de build do Docker e o projeto antigo de setembro, com
     autorização do usuário. O disco virtual do Docker só encolhe com o Docker parado, o que pararia o IntelliQuant.
   - 448 testes no backend.
+- **25/11/2026, decisão do usuário: nenhuma fonte paga além da API-Football Pro.** TheSports, Sportmonks paga e
+  Live-Score-API descartadas; sem ataques perigosos nem mapa de calor (dependem de rastreamento da bola). O índice
+  de pressão é próprio e se prova pelos testes contra o mercado.
+  - **Ao vivo:** quem chutou em cada minuto, escalação em campo com fotos, faltas e desarmes por jogador, resumo
+    por período, posse recente e selos de Forte Pressão e Superioridade, só descritivos (`services/live_insights.py`).
+  - **Alertas:** condições de xG, chutes, posse recente, vermelho e Forte Pressão. Mercado-alvo por regra: próximo
+    gol do time em foco, ou mais gols na linha principal. Odd ao vivo gravada no disparo e ROI hipotético por regra.
+    Migração 0016.
+  - **Próximo:** famílias de regras (escanteios, cartões, jogador, pré-live), cada uma com o seu mercado.
+  - 456 testes no backend.
