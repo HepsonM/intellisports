@@ -92,17 +92,29 @@ export function PressureChart({ data }: { data: MatchLive }) {
         name: "Gols e cartões",
         type: "scatter",
         z: 6,
-        data: marks.map((e) => ({
-          value: [e.minute - 1, e.side === "home" ? 116 : -116],
-          symbol: e.type === "Goal" ? "circle" : "rect",
-          symbolSize: e.type === "Goal" ? 13 : 10,
-          itemStyle: {
-            color: e.type === "Goal" ? c.foreground : e.detail.includes("Red") ? c.down : "#e0b000",
-            borderColor: c.card,
-            borderWidth: 1,
-          },
-        })),
+        data: marks.map((e) =>
+          e.type === "Goal"
+            ? {
+                // Gol: uma bola no minuto, acima (mandante) ou abaixo (visitante) das barras.
+                value: [e.minute - 1, e.side === "home" ? 114 : -114],
+                symbolSize: 0,
+                label: { show: true, formatter: "⚽", fontSize: 15, position: "inside" },
+              }
+            : {
+                value: [e.minute - 1, e.side === "home" ? 114 : -114],
+                symbol: "rect",
+                symbolSize: [7, 10],
+                itemStyle: {
+                  color: e.detail.includes("Red") ? c.down : "#e0b000",
+                  borderColor: c.card,
+                  borderWidth: 1,
+                },
+              },
+        ),
       };
+      const goalLines = marks
+        .filter((e) => e.type === "Goal")
+        .map((e) => ({ xAxis: e.minute - 1, lineStyle: { color: e.side === "home" ? c.up : c.down } }));
       const possessionByMinute = new Map(data.possession_recent);
       const possessionSeries = {
         name: "Posse recente",
@@ -149,9 +161,9 @@ export function PressureChart({ data }: { data: MatchLive }) {
         },
         yAxis: {
           type: "value",
-          min: -122,
-          max: 122,
-          interval: 50,
+          min: -120,
+          max: 120,
+          interval: 40,
           axisLabel: { color: c.muted, formatter: (v: number) => (Math.abs(v) <= 100 ? String(Math.abs(v)) : "") },
           splitLine: { lineStyle: { color: c.border } },
         },
@@ -163,7 +175,15 @@ export function PressureChart({ data }: { data: MatchLive }) {
               symbol: "none",
               label: { color: c.muted, formatter: "intervalo" },
               lineStyle: { color: c.muted, type: "dashed" },
-              data: [{ xAxis: 44 }],
+              data: [
+                { xAxis: 44 },
+                // Linha fina no minuto de cada gol, na cor de quem marcou.
+                ...goalLines.map((g) => ({
+                  ...g,
+                  label: { show: false },
+                  lineStyle: { ...g.lineStyle, type: "solid", opacity: 0.5 },
+                })),
+              ],
             },
           },
           pressureSeries[1],
@@ -221,7 +241,8 @@ export function PressureChart({ data }: { data: MatchLive }) {
         </p>
         <p>
           Nas bordas: círculo cheio é chute no gol, círculo vazado é chute para fora (ou bloqueado), triângulo é
-          escanteio; mais longe do centro, círculo grande é gol e quadrado é cartão. Passe o mouse para ver quem chutou.
+          escanteio; mais longe do centro, a bola ⚽ é gol (com uma linha fina no minuto) e o quadrado é cartão. Passe o
+          mouse para ver quem chutou.
         </p>
         <p>
           A linha tracejada é a <strong>posse recente</strong> (últimos ~5 minutos): acima do zero, a bola está mais com{" "}

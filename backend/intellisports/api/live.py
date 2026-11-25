@@ -474,8 +474,7 @@ STAT_ORDER = (
 )
 DELAY_NOTES = {
     live.API_FOOTBALL_SOURCE: (
-        "API-Football: uma foto por minuto no plano Pro (a cada 2 minutos no grátis). A própria fonte atrasa: no "
-        "grátis, medimos de 3 a 7 minutos."
+        "API-Football Pro: uma foto por minuto, com cerca de 1 minuto de atraso (medido em 25/11/2026)."
     ),
     live.SPORTMONKS_SOURCE: (
         "Sportmonks (grátis): uma foto por minuto, com cerca de 1 minuto de atraso. Sem xG e sem chutes de dentro da "

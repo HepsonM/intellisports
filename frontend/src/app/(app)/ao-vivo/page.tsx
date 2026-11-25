@@ -388,6 +388,19 @@ function MatchPanel({ matchId }: { matchId: number }) {
                   {xg.home_last10 !== null && ` (últimos 10': ${fmt(xg.home_last10, 2)} · ${fmt(xg.away_last10, 2)})`}
                 </>
               )}
+              {d.possession_recent.length > 0 && (
+                <>
+                  {" "}
+                  · posse nos últimos 5&apos;: {fmt(d.possession_recent[d.possession_recent.length - 1][1], 0)}% ·{" "}
+                  {fmt(100 - d.possession_recent[d.possession_recent.length - 1][1], 0)}%
+                </>
+              )}
+            </p>
+          )}
+          {now && Math.min(now.home, now.away) < 1 && Math.max(now.home, now.away) >= 20 && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              Pressão 0 quer dizer que o time não chutou nem teve escanteio nos últimos 10 minutos. Ele pode ter a bola
+              (veja a posse) sem criar chance: o índice mede chances, não território.
             </p>
           )}
         </CardContent>

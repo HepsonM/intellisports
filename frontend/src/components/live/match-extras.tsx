@@ -165,38 +165,74 @@ function playerTitle(p: LivePlayer) {
   return `${p.number ?? ""} ${p.name}${bits.length ? ` · ${bits.join(" · ")}` : ""}`;
 }
 
-function PitchPlayer({ p, side, x, y }: { p: LivePlayer; side: "home" | "away"; x: number; y: number }) {
+// Fotos servidas pela própria API-Football (não gastam cota). Só para os ids dela.
+const PHOTO_URL = (id: number) => `https://media.api-sports.io/football/players/${id}.png`;
+
+function PitchPlayer({
+  p,
+  side,
+  x,
+  y,
+  photo,
+}: {
+  p: LivePlayer;
+  side: "home" | "away";
+  x: number;
+  y: number;
+  photo: boolean;
+}) {
   const s = p.stats;
   return (
     <div
-      className="absolute flex w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
+      className="absolute flex w-20 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
       style={{ left: `${x}%`, top: `${y}%` }}
       title={playerTitle(p)}
     >
       <div className="relative">
-        <span
+        <div
           className={cn(
-            "flex size-7 items-center justify-center rounded-full text-xs font-bold text-white shadow",
-            side === "home" ? "bg-up" : "bg-down",
+            "flex size-10 items-center justify-center overflow-hidden rounded-full border-2 bg-cover bg-top text-xs font-bold text-white shadow-md",
+            side === "home" ? "border-up bg-up" : "border-down bg-down",
           )}
+          style={photo ? { backgroundImage: `url(${PHOTO_URL(p.player_id)})` } : undefined}
+          aria-hidden="true"
         >
-          {p.number ?? ""}
-        </span>
+          {photo ? null : (p.number ?? "")}
+        </div>
+        {photo && p.number !== null && (
+          <span
+            className={cn(
+              "absolute -bottom-1 -left-1.5 min-w-4 rounded-full px-1 text-[9px] font-bold text-white tabular-nums",
+              side === "home" ? "bg-up" : "bg-down",
+            )}
+          >
+            {p.number}
+          </span>
+        )}
         {s.goals ? (
-          <span className="absolute -top-1.5 -right-2 rounded-full bg-white px-1 text-[9px] font-bold text-black">
+          <span className="absolute -top-1.5 -right-2 rounded-full bg-white px-1 text-[10px] leading-4 font-bold text-black">
             ⚽{s.goals > 1 ? s.goals : ""}
           </span>
         ) : null}
         {s.redcards ? (
-          <span className="bg-down absolute -top-1 -left-1.5 h-3 w-2 rounded-[2px]" aria-label="vermelho" />
+          <span className="bg-down absolute -top-1 -left-1.5 h-3.5 w-2.5 rounded-[2px]" aria-label="vermelho" />
         ) : s.yellowcards ? (
-          <span className="absolute -top-1 -left-1.5 h-3 w-2 rounded-[2px] bg-[#e0b000]" aria-label="amarelo" />
+          <span className="absolute -top-1 -left-1.5 h-3.5 w-2.5 rounded-[2px] bg-[#e0b000]" aria-label="amarelo" />
+        ) : null}
+        {s.rating ? (
+          <span
+            className={cn(
+              "absolute -right-3 -bottom-1 rounded px-1 text-[9px] font-semibold text-white tabular-nums",
+              s.rating >= 7.5 ? "bg-[#1e88e5]" : s.rating >= 6.5 ? "bg-[#2e7d32]" : "bg-[#b26a00]",
+            )}
+          >
+            {num(s.rating, 1)}
+          </span>
         ) : null}
       </div>
-      <span className="max-w-full truncate text-[10px] leading-tight text-white drop-shadow">{shortName(p.name)}</span>
-      {s.rating ? (
-        <span className="rounded bg-black/40 px-1 text-[9px] text-white tabular-nums">{num(s.rating, 1)}</span>
-      ) : null}
+      <span className="max-w-full truncate rounded bg-black/35 px-1 text-[10px] leading-tight text-white">
+        {shortName(p.name)}
+      </span>
     </div>
   );
 }
@@ -230,7 +266,7 @@ export function Pitch({ data }: { data: MatchLive }) {
         </span>
       </div>
       <div
-        className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-white/10"
+        className="relative aspect-[16/10] min-h-[320px] w-full overflow-hidden rounded-xl border border-white/10"
         style={{ background: "repeating-linear-gradient(90deg, #1f6b33 0 10%, #237539 10% 20%)" }}
         role="img"
         aria-label="Escalação em campo"
@@ -241,7 +277,14 @@ export function Pitch({ data }: { data: MatchLive }) {
         <div className="absolute top-[25%] left-[3%] h-[50%] w-[14%] border border-l-0 border-white/40" />
         <div className="absolute top-[25%] right-[3%] h-[50%] w-[14%] border border-r-0 border-white/40" />
         {placed.map(({ p, side, x, y }) => (
-          <PitchPlayer key={`${side}-${p.player_id}`} p={p} side={side} x={x} y={Math.min(92, Math.max(8, y))} />
+          <PitchPlayer
+            key={`${side}-${p.player_id}`}
+            p={p}
+            side={side}
+            x={x}
+            y={Math.min(90, Math.max(10, y))}
+            photo={data.source === "api_football"}
+          />
         ))}
       </div>
       {subs.length > 0 && (
