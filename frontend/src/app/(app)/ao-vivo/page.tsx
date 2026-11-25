@@ -529,6 +529,8 @@ const PRESSURE_SIDES: Record<AlertRuleConfig["pressure_side"], string> = {
 const TARGETS: Record<AlertRuleConfig["target"], string> = {
   next_goal_side: "Próximo gol do time em foco",
   over_main: "Mais gols na linha principal",
+  next_corner_side: "Próximo escanteio do time em foco",
+  corners_over_main: "Mais escanteios na linha asiática",
 };
 const RED_CARDS: Record<AlertRuleConfig["red_card"], string> = {
   any: "Tanto faz",
@@ -761,6 +763,10 @@ function RulesCard() {
     mutationFn: (id: number) => api(`/api/live/rules/${id}/toggle`, { method: "POST" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["alert-rules"] }),
   });
+  const defaults = useMutation({
+    mutationFn: () => api("/api/live/rules/defaults", { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["alert-rules"] }),
+  });
   let body: React.ReactNode;
   if (query.isPending) body = <LoadingState />;
   else if (query.isError) body = <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
@@ -770,7 +776,7 @@ function RulesCard() {
       <div className="flex flex-col gap-4">
         {d.rules.length === 0 ? (
           <EmptyState title="Nenhuma regra ainda">
-            Crie a primeira para ser avisado durante o jogo acompanhado.
+            Crie a primeira, ou registre as regras-modelo (leituras comuns de analistas, ainda não testadas).
           </EmptyState>
         ) : (
           <ul className="flex flex-col gap-2">
@@ -826,6 +832,18 @@ function RulesCard() {
               </li>
             ))}
           </ul>
+        )}
+        {!d.rules.some((r) => r.name.startsWith("Modelo ·")) && (
+          <div className="flex flex-col items-start gap-1 rounded-xl border p-3 text-sm">
+            <p>
+              <strong>Regras-modelo:</strong> 4 de gols e 3 de escanteios, a partir de leituras comuns de analistas de
+              ao vivo. Nenhuma foi testada: cada uma soma 1 no N, e o resultado contra o mercado ao vivo é que vai dizer
+              se vale algo.
+            </p>
+            <Button variant="outline" className="h-11" onClick={() => defaults.mutate()} disabled={defaults.isPending}>
+              Registrar as regras-modelo
+            </Button>
+          </div>
         )}
         {creating ? (
           <RuleForm

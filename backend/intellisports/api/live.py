@@ -783,6 +783,12 @@ def create_rule(body: RuleBody, user: UserDep, db: DbDep) -> RuleView:
     return _rule_view(db, rule)
 
 
+@router.post("/rules/defaults", status_code=status.HTTP_201_CREATED)
+def create_default_rules(user: UserDep, db: DbDep) -> list[RuleView]:
+    """Registra as regras-modelo que ainda faltam. Cada uma soma 1 no N (regra 7)."""
+    return [_rule_view(db, r) for r in alerts.register_defaults(db, user.id, _now())]
+
+
 @router.post("/rules/{rule_id}/toggle")
 def toggle_rule(rule_id: int, user: UserDep, db: DbDep) -> RuleView:
     rule = db.get(AlertRule, rule_id)

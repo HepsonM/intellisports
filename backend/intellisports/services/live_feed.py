@@ -320,6 +320,7 @@ def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: date
 # --- Odds ao vivo (só estudo; casa não informada pela fonte, provável bet365) ---------------------------------------
 
 NEXT_GOAL = re.compile(r"^Which team will score the (\d+)\w* goal\?$")
+NEXT_CORNER = re.compile(r"^Which team will score the (\d+)\w* corner\? \(2 Way\)$")
 
 
 def _prices(values: list[dict[str, Any]], names: dict[str, str]) -> dict[str, float] | None:
@@ -352,6 +353,16 @@ def parse_live_odds(item: dict[str, Any], match_id: int, now: datetime) -> LiveO
             prices = _prices(values, {"1": "home", "No goal": "none", "2": "away"})
             if prices:
                 markets["next_goal"] = {"n": int(found.group(1)), **prices}
+        elif (found := NEXT_CORNER.match(name)) is not None:
+            prices = _prices(values, {"1": "home", "2": "away"})
+            if prices:
+                markets["next_corner"] = {"n": int(found.group(1)), **prices}
+        elif name in ("Asian Corners", "Total Corners") and "corners" not in markets:
+            line_values = [v for v in values if v.get("handicap") is not None]
+            corner_lines = {str(v.get("handicap")) for v in line_values}
+            prices = _prices(line_values, {"Over": "over", "Under": "under"}) if len(corner_lines) == 1 else None
+            if prices:
+                markets["corners"] = {"line": api_football._number(line_values[0].get("handicap")), **prices}
         elif name == "Over/Under Line":
             lines = sorted({str(v.get("handicap")) for v in values if v.get("handicap") is not None})
             main = [v for v in values if v.get("main")] or (values if len(lines) == 1 else [])

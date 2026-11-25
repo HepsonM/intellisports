@@ -130,3 +130,89 @@ def test_alert_without_fresh_market_still_fires_without_odd(game):
         assert len(fired) == 1 and fired[0].odd is None and alerts.settle(db, fired[0]) is None
         assert alerts.rule_stats(db, r.id).with_odds == 0
         assert db.query(AlertEvent).count() == 1
+
+
+def test_parse_corner_markets():
+    from intellisports.services import live_feed
+
+    item = {
+        "fixture": {"id": 1, "status": {"elapsed": 30}},
+        "teams": {"home": {"goals": 0}, "away": {"goals": 0}},
+        "status": {},
+        "odds": [
+            {
+                "name": "Which team will score the 5th corner? (2 Way)",
+                "values": [{"value": "1", "odd": "1.444"}, {"value": "2", "odd": "2.625"}],
+            },
+            {
+                "name": "Asian Corners",
+                "values": [
+                    {"value": "Over", "odd": "1.975", "handicap": "7.5"},
+                    {"value": "Under", "odd": "1.825", "handicap": "7.5"},
+                ],
+            },
+            {"name": "Race to the 7th corner?", "values": [{"value": "1", "odd": "7.5"}]},
+        ],
+    }
+    row = live_feed.parse_live_odds(item, 1, KICKOFF)
+    assert row.markets["next_corner"] == {"n": 5, "home": 1.444, "away": 2.625}
+    assert row.markets["corners"] == {"line": 7.5, "over": 1.975, "under": 1.825}
+
+
+def test_corner_alerts_settle_by_corner_counts(game):
+    factory, user_id, match_id = game
+    with factory() as db:
+        odds = db.query(LiveOdds).one()
+        odds.markets = {
+            **odds.markets,
+            "next_corner": {"n": 3, "home": 1.6, "away": 2.3},
+            "corners": {"line": 2.5, "over": 1.9, "under": 1.9},
+        }
+        db.commit()
+        nxt = rule(db, user_id, pressure_side="home", pressure_min=30, target="next_corner_side")
+        line = rule(db, user_id, pressure_side="none", minute_from=60, target="next_corner_side")
+        assert alerts.RuleConfig.model_validate(line.config).target == "corners_over_main"  # sem time em foco
+        fired = {
+            e.rule_id: e for e in alerts.evaluate(db, user_id, db.get(Match, match_id), KICKOFF + timedelta(minutes=70))
+        }
+        assert fired[nxt.id].odd == 1.6 and fired[line.id].line == 2.5
+        # Escanteios: 1 × 1 até o disparo; depois, um do mandante (minuto 74) e um do visitante (minuto 80).
+        for minute, home_c, away_c in ((0, 1, 1), (74, 2, 1), (80, 2, 2)):
+            if minute == 0:
+                for snap in db.query(LiveSnapshot):
+                    snap.stats = {
+                        **snap.stats,
+                        "home": {**snap.stats["home"], "corners": 1},
+                        "away": {**snap.stats["away"], "corners": 1},
+                    }
+                continue
+            db.add(
+                LiveSnapshot(
+                    source="api_football",
+                    match_id=match_id,
+                    captured_at=KICKOFF + timedelta(minutes=minute + 1),
+                    status="2H",
+                    minute=minute,
+                    extra=None,
+                    home_goals=0,
+                    away_goals=0,
+                    stats={"home": {"corners": home_c}, "away": {"corners": away_c}},
+                )
+            )
+        db.get(Match, match_id).status = "finished"
+        db.commit()
+        assert alerts.settle(db, fired[nxt.id]) == pytest.approx(0.6)  # o próximo foi do mandante
+        assert alerts.settle(db, fired[line.id]) == pytest.approx(0.9)  # 4 escanteios > 2,5
+
+
+def test_default_rules_register_once_and_count_in_n(game):
+    from intellisports.evaluation.trials import trial_count
+
+    factory, user_id, _ = game
+    with factory() as db:
+        before = trial_count(db, user_id)
+        created = alerts.register_defaults(db, user_id, KICKOFF)
+        assert len(created) == len(alerts.DEFAULT_RULES) and trial_count(db, user_id) == before + len(created)
+        assert all("não testada" in r.hypothesis for r in created)
+        assert {alerts.RuleConfig.model_validate(r.config).target for r in created} == set(alerts.TARGETS)
+        assert alerts.register_defaults(db, user_id, KICKOFF) == []  # não duplica

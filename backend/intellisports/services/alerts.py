@@ -31,7 +31,13 @@ from intellisports.services import live_insights, notifications, odds_math, pres
 FOLLOW_UP_MINUTES = 15
 WINDOW = 10
 MARKET_MAX_AGE = timedelta(minutes=3)  # odd ao vivo mais velha que isso não vale para o alerta
-TARGETS = {"next_goal_side": "Próximo gol do time em foco", "over_main": "Mais gols na linha principal"}
+TARGETS = {
+    "next_goal_side": "Próximo gol do time em foco",
+    "over_main": "Mais gols na linha principal",
+    "next_corner_side": "Próximo escanteio do time em foco",
+    "corners_over_main": "Mais escanteios na linha asiática",
+}
+SIDE_TARGETS = ("next_goal_side", "next_corner_side")
 
 
 class RuleConfig(BaseModel):
@@ -50,18 +56,161 @@ class RuleConfig(BaseModel):
     min_possession_5: float = Field(default=0.0, ge=0, le=100)  # posse do time em foco nos últimos 5 minutos, %
     red_card: Literal["any", "opponent_down", "no_red"] = "any"
     require_strong_pressure: bool = False
-    target: Literal["next_goal_side", "over_main"] = "next_goal_side"
+    target: Literal["next_goal_side", "over_main", "next_corner_side", "corners_over_main"] = "next_goal_side"
     cooldown_minutes: int = Field(default=15, ge=1, le=120)
 
     @model_validator(mode="after")
     def _check(self) -> "RuleConfig":
         if self.minute_from > self.minute_to:
             raise ValueError("O minuto inicial precisa ser menor que o final.")
-        if self.pressure_side == "none" and self.target == "next_goal_side":
-            # Sem time em foco não há "próximo gol dele": vale o mercado de gols (também nas regras antigas, que não
-            # tinham mercado-alvo e continuam disparando do mesmo jeito).
-            self.target = "over_main"
+        if self.pressure_side == "none" and self.target in SIDE_TARGETS:
+            # Sem time em foco não há "próximo gol (ou escanteio) dele": vale o mercado de linha (também nas regras
+            # antigas, que não tinham mercado-alvo e continuam disparando do mesmo jeito).
+            self.target = "over_main" if self.target == "next_goal_side" else "corners_over_main"
         return self
+
+
+# Regras-modelo, pedidas pelo usuário em 25/11/2026, a partir de leituras comuns de analistas de ao vivo. **Nenhuma
+# foi testada**: cada uma, ao ser registrada, soma 1 no N como qualquer regra (regra 7), e o resultado dela contra o
+# mercado ao vivo é o que diz se a leitura vale algo.
+UNTESTED = "Leitura comum entre analistas de ao vivo, ainda não testada. "
+DEFAULT_RULES: list[dict[str, object]] = [
+    {
+        "name": "Modelo · Gol: pressão no empate (60–80')",
+        "hypothesis": UNTESTED + "No empate da reta final, o time que pressiona em bloco, com chutes no gol e chances "
+        "de qualidade (xG), marca o próximo gol mais vezes do que a odd ao vivo indica.",
+        "config": {
+            "minute_from": 60,
+            "minute_to": 80,
+            "score_state": "level",
+            "pressure_side": "either",
+            "pressure_min": 50,
+            "pressure_minutes": 5,
+            "min_shots_on_10": 2,
+            "min_xg_10": 0.25,
+            "target": "next_goal_side",
+            "cooldown_minutes": 15,
+        },
+    },
+    {
+        "name": "Modelo · Gol: quem está perdendo vai para cima (65–88')",
+        "hypothesis": UNTESTED + "O time que está perdendo e pressiona com chutes no gol na reta final marca o próximo "
+        "gol mais vezes do que o mercado espera (o adversário recua para segurar).",
+        "config": {
+            "minute_from": 65,
+            "minute_to": 88,
+            "score_state": "not_level",
+            "pressure_side": "losing",
+            "pressure_min": 45,
+            "pressure_minutes": 5,
+            "min_shots_on_10": 2,
+            "target": "next_goal_side",
+            "cooldown_minutes": 15,
+        },
+    },
+    {
+        "name": "Modelo · Gol no 1º tempo do 0 × 0 (25–40')",
+        "hypothesis": UNTESTED + "Num 0 × 0 com pressão e chances claras (xG) entre os minutos 25 e 40, o mercado "
+        "subestima a chance de sair gol: a linha de gols está baixa demais.",
+        "config": {
+            "minute_from": 25,
+            "minute_to": 40,
+            "score_state": "level",
+            "max_total_goals": 0,
+            "pressure_side": "either",
+            "pressure_min": 40,
+            "pressure_minutes": 4,
+            "min_xg_10": 0.3,
+            "target": "over_main",
+            "cooldown_minutes": 20,
+        },
+    },
+    {
+        "name": "Modelo · Gol: superioridade numérica (30–85')",
+        "hypothesis": UNTESTED + "Com um jogador a mais e já pressionando, o time marca o próximo gol mais vezes do "
+        "que a odd ao vivo indica.",
+        "config": {
+            "minute_from": 30,
+            "minute_to": 85,
+            "pressure_side": "either",
+            "pressure_min": 35,
+            "pressure_minutes": 3,
+            "min_shots_on_10": 1,
+            "red_card": "opponent_down",
+            "target": "next_goal_side",
+            "cooldown_minutes": 20,
+        },
+    },
+    {
+        "name": "Modelo · Escanteio: pressão com escanteios recentes (20–85')",
+        "hypothesis": UNTESTED + "O time que pressiona e já forçou escanteios nos últimos 10 minutos ganha o próximo "
+        "escanteio mais vezes do que a odd ao vivo indica.",
+        "config": {
+            "minute_from": 20,
+            "minute_to": 85,
+            "pressure_side": "either",
+            "pressure_min": 40,
+            "pressure_minutes": 5,
+            "min_corners_10": 2,
+            "target": "next_corner_side",
+            "cooldown_minutes": 10,
+        },
+    },
+    {
+        "name": "Modelo · Escanteios: time perdendo no fim (70–88')",
+        "hypothesis": UNTESTED + "Quando quem está perdendo pressiona no fim, saem mais escanteios do que a linha "
+        "asiática de escanteios prevê (cruzamentos e bolas bloqueadas).",
+        "config": {
+            "minute_from": 70,
+            "minute_to": 88,
+            "score_state": "not_level",
+            "pressure_side": "losing",
+            "pressure_min": 35,
+            "pressure_minutes": 4,
+            "min_corners_10": 1,
+            "target": "corners_over_main",
+            "cooldown_minutes": 20,
+        },
+    },
+    {
+        "name": "Modelo · Escanteio: domínio de posse (30–80')",
+        "hypothesis": UNTESTED + "O time com 65% ou mais da bola nos últimos 5 minutos, e alguma pressão, ganha o "
+        "próximo escanteio mais vezes do que a odd ao vivo indica.",
+        "config": {
+            "minute_from": 30,
+            "minute_to": 80,
+            "pressure_side": "either",
+            "pressure_min": 25,
+            "pressure_minutes": 3,
+            "min_possession_5": 65,
+            "target": "next_corner_side",
+            "cooldown_minutes": 10,
+        },
+    },
+]
+
+
+def register_defaults(db: Session, user_id: uuid.UUID, now: datetime) -> list[AlertRule]:
+    """Registra as regras-modelo que o usuário ainda não tem (pelo nome). Cada uma soma 1 no N."""
+    existing = set(db.scalars(select(AlertRule.name).where(AlertRule.user_id == user_id)))
+    created = []
+    for item in DEFAULT_RULES:
+        name = str(item["name"])
+        if name in existing:
+            continue
+        config = RuleConfig.model_validate(item["config"])
+        rule = AlertRule(
+            user_id=user_id,
+            created_at=now,
+            name=name,
+            hypothesis=str(item["hypothesis"]),
+            config=config.model_dump(),
+            active=True,
+        )
+        db.add(rule)
+        created.append(rule)
+    db.commit()
+    return created
 
 
 def count_rules(db: Session, user_id: uuid.UUID) -> int:
@@ -236,13 +385,51 @@ def market_at(row: LiveOdds | None, target: str, side: str | None) -> tuple[floa
             return None, None, None
         fair = odds_math.fair_probabilities([q["home"], q["none"], q["away"]])
         return None, float(q[side]), fair[0] if side == "home" else fair[2]
-    if target == "over_main":
-        q = markets.get("ou")
+    if target == "next_corner_side" and side in ("home", "away"):
+        q = markets.get("next_corner")
+        if not q:
+            return None, None, None
+        fair = odds_math.fair_probabilities([q["home"], q["away"]])
+        return None, float(q[side]), fair[0] if side == "home" else fair[1]
+    if target in ("over_main", "corners_over_main"):
+        q = markets.get("ou" if target == "over_main" else "corners")
         if not q or q.get("line") is None:
             return None, None, None
         fair = odds_math.fair_probabilities([q["over"], q["under"]])
         return float(q["line"]), float(q["over"]), fair[0]
     return None, None, None
+
+
+def _corners_at(snapshots: list[LiveSnapshot], side: str) -> list[tuple[datetime, int]]:
+    return [(as_utc(s.captured_at), int(s.stats.get(side, {}).get("corners", 0) or 0)) for s in snapshots]
+
+
+def _corner_snapshots(db: Session, match_id: int) -> list[LiveSnapshot]:
+    return list(
+        db.scalars(
+            select(LiveSnapshot)
+            .where(LiveSnapshot.match_id == match_id, LiveSnapshot.source == "api_football")
+            .order_by(LiveSnapshot.captured_at)
+        )
+    )
+
+
+def next_corner_side(snapshots: list[LiveSnapshot], at: datetime) -> str | None:
+    """De quem foi o primeiro escanteio depois do disparo: "home", "away", "both" (os dois na mesma foto, sem como
+    saber a ordem) ou None (nenhum ainda)."""
+    before = [s for s in snapshots if as_utc(s.captured_at) <= at]
+    if not before:
+        return None
+    base = {side: int(before[-1].stats.get(side, {}).get("corners", 0) or 0) for side in ("home", "away")}
+    for snap in snapshots:
+        if as_utc(snap.captured_at) <= at:
+            continue
+        grew = [side for side in ("home", "away") if int(snap.stats.get(side, {}).get("corners", 0) or 0) > base[side]]
+        if len(grew) == 2:
+            return "both"
+        if grew:
+            return grew[0]
+    return None
 
 
 def _goals_after(db: Session, alert: AlertEvent) -> list[LiveEvent]:
@@ -278,6 +465,20 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
         if match.home_goals is None or match.away_goals is None:
             return None
         return settlement.profit("ou", alert.line, "over", alert.odd, match.home_goals, match.away_goals)
+    if alert.market == "next_corner_side":
+        first = next_corner_side(_corner_snapshots(db, alert.match_id), as_utc(alert.at))
+        if first == "both":
+            return 0.0  # dois escanteios entre duas fotos: não dá para saber a ordem, conta como devolvida
+        if first is not None:
+            return alert.odd - 1.0 if first == alert.side else -1.0
+        return 0.0 if finished else None  # sem mais escanteios: a casa devolve a aposta
+    if alert.market == "corners_over_main" and finished and alert.line is not None:
+        snaps = _corner_snapshots(db, alert.match_id)
+        if not snaps:
+            return None
+        last = snaps[-1].stats
+        total = int(last.get("home", {}).get("corners", 0) or 0) + int(last.get("away", {}).get("corners", 0) or 0)
+        return settlement.profit("ou", alert.line, "over", alert.odd, total, 0)
     return None
 
 

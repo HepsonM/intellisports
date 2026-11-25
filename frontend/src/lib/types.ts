@@ -652,7 +652,7 @@ export type AlertRuleConfig = {
   min_possession_5: number;
   red_card: "any" | "opponent_down" | "no_red";
   require_strong_pressure: boolean;
-  target: "next_goal_side" | "over_main";
+  target: "next_goal_side" | "over_main" | "next_corner_side" | "corners_over_main";
   cooldown_minutes: number;
 };
 
