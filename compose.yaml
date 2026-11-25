@@ -30,6 +30,37 @@ services:
         limits: { cpus: "1.0", memory: 1g }
     restart: unless-stopped
 
+  # Backup diário do banco (pg_dump, formato próprio do Postgres) na pasta ./backups, guardando os 7 mais recentes.
+  # O arquivo só ganha o nome final quando o dump termina sem erro. Restauração: docs/fase-9-observacao.md, seção 9.
+  backup:
+    image: timescale/timescaledb:2.31.0-pg17
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB:-intellisports}
+    volumes:
+      - "./backups:/backups"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f="/backups/intellisports-$$(date -u +%Y%m%d-%H%M).dump"
+          if pg_dump -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc -f "$$f.tmp" 2>/backups/ultimo-erro.txt; then
+            mv "$$f.tmp" "$$f" && rm -f /backups/ultimo-erro.txt
+            ls -1t /backups/*.dump | tail -n +8 | xargs -r rm --
+            echo "backup ok: $$f"
+          else
+            rm -f "$$f.tmp"; echo "backup falhou (ver backups/ultimo-erro.txt)"
+          fi
+          sleep 86400
+        done
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+    restart: unless-stopped
+
   redis:
     image: redis:7.4-alpine
     command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "noeviction"]

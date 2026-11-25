@@ -29,3 +29,6 @@ Thumbs.db
 
 # Gerado na instalação do pacote
 *.egg-info/
+
+# Backups do banco (ficam só na máquina)
+backups/

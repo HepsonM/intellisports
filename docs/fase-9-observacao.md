@@ -203,3 +203,21 @@ API-Football quando a The Odds API não tem foto. Nenhuma das mudanças olha res
 **Primeira agenda:** 33 jogos ligados (31 criados, 2 do Brasileirão pareados). Cinco times de copa ficaram duplicados
 antes da melhora do pareamento (Manchester United, Bayer Leverkusen, Atletico Madrid, Real Sociedad e Celta Vigo,
 criados como "World"); só afeta o nome e o histórico na tabela de frequências.
+
+## 9. Backup e Git (25/11/2026)
+
+- **Git:** primeiro commit em 25/11/2026, pedido pelo usuário, com o pre-commit passando (gitleaks sem achados;
+  valores falsos de teste marcados com `gitleaks:allow`). Sem repositório remoto: o código ainda está em um disco só.
+- **Backup diário** (serviço `backup` do Compose): `pg_dump -Fc` às mesmas horas do primeiro, em `./backups`
+  (fora do Git), guardando os 7 mais recentes; o arquivo só ganha o nome final se o dump terminar sem erro (falha em
+  `backups/ultimo-erro.txt`). O primeiro tinha 32 MB e 171 tabelas com dados.
+- O backup contém o cofre de credenciais, **cifrado**: sem a chave mestra do `.env`, as chaves não são legíveis. Guardar
+  a cópia do `.env` separada do backup.
+- **Restaurar** (TimescaleDB exige o pré e o pós-restauro), num banco vazio:
+
+  ```
+  docker compose exec db psql -U $POSTGRES_USER -d postgres -c "CREATE DATABASE restaurado"
+  docker compose exec db psql -U $POSTGRES_USER -d restaurado -c "CREATE EXTENSION timescaledb; SELECT timescaledb_pre_restore();"
+  docker compose exec backup pg_restore -h db -U $POSTGRES_USER -d restaurado --no-owner /backups/<arquivo>.dump
+  docker compose exec db psql -U $POSTGRES_USER -d restaurado -c "SELECT timescaledb_post_restore();"
+  ```
