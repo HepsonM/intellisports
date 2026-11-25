@@ -10,7 +10,7 @@ from sqlalchemy.orm import aliased
 
 from intellisports.api.deps import DbDep, UserDep, fail
 from intellisports.models import AlertEvent, AlertRule, LivePlayer, LiveTrack, Match, Team, as_utc
-from intellisports.services import alerts, api_football, live, sportmonks
+from intellisports.services import alerts, api_football, live, live_model, pressure, sportmonks
 
 router = APIRouter(prefix="/api/live", tags=["live"])
 
@@ -149,6 +149,152 @@ def overview(user: UserDep, db: DbDep) -> LiveOverview:
         tracks=[_track_view(db, t) for t in tracks],
         quota_remaining=api_football.quota_left(db, now),
     )
+
+
+# --- Quadro de vários jogos -------------------------------------------------------------------------------------------
+
+BOARD_STATS = ("xg", "shots", "shots_on", "shots_in_box", "corners", "possession", "red")
+MOMENTUM_MINUTES = 20
+# Destaque visual, só descritivo: pressão de um time em 50+ por 5 minutos seguidos. Não é sinal nem alerta (alertas
+# são as regras pré-registradas, que somam no N); a pressão ainda está em teste (protocolos v1 e v2).
+HOT_LEVEL = 50.0
+HOT_MINUTES = 5
+BOARD_AFTER = timedelta(hours=3)
+BOARD_BEFORE = timedelta(hours=3)
+FINISHED_VISIBLE = timedelta(minutes=30)
+
+
+class MomentumPoint(BaseModel):
+    minute: int
+    home: float
+    away: float
+
+
+class BoardRow(BaseModel):
+    match_id: int
+    league: str
+    kickoff_utc: datetime
+    status: str  # live | scheduled | finished | sem dados ainda: scheduled
+    minute: int | None
+    period: str | None  # 1H, HT, 2H, ET, P, FT...
+    home: str
+    away: str
+    home_goals: int | None
+    away_goals: int | None
+    source: str | None
+    stats: dict[str, tuple[float, float]]
+    pressure_now: tuple[float, float] | None
+    momentum: list[MomentumPoint]
+    hot: str | None  # home | away
+    next_goal: tuple[float, float, float] | None  # mandante, visitante, nenhum (modelo ao vivo, sem a pressão)
+    alerts_recent: int
+    last_update: datetime | None
+
+
+class Board(BaseModel):
+    rows: list[BoardRow]
+    generated_at: datetime
+    hot_level: float = HOT_LEVEL
+    hot_minutes: int = HOT_MINUTES
+    quota_remaining: int | None
+
+
+def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: datetime) -> BoardRow:
+    sources = live.sources_of(db, match.id)
+    source = sources[0] if sources else None
+    snaps = live.snapshots_of(db, match.id, source) if source else []
+    last = snaps[-1] if snaps else None
+    stats: dict[str, tuple[float, float]] = {}
+    pressure_now = next_goal = None
+    momentum: list[MomentumPoint] = []
+    hot = None
+    if last is not None and source is not None:
+        present = {k for side in ("home", "away") for k in last.stats.get(side, {})}
+        for key in BOARD_STATS:
+            if key in present:
+                stats[key] = (
+                    float(last.stats.get("home", {}).get(key, 0.0)),
+                    float(last.stats.get("away", {}).get(key, 0.0)),
+                )
+        series = pressure.series(pressure.snapshot_points(snaps))
+        if series:
+            pressure_now = (round(series[-1].home, 1), round(series[-1].away, 1))
+            momentum = [
+                MomentumPoint(minute=p.minute, home=round(p.home, 1), away=round(p.away, 1))
+                for p in series[-MOMENTUM_MINUTES:]
+            ]
+            for side in ("home", "away"):
+                if pressure.sustained_minutes(series, side, HOT_LEVEL) >= HOT_MINUTES:
+                    hot = side
+        if last.status not in api_football.FINISHED:
+            events = live.events_of(db, match.id, source)
+            reds = [e for e in events if e.type == "Card" and "Red" in e.detail]
+            (lh, la), _ = live.prematch_lambdas(db, match)
+            probs = live_model.probabilities(
+                lh,
+                la,
+                last.minute,
+                last.home_goals,
+                last.away_goals,
+                red_home=sum(1 for e in reds if e.side == "home"),
+                red_away=sum(1 for e in reds if e.side == "away"),
+            )
+            next_goal = (probs.next_goal_home, probs.next_goal_away, probs.no_more_goals)
+    finished = match.status == "finished" or (last is not None and last.status in api_football.FINISHED)
+    recent = db.scalars(
+        select(AlertEvent.id).where(
+            AlertEvent.match_id == match.id,
+            AlertEvent.at >= now - timedelta(minutes=15),
+            AlertEvent.rule_id.in_(select(AlertRule.id).where(AlertRule.user_id == user_id)),
+        )
+    ).all()
+    return BoardRow(
+        match_id=match.id,
+        league=match.league,
+        kickoff_utc=as_utc(match.kickoff_utc),
+        status="finished" if finished else ("live" if last is not None or match.status == "live" else "scheduled"),
+        minute=last.minute if last else None,
+        period=last.status if last else None,
+        home=home,
+        away=away,
+        home_goals=last.home_goals if last else match.home_goals,
+        away_goals=last.away_goals if last else match.away_goals,
+        source=source,
+        stats=stats,
+        pressure_now=pressure_now,
+        momentum=momentum,
+        hot=hot,
+        next_goal=next_goal,
+        alerts_recent=len(recent),
+        last_update=as_utc(last.captured_at) if last else None,
+    )
+
+
+@router.get("/board")
+def board(user: UserDep, db: DbDep) -> Board:
+    """Todos os jogos das competições coletadas: em andamento, começando nas próximas 3 horas ou encerrados há pouco."""
+    now = _now()
+    home, away = aliased(Team), aliased(Team)
+    leagues = list(api_football.FEED_LEAGUE_IDS) if api_football.paid_plan(db, now) else list(api_football.LEAGUE_IDS)
+    rows = db.execute(
+        select(Match, home.name, away.name)
+        .join(home, home.id == Match.home_team_id)
+        .join(away, away.id == Match.away_team_id)
+        .where(
+            Match.league.in_(leagues),
+            Match.status.in_(("scheduled", "live", "finished")),
+            Match.kickoff_utc >= now - BOARD_AFTER,
+            Match.kickoff_utc <= now + BOARD_BEFORE,
+        )
+        .order_by(Match.kickoff_utc, Match.id)
+    ).all()
+    out = []
+    for match, h, a in rows:
+        row = _board_row(db, match, h, a, user.id, now)
+        if row.status == "finished" and (row.last_update is None or now - row.last_update > FINISHED_VISIBLE):
+            continue  # encerrado há mais de 30 minutos (ou sem coleta): sai do quadro
+        out.append(row)
+    return Board(rows=out, generated_at=now, quota_remaining=api_football.quota_left(db, now))
 
 
 @router.post("/tracks", status_code=status.HTTP_201_CREATED)

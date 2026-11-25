@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Radio, Square } from "lucide-react";
 import { useState } from "react";
 
+import { LiveBoard } from "@/components/live/live-board";
 import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -11,7 +12,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, formatDateTime, formatPct } from "@/lib/api";
 import { LEAGUE_NAMES } from "@/lib/football";
-import type { AlertRuleConfig, AlertRules, LiveOverview, LivePlayer, LiveStat, MatchLive } from "@/lib/types";
+import type {
+  AlertRuleConfig,
+  AlertRules,
+  LiveBoard as LiveBoardData,
+  LiveOverview,
+  LivePlayer,
+  LiveStat,
+  MatchLive,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const STAT_LABELS: Record<string, string> = {
@@ -630,12 +639,23 @@ export default function LivePage() {
     mutationFn: (trackId: number) => api(`/api/live/tracks/${trackId}/stop`, { method: "POST" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["live-overview"] }),
   });
+  const board = useQuery({
+    queryKey: ["live-board"],
+    queryFn: () => api<LiveBoardData>("/api/live/board"),
+    refetchInterval: 30_000,
+  });
   const [selected, setSelected] = useState<number | null>(null);
   const data = overview.data;
   const apiTracks = data?.tracks.filter((t) => t.source === "api_football") ?? [];
   const current = apiTracks.find((t) => t.status === "active") ?? apiTracks[0];
-  const autoLive = data?.matches.find((m) => m.auto_source && m.status === "live");
-  const shown = selected ?? current?.match_id ?? autoLive?.match_id ?? null;
+  const firstLive = board.data?.rows.find((r) => r.status === "live");
+  const shown = selected ?? (current?.status === "active" ? current.match_id : null) ?? firstLive?.match_id ?? null;
+  // Plano grátis: jogos sem coleta automática ainda precisam do botão "Acompanhar" (um por vez).
+  const manual = data?.matches.filter((m) => !m.auto_source) ?? [];
+  const select = (matchId: number) => {
+    setSelected(matchId);
+    document.getElementById("painel-jogo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -644,102 +664,115 @@ export default function LivePage() {
           <Radio className="text-primary size-5" aria-hidden="true" /> Ao vivo
         </h1>
         <p className="text-muted-foreground">
-          Gráfico de pressão, probabilidades minuto a minuto e regras de alerta. Todos os jogos de 11 competições (as 5
-          ligas, Champions, Liga Europa, Championship, Copa do Brasil, Libertadores e Série B) são coletados sozinhos
-          pela API-Football Pro: uma foto por minuto, com xG, mais o atraso da própria fonte. Premier League e
-          Bundesliga também têm a Sportmonks grátis, com dados por jogador e sem xG.
+          Todos os jogos de 11 competições, coletados sozinhos pela API-Football Pro (uma foto por minuto, com xG).
+          Clique num jogo para ver o gráfico de pressão dos 90 minutos, as probabilidades, os eventos e os jogadores.
         </p>
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Jogos em andamento ou começando</CardTitle>
-          <CardDescription>
-            {data?.quota_remaining !== null && data?.quota_remaining !== undefined
-              ? `Requisições restantes hoje na API-Football: ${data.quota_remaining} (zera às 21:00 de Brasília). Um jogo inteiro gasta ~60.`
-              : "O saldo de requisições aparece depois da primeira coleta."}{" "}
-            Status e placar da lista vêm do calendário; atualize-o no Painel se faltar algum jogo.
-          </CardDescription>
+          <CardTitle>Jogos agora</CardTitle>
+          <CardDescription>Atualiza sozinho a cada 30 segundos.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {overview.isPending && <LoadingState />}
-          {overview.isError && <ErrorState message={overview.error.message} onRetry={() => overview.refetch()} />}
-          {error && (
-            <p role="alert" className="text-down text-sm">
-              {error}
-            </p>
-          )}
-          {data && data.matches.length === 0 && (
-            <EmptyState title="Nenhum jogo das 5 ligas em andamento agora">
-              Dá para acompanhar a partir de 15 minutos antes do apito.
-            </EmptyState>
-          )}
-          {data && data.matches.length > 0 && (
-            <ul className="divide-y">
-              {data.matches.map((m) => (
-                <li key={m.match_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span>
-                    <span className="text-muted-foreground mr-2 text-xs">{LEAGUE_NAMES[m.league]}</span>
-                    <strong>{m.home}</strong> {m.home_goals ?? ""} × {m.away_goals ?? ""} <strong>{m.away}</strong>
-                    <span className="text-muted-foreground ml-2 text-xs">
-                      {m.status === "live" ? "ao vivo" : `começa ${formatDateTime(m.kickoff_utc)}`}
-                    </span>
-                  </span>
-                  {m.auto_source ? (
-                    <Button
-                      variant={shown === m.match_id ? "default" : "outline"}
-                      className="h-11"
-                      onClick={() => setSelected(m.match_id)}
-                    >
-                      Ver (automático)
-                    </Button>
-                  ) : m.tracked ? (
-                    <Button variant="ghost" className="h-11" onClick={() => setSelected(m.match_id)}>
-                      Acompanhando · ver
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      className="h-11"
-                      disabled={start.isPending}
-                      onClick={() => {
-                        setError(null);
-                        start.mutate(m.match_id);
-                      }}
-                    >
-                      Acompanhar
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {current && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
-              <span>
-                {current.status === "active" ? "Acompanhando" : "Último acompanhamento"}:{" "}
-                <strong>
-                  {current.home} × {current.away}
-                </strong>{" "}
-                · {current.polls} foto(s)
-                {current.last_polled_at ? ` · última ${formatDateTime(current.last_polled_at)}` : ""}
-                {current.status === "finished" && " · terminou"}
-                {current.error_message && <span className="text-down block text-xs">{current.error_message}</span>}
-              </span>
-              {current.status === "active" && (
-                <Button
-                  variant="outline"
-                  className="h-11"
-                  onClick={() => stop.mutate(current.id)}
-                  disabled={stop.isPending}
-                >
-                  <Square aria-hidden="true" /> Parar
-                </Button>
-              )}
-            </div>
-          )}
+        <CardContent>
+          {board.isPending && <LoadingState />}
+          {board.isError && <ErrorState message={board.error.message} onRetry={() => board.refetch()} />}
+          {board.data && <LiveBoard data={board.data} selected={shown} onSelect={select} />}
         </CardContent>
       </Card>
-      {shown !== null && <MatchPanel key={shown} matchId={shown} />}
+      {(manual.length > 0 || current?.status === "active") && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Acompanhar um jogo (plano grátis)</CardTitle>
+            <CardDescription>
+              {data?.quota_remaining !== null && data?.quota_remaining !== undefined
+                ? `Requisições restantes hoje na API-Football: ${data.quota_remaining} (zera às 21:00 de Brasília). Um jogo inteiro gasta ~60.`
+                : "O saldo de requisições aparece depois da primeira coleta."}{" "}
+              Status e placar da lista vêm do calendário; atualize-o no Painel se faltar algum jogo.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {overview.isPending && <LoadingState />}
+            {overview.isError && <ErrorState message={overview.error.message} onRetry={() => overview.refetch()} />}
+            {error && (
+              <p role="alert" className="text-down text-sm">
+                {error}
+              </p>
+            )}
+            {data && data.matches.length === 0 && (
+              <EmptyState title="Nenhum jogo das 5 ligas em andamento agora">
+                Dá para acompanhar a partir de 15 minutos antes do apito.
+              </EmptyState>
+            )}
+            {data && data.matches.length > 0 && (
+              <ul className="divide-y">
+                {manual.map((m) => (
+                  <li key={m.match_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                    <span>
+                      <span className="text-muted-foreground mr-2 text-xs">{LEAGUE_NAMES[m.league]}</span>
+                      <strong>{m.home}</strong> {m.home_goals ?? ""} × {m.away_goals ?? ""} <strong>{m.away}</strong>
+                      <span className="text-muted-foreground ml-2 text-xs">
+                        {m.status === "live" ? "ao vivo" : `começa ${formatDateTime(m.kickoff_utc)}`}
+                      </span>
+                    </span>
+                    {m.auto_source ? (
+                      <Button
+                        variant={shown === m.match_id ? "default" : "outline"}
+                        className="h-11"
+                        onClick={() => setSelected(m.match_id)}
+                      >
+                        Ver (automático)
+                      </Button>
+                    ) : m.tracked ? (
+                      <Button variant="ghost" className="h-11" onClick={() => setSelected(m.match_id)}>
+                        Acompanhando · ver
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        className="h-11"
+                        disabled={start.isPending}
+                        onClick={() => {
+                          setError(null);
+                          start.mutate(m.match_id);
+                        }}
+                      >
+                        Acompanhar
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {current && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
+                <span>
+                  {current.status === "active" ? "Acompanhando" : "Último acompanhamento"}:{" "}
+                  <strong>
+                    {current.home} × {current.away}
+                  </strong>{" "}
+                  · {current.polls} foto(s)
+                  {current.last_polled_at ? ` · última ${formatDateTime(current.last_polled_at)}` : ""}
+                  {current.status === "finished" && " · terminou"}
+                  {current.error_message && <span className="text-down block text-xs">{current.error_message}</span>}
+                </span>
+                {current.status === "active" && (
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => stop.mutate(current.id)}
+                    disabled={stop.isPending}
+                  >
+                    <Square aria-hidden="true" /> Parar
+                  </Button>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      <div id="painel-jogo" className="scroll-mt-4">
+        {shown !== null && <MatchPanel key={shown} matchId={shown} />}
+      </div>
       <RulesCard />
     </div>
   );

@@ -555,6 +555,35 @@ export type MatchLive = {
   players: LivePlayer[];
 };
 
+export type BoardRow = {
+  match_id: number;
+  league: string;
+  kickoff_utc: string;
+  status: "live" | "scheduled" | "finished";
+  minute: number | null;
+  period: string | null;
+  home: string;
+  away: string;
+  home_goals: number | null;
+  away_goals: number | null;
+  source: string | null;
+  stats: Record<string, [number, number]>;
+  pressure_now: [number, number] | null;
+  momentum: { minute: number; home: number; away: number }[];
+  hot: "home" | "away" | null;
+  next_goal: [number, number, number] | null;
+  alerts_recent: number;
+  last_update: string | null;
+};
+
+export type LiveBoard = {
+  rows: BoardRow[];
+  generated_at: string;
+  hot_level: number;
+  hot_minutes: number;
+  quota_remaining: number | null;
+};
+
 export type LivePlayer = {
   player_id: number;
   side: "home" | "away";

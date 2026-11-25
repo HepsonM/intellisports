@@ -340,3 +340,49 @@ def test_old_plan_info_is_not_trusted(world):
         assert api_football.paid_plan(db, KICKOFF) is None
         paid(db, limit=100, at=KICKOFF - timedelta(hours=1))
         assert api_football.paid_plan(db, KICKOFF) is False
+
+
+def test_board_shows_live_games_with_stats_pressure_and_momentum(client, auth_headers, session_factory):
+    now = datetime.now(UTC)
+    with session_factory() as db:
+        paid(db, at=now)
+        home, away = Team(country="World", name="Casa"), Team(country="World", name="Fora")
+        db.add_all([home, away])
+        db.flush()
+        game = Match(
+            league="UCL",
+            season="2026/27",
+            kickoff_utc=now - timedelta(minutes=40),
+            home_team_id=home.id,
+            away_team_id=away.id,
+            status="live",
+            source="api_football",
+            api_football_id=777,
+        )
+        db.add(game)
+        db.flush()
+        for minute in range(2, 32, 2):
+            db.add(
+                LiveSnapshot(
+                    source="api_football",
+                    match_id=game.id,
+                    captured_at=now - timedelta(minutes=32 - minute),
+                    status="1H",
+                    minute=minute,
+                    extra=None,
+                    home_goals=0,
+                    away_goals=0,
+                    stats={
+                        "home": {"shots_on": minute, "xg": minute / 20, "corners": 1},
+                        "away": {"shots_on": 0, "xg": 0.1, "corners": 0},
+                    },
+                )
+            )
+        db.commit()
+    body = client.get("/api/live/board", headers=auth_headers).json()
+    row = next(r for r in body["rows"] if r["match_id"] == game.id)
+    assert row["status"] == "live" and row["minute"] == 30 and row["source"] == "api_football"
+    assert row["stats"]["xg"] == [1.5, 0.1] and "shots_in_box" not in row["stats"]  # ausente não vira zero
+    assert len(row["momentum"]) == 20 and row["pressure_now"][0] > row["pressure_now"][1]
+    assert row["hot"] == "home"  # um chute no gol por minuto, por 30 minutos
+    assert abs(sum(row["next_goal"]) - 1) < 1e-6
