@@ -522,7 +522,23 @@ export type LiveStat = {
 
 export type LiveAlert = { id: number; rule: string; minute: number; at: string; message: string };
 
+export type LiveMarketRow = {
+  market: "1x2" | "next_goal" | "ou";
+  line: number | null;
+  n: number | null;
+  overround: number;
+  selections: { key: string; odd: number; fair: number; model: number | null }[];
+};
+
+export type LiveMarket = {
+  captured_at: string;
+  minute: number | null;
+  blocked: boolean;
+  rows: LiveMarketRow[];
+};
+
 export type MatchLive = {
+  market: LiveMarket | null;
   match_id: number;
   league: string;
   home: string;

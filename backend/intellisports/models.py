@@ -573,6 +573,29 @@ class ProtocolRegistration(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class LiveOdds(Base):
+    """Odds ao vivo de um jogo coletado, uma foto por minuto (API-Football, `/odds/live`). **Só para estudo.**
+
+    A fonte não diz de que casa são; pelo formato (odds fracionárias, nomes de mercado) é provavelmente a bet365, sem
+    confirmação (decisão do usuário em 25/11/2026). Nunca viram preço de aposta no papel nem são publicadas.
+    `markets`: {"1x2": {home, draw, away}, "next_goal": {n, home, none, away}, "ou": {line, over, under}}; mercado
+    suspenso fica de fora.
+    """
+
+    __tablename__ = "live_odds"
+    __table_args__ = (Index("ix_live_odds_match_time", "match_id", "captured_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source_update: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    minute: Mapped[int | None] = mapped_column(SmallInteger)
+    home_goals: Mapped[int | None] = mapped_column(SmallInteger)
+    away_goals: Mapped[int | None] = mapped_column(SmallInteger)
+    blocked: Mapped[bool] = mapped_column(Boolean, default=False)  # a casa travou as apostas (lance perigoso, gol)
+    markets: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
 class PrematchOdds(Base):
     """Odds pré-jogo de um jogo acompanhado ao vivo, só para medir a força dos times no modelo ao vivo.
 

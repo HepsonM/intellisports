@@ -221,3 +221,22 @@ criados como "World"); só afeta o nome e o histórico na tabela de frequências
   docker compose exec backup pg_restore -h db -U $POSTGRES_USER -d restaurado --no-owner /backups/<arquivo>.dump
   docker compose exec db psql -U $POSTGRES_USER -d restaurado -c "SELECT timescaledb_post_restore();"
   ```
+
+## 10. Quadro ao vivo e odds ao vivo (25/11/2026)
+
+- **Quadro de vários jogos** (`GET /api/live/board`, `components/live/live-board.tsx`): duas linhas por jogo (mandante
+  e visitante), minuto, placar, xG, chutes, chutes no gol, escanteios, momento dos últimos 20 minutos (barras para cima
+  e para baixo) e pressão agora; filtro por competição e ordem por pressão. A chama (pressão de 50+ por 5 minutos) é
+  só descrição, não sinal nem alerta. Referência de qualidade indicada pelo usuário: CornerPro e Sofascore, sem copiar
+  visual nem dados.
+- **Atraso medido no Pro (Champions de 25/11):** minuto da fonte em sincronia com o relógio e gols aparecendo 0 a 1
+  minuto depois do lance; ~100 fotos por jogo.
+- **Odds ao vivo** (decisão do usuário, opção A): `/odds/live` (1 requisição por minuto com jogo nosso em andamento),
+  gravadas em `live_odds` (migração 0015) só dos nossos jogos: resultado, próximo gol e linha principal de gols, sem
+  mercados suspensos. **A fonte não diz a casa; pelo formato (odds fracionárias, nomes dos mercados) é provavelmente a
+  bet365, sem confirmação.** Uso só para estudo: nunca viram preço de aposta no papel nem são publicadas.
+- **Painel do jogo:** cartão "Mercado ao vivo × modelo" com a odd, a probabilidade do mercado sem margem e a do modelo
+  ao vivo. Primeiras medidas: margem de ~7% no resultado e ~12% no próximo gol; o modelo ao vivo ficou a 1–3 pontos do
+  mercado (Inter × Stuttgart, minuto 11).
+- **Pergunta que essas odds permitem testar** (exige pré-registro novo, +1 no N): quando a pressão está alta, a odd do
+  próximo gol ainda paga mais do que deveria, depois da margem?

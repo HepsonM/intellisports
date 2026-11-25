@@ -197,14 +197,17 @@ def test_poll_batches_live_games_tracks_and_finishes(world):
         api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "1H", 6, goals=(0, 0))]
         now = KICKOFF + timedelta(minutes=6)
         assert live_feed.poll_due(db, settings, now, api, sleep=lambda s: None) == 1
-        assert api.calls == ["https://v3.football.api-sports.io/fixtures?ids=900"]
+        assert api.calls == [
+            "https://v3.football.api-sports.io/fixtures?ids=900",
+            "https://v3.football.api-sports.io/odds/live",
+        ]
         snap = db.query(LiveSnapshot).one()
         assert snap.source == "api_football" and snap.stats["home"]["xg"] == 0.61
         assert track.polls == 1 and track.api_fixture_id == 900
         # O acompanhamento não chama a fonte de novo: o coletor de vários jogos já cobre o jogo.
-        assert live.poll_due(db, settings, now + timedelta(minutes=5), api) == 0 and len(api.calls) == 1
+        assert live.poll_due(db, settings, now + timedelta(minutes=5), api) == 0 and len(api.calls) == 2
         # Ritmo: no máximo uma volta por minuto.
-        assert live_feed.poll_due(db, settings, now + timedelta(seconds=30), api) == 0 and len(api.calls) == 1
+        assert live_feed.poll_due(db, settings, now + timedelta(seconds=30), api) == 0 and len(api.calls) == 2
         api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "FT", 90, goals=(2, 1))]
         assert live_feed.poll_due(db, settings, now + timedelta(minutes=100), api, sleep=lambda s: None) == 1
         assert track.status == "finished" and db.get(Match, epl_id).status == "finished"
@@ -386,3 +389,118 @@ def test_board_shows_live_games_with_stats_pressure_and_momentum(client, auth_he
     assert len(row["momentum"]) == 20 and row["pressure_now"][0] > row["pressure_now"][1]
     assert row["hot"] == "home"  # um chute no gol por minuto, por 30 minutos
     assert abs(sum(row["next_goal"]) - 1) < 1e-6
+
+
+def live_odds_item(fid=900, suspended=False):
+    return {
+        "fixture": {"id": fid, "status": {"elapsed": 63}},
+        "teams": {"home": {"goals": 1}, "away": {"goals": 0}},
+        "status": {"stopped": False, "blocked": False, "finished": False},
+        "update": "2026-11-25T20:03:30+00:00",
+        "odds": [
+            {
+                "name": "Fulltime Result",
+                "values": [
+                    {"value": "Home", "odd": "1.444", "suspended": False},
+                    {"value": "Draw", "odd": "3.75", "suspended": suspended},
+                    {"value": "Away", "odd": "9", "suspended": False},
+                ],
+            },
+            {
+                "name": "Which team will score the 2nd goal?",
+                "values": [
+                    {"value": "1", "odd": "2.2", "suspended": False},
+                    {"value": "No goal", "odd": "2.5", "suspended": False},
+                    {"value": "2", "odd": "5", "suspended": False},
+                ],
+            },
+            {
+                "name": "Over/Under Line",
+                "values": [
+                    {"value": "Over", "odd": "1.8", "handicap": "1.75", "main": True, "suspended": False},
+                    {"value": "Under", "odd": "1.95", "handicap": "1.75", "main": True, "suspended": False},
+                    {"value": "Over", "odd": "2.6", "handicap": "2.25", "main": False, "suspended": False},
+                    {"value": "Under", "odd": "1.45", "handicap": "2.25", "main": False, "suspended": False},
+                ],
+            },
+            {"name": "Match Corners", "values": [{"value": "Over", "odd": "2", "handicap": "9"}]},
+        ],
+    }
+
+
+def test_parse_live_odds_keeps_main_markets_and_drops_suspended():
+    row = live_feed.parse_live_odds(live_odds_item(), 1, KICKOFF)
+    assert row.minute == 63 and (row.home_goals, row.away_goals) == (1, 0) and not row.blocked
+    assert row.markets["1x2"] == {"home": 1.444, "draw": 3.75, "away": 9.0}
+    assert row.markets["next_goal"] == {"n": 2, "home": 2.2, "none": 2.5, "away": 5.0}
+    assert row.markets["ou"] == {"line": 1.75, "over": 1.8, "under": 1.95}  # só a linha principal
+    assert set(row.markets) == {"1x2", "next_goal", "ou"}
+    suspended = live_feed.parse_live_odds(live_odds_item(suspended=True), 1, KICKOFF)
+    assert "1x2" not in suspended.markets  # mercado com seleção suspensa não entra
+
+
+def test_poll_stores_live_odds_only_for_our_live_games(world):
+    from intellisports.models import LiveOdds
+
+    factory, settings, _, epl_id = world
+    api = FakeApi()
+    with factory() as db:
+        paid(db)
+        db.get(Match, epl_id).api_football_id = 900
+        db.commit()
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "2H", 63, goals=(1, 0))]
+        api.routes["/odds/live"] = [live_odds_item(900), live_odds_item(12345)]  # o segundo não é nosso
+        live_feed.poll_due(db, settings, KICKOFF + timedelta(minutes=80), api, sleep=lambda s: None)
+        assert api.calls[-1].endswith("/odds/live")
+        row = db.query(LiveOdds).one()
+        assert row.match_id == epl_id and row.markets["next_goal"]["n"] == 2
+        assert "1 odds ao vivo" in db.get(JobRun, "live_feed").detail
+        # Sem jogo em andamento, nenhuma chamada de odds ao vivo.
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "FT", 90, goals=(1, 0))]
+        calls = len(api.calls)
+        live_feed.poll_due(db, settings, KICKOFF + timedelta(minutes=120), api, sleep=lambda s: None)
+        assert len(api.calls) == calls + 1 and not api.calls[-1].endswith("/odds/live")
+
+
+def test_match_view_shows_live_market_without_margin_next_to_model(client, auth_headers, session_factory):
+    from intellisports.models import LiveOdds
+
+    now = datetime.now(UTC)
+    with session_factory() as db:
+        home, away = Team(country="World", name="M1"), Team(country="World", name="M2")
+        db.add_all([home, away])
+        db.flush()
+        game = Match(
+            league="UCL",
+            season="2026/27",
+            kickoff_utc=now - timedelta(minutes=70),
+            home_team_id=home.id,
+            away_team_id=away.id,
+            status="live",
+            source="api_football",
+        )
+        db.add(game)
+        db.flush()
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=game.id,
+                captured_at=now,
+                status="2H",
+                minute=63,
+                extra=None,
+                home_goals=1,
+                away_goals=0,
+                stats={"home": {}, "away": {}},
+            )
+        )
+        db.add(live_feed.parse_live_odds(live_odds_item(), game.id, now))
+        db.commit()
+        _ = LiveOdds
+    body = client.get(f"/api/live/matches/{game.id}", headers=auth_headers).json()
+    rows = {r["market"]: r for r in body["market"]["rows"]}
+    assert set(rows) == {"1x2", "next_goal", "ou"}
+    fair = [s["fair"] for s in rows["1x2"]["selections"]]
+    assert abs(sum(fair) - 1) < 1e-9 and rows["1x2"]["overround"] > 0
+    assert all(s["model"] is not None for s in rows["next_goal"]["selections"])
+    assert all(s["model"] is None for s in rows["ou"]["selections"])  # o modelo não tem linhas quebradas

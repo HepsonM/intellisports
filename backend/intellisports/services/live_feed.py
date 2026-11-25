@@ -21,6 +21,7 @@ Cuidados com o limite da fonte (artigo da API-Football sobre IPs compartilhados)
 
 import difflib
 import logging
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -37,6 +38,7 @@ from intellisports.config import Settings
 from intellisports.models import (
     AlertRule,
     JobRun,
+    LiveOdds,
     LiveSnapshot,
     LiveTrack,
     Match,
@@ -314,6 +316,65 @@ def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: date
     return books
 
 
+# --- Odds ao vivo (só estudo; casa não informada pela fonte, provável bet365) ---------------------------------------
+
+NEXT_GOAL = re.compile(r"^Which team will score the (\d+)\w* goal\?$")
+
+
+def _prices(values: list[dict[str, Any]], names: dict[str, str]) -> dict[str, float] | None:
+    """Preços de um mercado completo e sem suspensão; None se faltar seleção, se algo estiver suspenso ou absurdo."""
+    out: dict[str, float] = {}
+    for v in values:
+        key = names.get(str(v.get("value")))
+        price = api_football._number(v.get("odd"))
+        if key is None:
+            continue
+        if v.get("suspended") or price is None or price <= 1.0:
+            return None
+        out[key] = price
+    return out if set(out) == set(names.values()) else None
+
+
+def parse_live_odds(item: dict[str, Any], match_id: int, now: datetime) -> LiveOdds:
+    fixture = item.get("fixture") or {}
+    teams = item.get("teams") or {}
+    status = item.get("status") or {}
+    markets: dict[str, Any] = {}
+    for market in item.get("odds") or []:
+        name = str(market.get("name") or "")
+        values = market.get("values") or []
+        if name == "Fulltime Result":
+            prices = _prices(values, {"Home": "home", "Draw": "draw", "Away": "away"})
+            if prices:
+                markets["1x2"] = prices
+        elif (found := NEXT_GOAL.match(name)) is not None:
+            prices = _prices(values, {"1": "home", "No goal": "none", "2": "away"})
+            if prices:
+                markets["next_goal"] = {"n": int(found.group(1)), **prices}
+        elif name == "Over/Under Line":
+            lines = sorted({str(v.get("handicap")) for v in values if v.get("handicap") is not None})
+            main = [v for v in values if v.get("main")] or (values if len(lines) == 1 else [])
+            prices = _prices(main, {"Over": "over", "Under": "under"}) if main else None
+            if prices:
+                line = api_football._number(main[0].get("handicap"))
+                markets["ou"] = {"line": line, **prices}
+    updated = item.get("update")
+    try:
+        source_update = datetime.fromisoformat(str(updated)) if updated else None
+    except ValueError:
+        source_update = None
+    return LiveOdds(
+        match_id=match_id,
+        captured_at=now,
+        source_update=source_update,
+        minute=(fixture.get("status") or {}).get("elapsed"),
+        home_goals=(teams.get("home") or {}).get("goals"),
+        away_goals=(teams.get("away") or {}).get("goals"),
+        blocked=bool(status.get("blocked") or status.get("stopped")),
+        markets=markets,
+    )
+
+
 # --- Fotos ---------------------------------------------------------------------------------------------------------
 
 
@@ -441,6 +502,18 @@ def poll_due(
             items = api_football.call(db, key, f"/odds?fixture={match.api_football_id}", now, fetch)
             odds_stored += int(store_odds(db, match, items, now) > 0)
             db.commit()
+        in_play = {m.api_football_id: m for m in stored if m.status == "live"}
+        live_odds_stored = 0
+        if in_play:  # uma requisição traz as odds ao vivo de todos os jogos do mundo
+            if not first:
+                sleep(SPACING_SECONDS)
+            for item in api_football.call(db, key, "/odds/live", now, fetch):
+                fixture_id = int((item.get("fixture") or {}).get("id") or 0)
+                match = in_play.get(fixture_id)
+                if match is not None:
+                    db.add(parse_live_odds(item, match.id, now))
+                    live_odds_stored += 1
+            db.commit()
     except api_football.ApiFootballError as error:
         db.rollback()
         if error.code == "rate_limited":
@@ -452,5 +525,7 @@ def poll_due(
     for match in stored:
         for user_id in _alert_users(db):
             alerts.evaluate(db, user_id, match, now, SOURCE)
-    _record(db, FEED_JOB, now, True, f"{len(stored)} fotos, {odds_stored} odds pré-jogo")
+    _record(
+        db, FEED_JOB, now, True, f"{len(stored)} fotos, {odds_stored} odds pré-jogo, {live_odds_stored} odds ao vivo"
+    )
     return len(stored)

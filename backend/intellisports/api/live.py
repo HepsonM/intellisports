@@ -9,8 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
 from intellisports.api.deps import DbDep, UserDep, fail
-from intellisports.models import AlertEvent, AlertRule, LivePlayer, LiveTrack, Match, Team, as_utc
-from intellisports.services import alerts, api_football, live, live_model, pressure, sportmonks
+from intellisports.models import AlertEvent, AlertRule, LiveOdds, LivePlayer, LiveTrack, Match, Team, as_utc
+from intellisports.services import alerts, api_football, live, live_model, odds_math, pressure, sportmonks
 
 router = APIRouter(prefix="/api/live", tags=["live"])
 
@@ -378,7 +378,30 @@ class AlertView(BaseModel):
     message: str
 
 
+class MarketSelection(BaseModel):
+    key: str
+    odd: float
+    fair: float  # probabilidade do mercado sem a margem
+    model: float | None  # modelo ao vivo (placar, tempo, força pré-jogo, expulsões)
+
+
+class MarketRow(BaseModel):
+    market: str  # 1x2 | next_goal | ou
+    line: float | None
+    n: int | None  # próximo gol: qual (1º, 2º...)
+    overround: float  # margem da casa neste mercado
+    selections: list[MarketSelection]
+
+
+class MarketLive(BaseModel):
+    captured_at: datetime
+    minute: int | None
+    blocked: bool
+    rows: list[MarketRow]
+
+
 class MatchLive(BaseModel):
+    market: MarketLive | None = None
     match_id: int
     league: str
     home: str
@@ -438,6 +461,54 @@ def _window(view: live.LiveView, side: str, key: str, minutes: int) -> float | N
     return float(last.stats.get(side, {}).get(key, 0.0)) - float(before[-1].stats.get(side, {}).get(key, 0.0))
 
 
+MARKET_MAX_AGE = timedelta(minutes=3)
+MARKET_SELECTIONS = {
+    "1x2": ("home", "draw", "away"),
+    "next_goal": ("home", "none", "away"),
+    "ou": ("over", "under"),
+}
+
+
+def _market_live(db: Any, match: Match, data: live.LiveView) -> MarketLive | None:
+    """Última foto das odds ao vivo, sem a margem, ao lado do modelo ao vivo (que não usa a pressão nem o mercado)."""
+    row = db.scalar(
+        select(LiveOdds).where(LiveOdds.match_id == match.id).order_by(LiveOdds.captured_at.desc()).limit(1)
+    )
+    if row is None or not data.snapshots:
+        return None
+    last = data.snapshots[-1]
+    if last.status in api_football.FINISHED or abs(as_utc(row.captured_at) - as_utc(last.captured_at)) > MARKET_MAX_AGE:
+        return None
+    model = data.probabilities[-1] if data.probabilities else None
+    model_by = {
+        "1x2": {"home": model.home, "draw": model.draw, "away": model.away} if model else {},
+        "next_goal": (
+            {"home": model.next_goal_home, "none": model.no_more_goals, "away": model.next_goal_away} if model else {}
+        ),
+        "ou": {},
+    }
+    rows = []
+    for market, keys in MARKET_SELECTIONS.items():
+        quoted = (row.markets or {}).get(market)
+        if not quoted:
+            continue
+        odds = [float(quoted[k]) for k in keys]
+        fair = odds_math.fair_probabilities(odds)
+        rows.append(
+            MarketRow(
+                market=market,
+                line=quoted.get("line"),
+                n=quoted.get("n"),
+                overround=sum(1 / o for o in odds) - 1,
+                selections=[
+                    MarketSelection(key=k, odd=o, fair=f, model=model_by[market].get(k))
+                    for k, o, f in zip(keys, odds, fair, strict=True)
+                ],
+            )
+        )
+    return MarketLive(captured_at=as_utc(row.captured_at), minute=row.minute, blocked=row.blocked, rows=rows)
+
+
 @router.get("/matches/{match_id}")
 def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = None) -> MatchLive:
     match = db.get(Match, match_id)
@@ -481,6 +552,7 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
         )
     )
     return MatchLive(
+        market=_market_live(db, match, data),
         match_id=match.id,
         league=match.league,
         home=home,

@@ -16,6 +16,8 @@ import type {
   AlertRuleConfig,
   AlertRules,
   LiveBoard as LiveBoardData,
+  LiveMarket,
+  LiveMarketRow,
   LiveOverview,
   LivePlayer,
   LiveStat,
@@ -153,6 +155,72 @@ function EventsList({ data }: { data: MatchLive }) {
         </ul>
       )}
     </div>
+  );
+}
+
+// --- Mercado ao vivo × modelo -----------------------------------------------------------------------------------------
+
+const MARKET_TITLES: Record<string, string> = { "1x2": "Resultado", next_goal: "Próximo gol", ou: "Gols no jogo" };
+
+function selectionName(market: LiveMarketRow, key: string, home: string, away: string) {
+  if (key === "home") return home;
+  if (key === "away") return away;
+  if (key === "draw") return "Empate";
+  if (key === "none") return "Nenhum";
+  const line = (market.line ?? 0).toLocaleString("pt-BR");
+  return key === "over" ? `Mais de ${line}` : `Menos de ${line}`;
+}
+
+function MarketCard({ data, market }: { data: MatchLive; market: LiveMarket }) {
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader>
+        <CardTitle>Mercado ao vivo × modelo</CardTitle>
+        <CardDescription>
+          Odds ao vivo da API-Football (a fonte não diz a casa; provavelmente a bet365), minuto {market.minute ?? "–"}
+          {market.blocked && " · apostas travadas pela casa agora"}. Só para estudo: o modelo ao vivo usa placar, tempo,
+          força pré-jogo e expulsões, sem a pressão. Diferença entre os dois não é valor: a{" "}
+          <Term id="margem">margem</Term> ao vivo é alta e a pressão ainda está em teste.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4 sm:grid-cols-3">
+        {market.rows.map((row) => (
+          <div key={row.market} className="flex flex-col gap-1 text-sm">
+            <p className="font-medium">
+              {MARKET_TITLES[row.market]}
+              {row.market === "next_goal" && row.n ? ` (${row.n}º)` : ""}
+              <span className="text-muted-foreground ml-1 text-xs font-normal">
+                margem {formatPct(row.overround, 1)}
+              </span>
+            </p>
+            <table className="w-full text-xs">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-0.5 text-left font-normal" />
+                  <th className="text-right font-normal">Odd</th>
+                  <th className="text-right font-normal">Mercado</th>
+                  <th className="text-right font-normal">Modelo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {row.selections.map((s) => (
+                  <tr key={s.key} className="border-t">
+                    <td className="max-w-[7rem] truncate py-1">{selectionName(row, s.key, data.home, data.away)}</td>
+                    <td className="text-right tabular-nums">
+                      {s.odd.toLocaleString("pt-BR", { maximumFractionDigits: 3 })}
+                    </td>
+                    <td className="text-right tabular-nums">{formatPct(s.fair, 0)}</td>
+                    <td className="text-muted-foreground text-right tabular-nums">
+                      {s.model === null ? "–" : formatPct(s.model, 0)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -323,6 +391,7 @@ function MatchPanel({ matchId }: { matchId: number }) {
             {d.probabilities.length ? <ProbabilityChart data={d} /> : <EmptyState title="Sem fotos ainda" />}
           </CardContent>
         </Card>
+        {d.market && <MarketCard data={d} market={d.market} />}
         <Card>
           <CardHeader>
             <CardTitle>Estatísticas</CardTitle>

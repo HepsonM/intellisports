@@ -512,3 +512,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
     escondido até lá e congelado depois); prazo 31/05/2027. **N de tentativas: 8.**
   - Cinco times de copa duplicados na primeira agenda foram juntados aos times das ligas, com autorização do usuário.
   - 444 testes no backend. Custo mensal: **~R$ 100**.
+- **25/11/2026, Git, backup, quadro ao vivo e odds ao vivo** (`docs/fase-9-observacao.md`, seções 9 e 10):
+  - **Git:** primeiros commits, pedidos pelo usuário (sem repositório remoto ainda).
+  - **Backup diário:** serviço `backup` do Compose, em `./backups`, com 7 cópias.
+  - **Quadro de vários jogos** em Ao vivo. Atraso do Pro medido em ~1 minuto.
+  - **Odds ao vivo da API-Football:** gravadas só para estudo, com decisão do usuário. A casa não é informada; é
+    provável que seja a bet365. Migração 0015. Margem ao vivo medida: ~7% no resultado e ~12% no próximo gol.
+  - **Disco C: lotado (250 MB livres):** limpos o cache de build do Docker e o projeto antigo de setembro, com
+    autorização do usuário. O disco virtual do Docker só encolhe com o Docker parado, o que pararia o IntelliQuant.
+  - 448 testes no backend.
