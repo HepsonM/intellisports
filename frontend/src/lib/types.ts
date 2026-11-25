@@ -537,8 +537,32 @@ export type LiveMarket = {
   rows: LiveMarketRow[];
 };
 
+export type LiveAction = {
+  minute: number;
+  side: "home" | "away";
+  kind: "shot_on" | "shot_off" | "corner";
+  count: number;
+  who: string[];
+};
+
+export type LiveWindow = {
+  key: "all" | "1H" | "2H" | "last15";
+  label: string;
+  pressure: [number, number];
+  dominance: number | null;
+  stats: Record<string, [number, number]>;
+  possession_home: number | null;
+};
+
 export type MatchLive = {
   market: LiveMarket | null;
+  actions: LiveAction[];
+  possession_recent: [number, number][];
+  peaks: [number, "home" | "away"][];
+  windows: LiveWindow[];
+  strong_pressure: "home" | "away" | null;
+  superiority: "home" | "away" | null;
+  formation: Record<string, string>;
   match_id: number;
   league: string;
   home: string;
@@ -587,6 +611,7 @@ export type BoardRow = {
   pressure_now: [number, number] | null;
   momentum: { minute: number; home: number; away: number }[];
   hot: "home" | "away" | null;
+  superiority: "home" | "away" | null;
   next_goal: [number, number, number] | null;
   alerts_recent: number;
   last_update: string | null;
@@ -595,8 +620,10 @@ export type BoardRow = {
 export type LiveBoard = {
   rows: BoardRow[];
   generated_at: string;
-  hot_level: number;
-  hot_minutes: number;
+  strong_level: number;
+  strong_minutes: number;
+  strong_window: number;
+  superiority_gap: number;
   quota_remaining: number | null;
 };
 

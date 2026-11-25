@@ -107,6 +107,77 @@ def _number(value: Any) -> float | None:
         return None
 
 
+def _int(value: Any) -> int:
+    number = _number(value)
+    return int(number) if number is not None else 0
+
+
+def parse_players(item: dict[str, Any], home_id: Any) -> dict[str, dict[str, Any]]:
+    """Totais por jogador no jogo até agora (chaves curtas: a foto guarda isso a cada minuto)."""
+    out: dict[str, dict[str, Any]] = {}
+    for block in item.get("players") or []:
+        side = "home" if (block.get("team") or {}).get("id") == home_id else "away"
+        for entry in block.get("players") or []:
+            player = entry.get("player") or {}
+            stats = (entry.get("statistics") or [{}])[0] or {}
+            games = stats.get("games") or {}
+            if not player.get("id"):
+                continue
+            shots, goals, passes = stats.get("shots") or {}, stats.get("goals") or {}, stats.get("passes") or {}
+            fouls, cards, duels = stats.get("fouls") or {}, stats.get("cards") or {}, stats.get("duels") or {}
+            rating = _number(games.get("rating"))
+            row = {
+                "side": side,
+                "name": str(player.get("name") or "")[:60],
+                "num": games.get("number"),
+                "pos": games.get("position"),
+                "sub": bool(games.get("substitute")),
+                "min": _int(games.get("minutes")),
+                "rating": rating if rating else None,
+                "sh": _int(shots.get("total")),
+                "sho": _int(shots.get("on")),
+                "g": _int(goals.get("total")),
+                "a": _int(goals.get("assists")),
+                "sv": _int(goals.get("saves")),
+                "kp": _int(passes.get("key")),
+                "pas": _int(passes.get("total")),
+                "duw": _int(duels.get("won")),
+                "drs": _int((stats.get("dribbles") or {}).get("success")),
+                "tk": _int((stats.get("tackles") or {}).get("total")),
+                "fc": _int(fouls.get("committed")),
+                "fd": _int(fouls.get("drawn")),
+                "yc": _int(cards.get("yellow")),
+                "rc": _int(cards.get("red")),
+            }
+            # Zeros e vazios ficam de fora: a foto de cada minuto fica pequena.
+            out[str(player["id"])] = {
+                k: v for k, v in row.items() if k in ("side", "name") or v not in (0, None, False)
+            }
+    return out
+
+
+def parse_lineups(item: dict[str, Any], home_id: Any, players: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """Formação de cada time e, nos titulares, a posição no campo ("linha:coluna"; linha 1 é o goleiro)."""
+    formations: dict[str, str] = {}
+    for block in item.get("lineups") or []:
+        side = "home" if (block.get("team") or {}).get("id") == home_id else "away"
+        if block.get("formation"):
+            formations[side] = str(block["formation"])[:12]
+        for entry in block.get("startXI") or []:
+            player = entry.get("player") or {}
+            pid = str(player.get("id") or "")
+            if not pid:
+                continue
+            row = players.setdefault(
+                pid, {"side": side, "name": str(player.get("name") or "")[:60], "num": player.get("number")}
+            )
+            row["xi"] = True
+            if player.get("grid"):
+                row["grid"] = str(player["grid"])[:6]
+            row.setdefault("pos", player.get("pos"))
+    return formations
+
+
 def parse_fixture(item: dict[str, Any]) -> FixtureState:
     fixture, teams, goals = item.get("fixture") or {}, item.get("teams") or {}, item.get("goals") or {}
     status = fixture.get("status") or {}
@@ -134,6 +205,12 @@ def parse_fixture(item: dict[str, Any]) -> FixtureState:
                 player=str((e.get("player") or {}).get("name") or "")[:120],
             )
         )
+    players = parse_players(item, home_id)
+    formations = parse_lineups(item, home_id, players)
+    if players:
+        stats["players"] = players  # type: ignore[assignment]  # guardado junto da foto: quem chutou em cada minuto
+    if formations:
+        stats["formation"] = formations  # type: ignore[assignment]
     timestamp = fixture.get("timestamp")
     return FixtureState(
         fixture_id=int(fixture.get("id") or 0),

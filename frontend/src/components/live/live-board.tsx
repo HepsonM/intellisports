@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, ChevronRight, Flame } from "lucide-react";
+import { Bell, ChevronRight, Crown, Flame } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { ChartGuide } from "@/components/chart-guide";
@@ -144,6 +144,7 @@ function Row({
   onSelect: () => void;
 }) {
   const reds = row.stats.red;
+  const yellows = row.stats.yellow;
   const shots = row.stats.shots;
   const onTarget = row.stats.shots_on;
   return (
@@ -152,7 +153,7 @@ function Row({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "hover:bg-muted/60 grid w-full grid-cols-[3.25rem_1fr_auto_auto] items-center gap-x-3 border-l-2 border-transparent px-2 py-2 text-left sm:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto]",
+        "hover:bg-muted/60 grid w-full grid-cols-[3.25rem_1fr_auto_auto] items-center gap-x-3 border-l-2 border-transparent px-2 py-2 text-left sm:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto] lg:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto_auto]",
         selected && "bg-muted",
         row.hot === "home" && "border-l-up",
         row.hot === "away" && "border-l-down",
@@ -161,12 +162,34 @@ function Row({
       <Clock row={row} now={now} />
       <div className="min-w-0 text-sm leading-5">
         {[
-          { name: row.home, goals: row.home_goals, red: reds?.[0] ?? 0, hot: row.hot === "home" },
-          { name: row.away, goals: row.away_goals, red: reds?.[1] ?? 0, hot: row.hot === "away" },
+          {
+            name: row.home,
+            goals: row.home_goals,
+            red: reds?.[0] ?? 0,
+            yellow: yellows?.[0] ?? 0,
+            hot: row.hot === "home",
+            superior: row.superiority === "home",
+          },
+          {
+            name: row.away,
+            goals: row.away_goals,
+            red: reds?.[1] ?? 0,
+            yellow: yellows?.[1] ?? 0,
+            hot: row.hot === "away",
+            superior: row.superiority === "away",
+          },
         ].map((t, i) => (
           <div key={i} className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-1">
               <span className="truncate">{t.name}</span>
+              {t.yellow > 0 && (
+                <span
+                  className="inline-flex h-3 min-w-2 shrink-0 items-center justify-center rounded-[2px] bg-[#e0b000] px-0.5 text-[8px] font-bold text-black"
+                  aria-label={`${t.yellow} cartão(ões) amarelo(s)`}
+                >
+                  {t.yellow > 1 ? t.yellow : ""}
+                </span>
+              )}
               {Array.from({ length: Math.min(3, t.red) }).map((_, k) => (
                 <span
                   key={k}
@@ -177,7 +200,13 @@ function Row({
               {t.hot && (
                 <Flame
                   className={cn("size-3.5 shrink-0", i === 0 ? "text-up" : "text-down")}
-                  aria-label="pressão alta"
+                  aria-label="forte pressão agora"
+                />
+              )}
+              {t.superior && (
+                <Crown
+                  className={cn("size-3.5 shrink-0", i === 0 ? "text-up" : "text-down")}
+                  aria-label="superioridade no jogo"
                 />
               )}
             </span>
@@ -194,6 +223,9 @@ function Row({
       </div>
       <div className="hidden sm:block">
         <Pair value={row.stats.corners} label="Escanteios" />
+      </div>
+      <div className="hidden lg:block">
+        <Pair value={row.stats.possession} label="Posse" />
       </div>
       <div className="hidden md:block">
         <Momentum points={row.momentum} />
@@ -218,7 +250,7 @@ function Row({
 
 function Header() {
   return (
-    <div className="text-muted-foreground grid grid-cols-[3.25rem_1fr_auto_auto] items-end gap-x-3 px-2 pb-1 text-[11px] uppercase sm:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto]">
+    <div className="text-muted-foreground grid grid-cols-[3.25rem_1fr_auto_auto] items-end gap-x-3 px-2 pb-1 text-[11px] uppercase sm:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto] lg:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto_auto]">
       <span>Min</span>
       <span>Jogo</span>
       <span className="w-12 text-right">
@@ -227,6 +259,7 @@ function Header() {
       <span className="hidden w-12 text-right sm:block">Chutes</span>
       <span className="hidden w-12 text-right sm:block">No gol</span>
       <span className="hidden w-12 text-right sm:block">Esc.</span>
+      <span className="hidden w-12 text-right lg:block">Posse %</span>
       <span className="hidden w-[140px] text-center md:block">Momento (20 min)</span>
       <span className="w-[5.5rem]">
         <Term id="pressao">Pressão</Term>
@@ -370,9 +403,11 @@ export function LiveBoard({
           baixo, do visitante. <strong>Pressão agora</strong> vai de 0 a 100.
         </p>
         <p>
-          A chama aparece quando um time está com pressão de {data.hot_level} ou mais há {data.hot_minutes} minutos
-          seguidos. É só descrição: a pressão ainda está em teste (protocolos v1 e v2) e não é sinal de aposta. O sino
-          conta alertas das suas regras nos últimos 15 minutos.
+          A chama é <strong>forte pressão</strong>: nos últimos {data.strong_window} minutos, {data.strong_minutes} com
+          pressão de {data.strong_level} ou mais. A coroa é <strong>superioridade</strong>: pressão média no jogo{" "}
+          {data.superiority_gap} pontos acima da do adversário. O quadradinho amarelo é cartão amarelo (com o número, se
+          mais de um) e o vermelho, expulsão. É só descrição: a pressão ainda está em teste (protocolos v1 e v2) e não é
+          sinal de aposta. O sino conta alertas das suas regras nos últimos 15 minutos.
         </p>
         <p>
           Os dados chegam com o atraso da fonte. Minuto cinza num jogo em andamento quer dizer que não chega foto nova

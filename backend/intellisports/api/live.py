@@ -10,7 +10,16 @@ from sqlalchemy.orm import aliased
 
 from intellisports.api.deps import DbDep, UserDep, fail
 from intellisports.models import AlertEvent, AlertRule, LiveOdds, LivePlayer, LiveTrack, Match, Team, as_utc
-from intellisports.services import alerts, api_football, live, live_model, odds_math, pressure, sportmonks
+from intellisports.services import (
+    alerts,
+    api_football,
+    live,
+    live_insights,
+    live_model,
+    odds_math,
+    pressure,
+    sportmonks,
+)
 
 router = APIRouter(prefix="/api/live", tags=["live"])
 
@@ -153,12 +162,10 @@ def overview(user: UserDep, db: DbDep) -> LiveOverview:
 
 # --- Quadro de vários jogos -------------------------------------------------------------------------------------------
 
-BOARD_STATS = ("xg", "shots", "shots_on", "shots_in_box", "corners", "possession", "red")
+BOARD_STATS = ("xg", "shots", "shots_on", "shots_in_box", "corners", "possession", "yellow", "red")
 MOMENTUM_MINUTES = 20
-# Destaque visual, só descritivo: pressão de um time em 50+ por 5 minutos seguidos. Não é sinal nem alerta (alertas
-# são as regras pré-registradas, que somam no N); a pressão ainda está em teste (protocolos v1 e v2).
-HOT_LEVEL = 50.0
-HOT_MINUTES = 5
+# Selos só descritivos (services/live_insights.py): Forte Pressão (momento) e Forte Superioridade (domínio
+# prolongado). Não são sinal nem alerta (alertas são as regras pré-registradas, que somam no N).
 BOARD_AFTER = timedelta(hours=3)
 BOARD_BEFORE = timedelta(hours=3)
 FINISHED_VISIBLE = timedelta(minutes=30)
@@ -185,7 +192,8 @@ class BoardRow(BaseModel):
     stats: dict[str, tuple[float, float]]
     pressure_now: tuple[float, float] | None
     momentum: list[MomentumPoint]
-    hot: str | None  # home | away
+    hot: str | None  # Forte Pressão agora: home | away
+    superiority: str | None  # Forte Superioridade no jogo: home | away
     next_goal: tuple[float, float, float] | None  # mandante, visitante, nenhum (modelo ao vivo, sem a pressão)
     alerts_recent: int
     last_update: datetime | None
@@ -194,8 +202,10 @@ class BoardRow(BaseModel):
 class Board(BaseModel):
     rows: list[BoardRow]
     generated_at: datetime
-    hot_level: float = HOT_LEVEL
-    hot_minutes: int = HOT_MINUTES
+    strong_level: float = live_insights.STRONG_LEVEL
+    strong_minutes: int = live_insights.STRONG_MINUTES
+    strong_window: int = live_insights.STRONG_WINDOW
+    superiority_gap: float = live_insights.SUPERIORITY_GAP
     quota_remaining: int | None
 
 
@@ -207,7 +217,7 @@ def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: d
     stats: dict[str, tuple[float, float]] = {}
     pressure_now = next_goal = None
     momentum: list[MomentumPoint] = []
-    hot = None
+    hot = superior = None
     if last is not None and source is not None:
         present = {k for side in ("home", "away") for k in last.stats.get(side, {})}
         for key in BOARD_STATS:
@@ -223,9 +233,8 @@ def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: d
                 MomentumPoint(minute=p.minute, home=round(p.home, 1), away=round(p.away, 1))
                 for p in series[-MOMENTUM_MINUTES:]
             ]
-            for side in ("home", "away"):
-                if pressure.sustained_minutes(series, side, HOT_LEVEL) >= HOT_MINUTES:
-                    hot = side
+            hot = live_insights.strong_pressure(series)
+            superior = live_insights.superiority(series)
         if last.status not in api_football.FINISHED:
             events = live.events_of(db, match.id, source)
             reds = [e for e in events if e.type == "Card" and "Red" in e.detail]
@@ -264,6 +273,7 @@ def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: d
         pressure_now=pressure_now,
         momentum=momentum,
         hot=hot,
+        superiority=superior,
         next_goal=next_goal,
         alerts_recent=len(recent),
         last_update=as_utc(last.captured_at) if last else None,
@@ -400,8 +410,32 @@ class MarketLive(BaseModel):
     rows: list[MarketRow]
 
 
+class ActionRow(BaseModel):
+    minute: int
+    side: str
+    kind: str  # shot_on | shot_off | corner
+    count: int
+    who: list[str] = []
+
+
+class WindowRow(BaseModel):
+    key: str
+    label: str
+    pressure: list[float]
+    dominance: float | None
+    stats: dict[str, list[float]]
+    possession_home: float | None
+
+
 class MatchLive(BaseModel):
     market: MarketLive | None = None
+    formation: dict[str, str] = {}  # mandante e visitante, ex.: "4-3-3"
+    actions: list[ActionRow] = []
+    possession_recent: list[tuple[int, float]] = []
+    peaks: list[tuple[int, str]] = []
+    windows: list[WindowRow] = []
+    strong_pressure: str | None = None
+    superiority: str | None = None
     match_id: int
     league: str
     home: str
@@ -509,6 +543,61 @@ def _market_live(db: Any, match: Match, data: live.LiveView) -> MarketLive | Non
     return MarketLive(captured_at=as_utc(row.captured_at), minute=row.minute, blocked=row.blocked, rows=rows)
 
 
+# Chaves curtas gravadas na foto (api_football.parse_players) -> nomes usados na tela, iguais aos da Sportmonks.
+PLAYER_KEYS = {
+    "min": "minutes_played",
+    "sh": "shots_total",
+    "sho": "shots_on_target",
+    "g": "goals",
+    "a": "assists",
+    "kp": "key_passes",
+    "pas": "passes",
+    "tk": "tackles",
+    "duw": "duels_won",
+    "drs": "dribbles_success",
+    "fc": "fouls",
+    "fd": "fouls_drawn",
+    "yc": "yellowcards",
+    "rc": "redcards",
+    "sv": "saves",
+    "rating": "rating",
+}
+
+
+def _players(db: Any, match: Match, data: live.LiveView) -> list[PlayerRow]:
+    if data.source == live.SPORTMONKS_SOURCE:
+        return [
+            PlayerRow(
+                player_id=p.player_id,
+                side=p.side,
+                name=p.name,
+                number=p.number,
+                starter=p.starter,
+                formation_field=p.formation_field,
+                stats=p.stats,
+            )
+            for p in db.scalars(select(LivePlayer).where(LivePlayer.match_id == match.id).order_by(LivePlayer.side))
+        ]
+    players, _ = live_insights.last_players(data.snapshots)
+    rows = []
+    for pid, p in players.items():
+        if not pid.isdigit():
+            continue
+        stats = {PLAYER_KEYS[k]: float(v) for k, v in p.items() if k in PLAYER_KEYS and isinstance(v, int | float)}
+        rows.append(
+            PlayerRow(
+                player_id=int(pid),
+                side=str(p.get("side") or "home"),
+                name=str(p.get("name") or "?"),
+                number=p.get("num") if isinstance(p.get("num"), int) else None,
+                starter=bool(p.get("xi")),
+                formation_field=p.get("grid"),
+                stats=stats,
+            )
+        )
+    return rows
+
+
 @router.get("/matches/{match_id}")
 def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = None) -> MatchLive:
     match = db.get(Match, match_id)
@@ -553,6 +642,15 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
     )
     return MatchLive(
         market=_market_live(db, match, data),
+        actions=[
+            ActionRow(minute=a.minute, side=a.side, kind=a.kind, count=a.count, who=list(a.who))
+            for a in live_insights.actions(data.snapshots)
+        ],
+        possession_recent=live_insights.recent_possession(data.snapshots),
+        peaks=live_insights.peaks(data.pressure),
+        windows=[WindowRow(**w) for w in live_insights.windows(data.snapshots, data.pressure)],
+        strong_pressure=live_insights.strong_pressure(data.pressure),
+        superiority=live_insights.superiority(data.pressure),
         match_id=match.id,
         league=match.league,
         home=home,
@@ -591,20 +689,8 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
         delay_note=DELAY_NOTES.get(data.source, ""),
         source=data.source,
         sources=sources,
-        players=[
-            PlayerRow(
-                player_id=p.player_id,
-                side=p.side,
-                name=p.name,
-                number=p.number,
-                starter=p.starter,
-                formation_field=p.formation_field,
-                stats=p.stats,
-            )
-            for p in db.scalars(select(LivePlayer).where(LivePlayer.match_id == match.id).order_by(LivePlayer.side))
-        ]
-        if data.source == live.SPORTMONKS_SOURCE
-        else [],
+        players=_players(db, match, data),
+        formation=live_insights.last_players(data.snapshots)[1] if data.source == live.API_FOOTBALL_SOURCE else {},
     )
 
 

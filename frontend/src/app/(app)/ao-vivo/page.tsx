@@ -5,6 +5,7 @@ import { Bell, Radio, Square } from "lucide-react";
 import { useState } from "react";
 
 import { LiveBoard } from "@/components/live/live-board";
+import { Pitch, WindowsCard } from "@/components/live/match-extras";
 import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -224,21 +225,53 @@ function MarketCard({ data, market }: { data: MatchLive; market: LiveMarket }) {
   );
 }
 
-// --- Jogadores (Sportmonks) ------------------------------------------------------------------------------------------
+// --- Jogadores ------------------------------------------------------------------------------------------
 
+// Colunas possíveis; só aparecem as que a fonte do jogo entrega (API-Football ou Sportmonks).
 const PLAYER_COLUMNS: { key: string; label: string; digits?: number }[] = [
   { key: "minutes_played", label: "Min" },
+  { key: "goals", label: "Gols" },
+  { key: "assists", label: "Assist." },
   { key: "shots_total", label: "Chutes" },
   { key: "shots_on_target", label: "No gol" },
   { key: "key_passes", label: "Passes p/ chute" },
   { key: "touches", label: "Toques" },
+  { key: "tackles", label: "Desarmes" },
   { key: "duels_won", label: "Duelos ganhos" },
-  { key: "fouls", label: "Faltas" },
+  { key: "dribbles_success", label: "Dribles" },
+  { key: "fouls", label: "Faltas com." },
+  { key: "fouls_drawn", label: "Faltas sofr." },
+  { key: "yellowcards", label: "Amar." },
+  { key: "redcards", label: "Verm." },
   { key: "saves", label: "Defesas" },
   { key: "rating", label: "Nota", digits: 1 },
 ];
+// Contadores que, sem valor, querem dizer zero (a fonte omite zeros); minutos e nota, sem valor, ficam "–".
+const ZERO_WHEN_MISSING = new Set([
+  "goals",
+  "assists",
+  "shots_total",
+  "shots_on_target",
+  "key_passes",
+  "tackles",
+  "duels_won",
+  "dribbles_success",
+  "fouls",
+  "fouls_drawn",
+  "yellowcards",
+  "redcards",
+  "saves",
+]);
 
-function PlayersTable({ players, team }: { players: LivePlayer[]; team: string }) {
+function PlayersTable({
+  players,
+  team,
+  columns,
+}: {
+  players: LivePlayer[];
+  team: string;
+  columns: typeof PLAYER_COLUMNS;
+}) {
   const rows = [...players]
     .filter((p) => p.starter || (p.stats.minutes_played ?? 0) > 0)
     .sort(
@@ -253,7 +286,7 @@ function PlayersTable({ players, team }: { players: LivePlayer[]; team: string }
         <thead className="text-muted-foreground text-left">
           <tr>
             <th className="py-1 pr-2 font-normal">Jogador</th>
-            {PLAYER_COLUMNS.map((c) => (
+            {columns.map((c) => (
               <th key={c.key} className="px-1 py-1 text-right font-normal">
                 {c.label}
               </th>
@@ -268,9 +301,13 @@ function PlayersTable({ players, team }: { players: LivePlayer[]; team: string }
                 {p.name}
                 {!p.starter && <span className="text-muted-foreground ml-1">(entrou)</span>}
               </td>
-              {PLAYER_COLUMNS.map((c) => (
+              {columns.map((c) => (
                 <td key={c.key} className="px-1 py-1 text-right tabular-nums">
-                  {p.stats[c.key] === undefined ? "–" : fmt(p.stats[c.key], c.digits ?? 0)}
+                  {p.stats[c.key] === undefined
+                    ? ZERO_WHEN_MISSING.has(c.key)
+                      ? "0"
+                      : "–"
+                    : fmt(p.stats[c.key], c.digits ?? 0)}
                 </td>
               ))}
             </tr>
@@ -391,6 +428,16 @@ function MatchPanel({ matchId }: { matchId: number }) {
             {d.probabilities.length ? <ProbabilityChart data={d} /> : <EmptyState title="Sem fotos ainda" />}
           </CardContent>
         </Card>
+        {d.windows.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Resumo por período</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <WindowsCard data={d} />
+            </CardContent>
+          </Card>
+        )}
         {d.market && <MarketCard data={d} market={d.market} />}
         <Card>
           <CardHeader>
@@ -409,18 +456,40 @@ function MatchPanel({ matchId }: { matchId: number }) {
           </CardContent>
         </Card>
       </div>
+      {d.players.some((p) => p.starter && p.formation_field) && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Escalação em campo</CardTitle>
+            <CardDescription>
+              Titulares na posição informada pela fonte. Passe o mouse num jogador para ver os números dele no jogo.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Pitch data={d} />
+          </CardContent>
+        </Card>
+      )}
       {d.players.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Jogadores</CardTitle>
             <CardDescription>
-              Dados por jogador ao vivo (Sportmonks), ordenados por chutes. Os chutes do time no quadro de estatísticas
-              são a soma desta tabela.
+              Números de cada jogador no jogo até agora ({SOURCE_NAMES[d.source] ?? d.source}), ordenados por chutes.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4 lg:grid-cols-2">
-            <PlayersTable players={d.players.filter((p) => p.side === "home")} team={d.home} />
-            <PlayersTable players={d.players.filter((p) => p.side === "away")} team={d.away} />
+          <CardContent className="grid gap-4 xl:grid-cols-2">
+            {(["home", "away"] as const).map((side) => (
+              <PlayersTable
+                key={side}
+                players={d.players.filter((p) => p.side === side)}
+                team={side === "home" ? d.home : d.away}
+                columns={PLAYER_COLUMNS.filter(
+                  (c) =>
+                    d.players.some((p) => p.stats[c.key] !== undefined) &&
+                    (d.source === "api_football" || !["goals", "assists"].includes(c.key)),
+                )}
+              />
+            ))}
           </CardContent>
         </Card>
       )}

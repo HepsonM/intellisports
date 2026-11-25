@@ -91,6 +91,7 @@ def reset() -> None:
     """Zera o ritmo e o recuo (testes e reinício do coletor)."""
     global _state
     _state = FeedState()
+    _players_signature.clear()
 
 
 def enabled(db: Session, now: datetime) -> bool | None:
@@ -393,6 +394,24 @@ def _finished_ids(db: Session, match_ids: list[int]) -> set[int]:
     return done
 
 
+PLAYER_EVENT_KEYS = ("sh", "sho", "g", "a", "kp", "tk", "fc", "fd", "yc", "rc", "duw", "drs", "sv", "xi", "sub")
+_players_signature: dict[int, str] = {}
+
+
+def _drop_unchanged_players(match_id: int, state: api_football.FixtureState) -> None:
+    """Só grava o bloco de jogadores quando algum número de lance mudou (minutos, nota e passes andam sempre e
+    ficariam repetidos em toda foto). O primeiro bloco depois de um reinício sempre é gravado."""
+    players: Any = state.stats.get("players")
+    if not isinstance(players, dict):
+        return
+    signature = repr(sorted((pid, tuple(p.get(k) for k in PLAYER_EVENT_KEYS)) for pid, p in players.items()))
+    if _players_signature.get(match_id) == signature:
+        state.stats.pop("players", None)
+        state.stats.pop("formation", None)
+    else:
+        _players_signature[match_id] = signature
+
+
 def window_matches(db: Session, now: datetime) -> list[Match]:
     rows = list(
         db.scalars(
@@ -488,6 +507,7 @@ def poll_due(
                 match = by_fixture.get(state.fixture_id)
                 if match is None or state.status in ("NS", "TBD"):
                     continue
+                _drop_unchanged_players(match.id, state)
                 live.store_state(db, match, state, now, SOURCE)
                 for track in live.active_tracks(db, source=SOURCE):
                     if track.match_id == match.id:

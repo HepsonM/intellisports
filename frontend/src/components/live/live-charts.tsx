@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
 import { ChartGuide } from "@/components/chart-guide";
 import { type ChartColors, EChart } from "@/components/echart";
 import { Term } from "@/components/term";
 import { formatPct } from "@/lib/api";
 import type { MatchLive } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const MAX_MINUTE = 95;
 
@@ -17,32 +18,126 @@ function eventLabel(e: MatchLive["events"][number]) {
   return e.type;
 }
 
-/** Pressão por minuto: mandante para cima, visitante para baixo; gols e cartões marcados no minuto exato. */
+type Mode = "bars" | "curve";
+type Sides = "both" | "dominant";
+
+const KIND_LABEL: Record<string, string> = {
+  shot_on: "Chute no gol",
+  shot_off: "Chute para fora",
+  corner: "Escanteio",
+};
+
+/**
+ * Pressão por minuto (mandante para cima, visitante para baixo), com os lances do minuto: chute no gol (círculo
+ * cheio), chute para fora (círculo vazado), escanteio (triângulo), gol (círculo grande) e cartão (quadrado). Opções:
+ * barras ou curva, os dois lados ou só quem pressiona mais, e a linha da posse recente.
+ */
 export function PressureChart({ data }: { data: MatchLive }) {
+  const [mode, setMode] = useState<Mode>("bars");
+  const [sides, setSides] = useState<Sides>("both");
+  const [showPossession, setShowPossession] = useState(true);
   const build = useCallback(
     (c: ChartColors) => {
       const minutes = Array.from({ length: MAX_MINUTE }, (_, i) => i + 1);
       const byMinute = new Map(data.pressure.map((p) => [p.minute, p]));
+      const peaks = new Set(data.peaks.map(([m, side]) => `${m}:${side}`));
       const marks = data.events.filter((e) => e.type === "Goal" || e.type === "Card");
-      const symbol = (e: MatchLive["events"][number]) => (e.type === "Goal" ? "circle" : "rect");
-      const color = (e: MatchLive["events"][number]) =>
-        e.type === "Goal" ? c.foreground : e.detail.includes("Red") ? c.down : "#e0b000";
+      const value = (m: number, side: "home" | "away") => {
+        const p = byMinute.get(m);
+        if (!p) return 0;
+        if (sides === "dominant" && (side === "home" ? p.home < p.away : p.away <= p.home)) return 0;
+        return side === "home" ? p.home : -p.away;
+      };
+      const barItem = (m: number, side: "home" | "away") => ({
+        value: value(m, side),
+        itemStyle: peaks.has(`${m}:${side}`)
+          ? { color: side === "home" ? c.up : c.down, borderColor: c.foreground, borderWidth: 1 }
+          : { color: side === "home" ? c.up : c.down, opacity: 0.8 },
+      });
+      const pressureSeries =
+        mode === "bars"
+          ? (["home", "away"] as const).map((side) => ({
+              name: side === "home" ? data.home : data.away,
+              type: "bar",
+              stack: "p",
+              barCategoryGap: "12%",
+              data: minutes.map((m) => barItem(m, side)),
+            }))
+          : (["home", "away"] as const).map((side) => ({
+              name: side === "home" ? data.home : data.away,
+              type: "line",
+              smooth: 0.4,
+              symbol: "none",
+              lineStyle: { color: side === "home" ? c.up : c.down, width: 1.5 },
+              areaStyle: { color: side === "home" ? c.up : c.down, opacity: 0.35 },
+              data: minutes.map((m) => (byMinute.has(m) ? value(m, side) : null)),
+            }));
+      const actionSeries = (["shot_on", "shot_off", "corner"] as const).map((kind) => ({
+        name: KIND_LABEL[kind],
+        type: "scatter",
+        z: 5,
+        symbol: kind === "corner" ? "triangle" : "circle",
+        symbolSize: kind === "shot_on" ? 9 : kind === "shot_off" ? 7 : 6,
+        data: data.actions
+          .filter((a) => a.kind === kind)
+          .map((a) => ({
+            value: [a.minute - 1, (a.side === "home" ? 1 : -1) * (kind === "corner" ? 92 : 104)],
+            itemStyle:
+              kind === "shot_off"
+                ? { color: "transparent", borderColor: a.side === "home" ? c.up : c.down, borderWidth: 1.5 }
+                : { color: a.side === "home" ? c.up : c.down, borderColor: c.card, borderWidth: 1 },
+          })),
+      }));
+      const eventSeries = {
+        name: "Gols e cartões",
+        type: "scatter",
+        z: 6,
+        data: marks.map((e) => ({
+          value: [e.minute - 1, e.side === "home" ? 116 : -116],
+          symbol: e.type === "Goal" ? "circle" : "rect",
+          symbolSize: e.type === "Goal" ? 13 : 10,
+          itemStyle: {
+            color: e.type === "Goal" ? c.foreground : e.detail.includes("Red") ? c.down : "#e0b000",
+            borderColor: c.card,
+            borderWidth: 1,
+          },
+        })),
+      };
+      const possessionByMinute = new Map(data.possession_recent);
+      const possessionSeries = {
+        name: "Posse recente",
+        type: "line",
+        z: 4,
+        symbol: "none",
+        connectNulls: true,
+        lineStyle: { color: c.muted, width: 1.5, type: "dashed" },
+        // 50% fica no zero; 100% do mandante no topo, 100% do visitante embaixo.
+        data: minutes.map((m) => (possessionByMinute.has(m) ? (possessionByMinute.get(m)! - 50) * 2 : null)),
+      };
       return {
-        grid: { left: 40, right: 16, top: 24, bottom: 40 },
+        grid: { left: 40, right: 16, top: 16, bottom: 36 },
         tooltip: {
           trigger: "axis",
           backgroundColor: c.card,
           borderColor: c.border,
           textStyle: { color: c.foreground },
-          formatter: (items: { axisValue: string; seriesName: string; value: number | [number, number] }[]) => {
+          formatter: (items: { axisValue: string }[]) => {
             const minute = Number(items[0]?.axisValue);
             const p = byMinute.get(minute);
-            const lines = [`${minute}'`];
-            if (p) lines.push(`${data.home}: ${p.home.toFixed(0)}`, `${data.away}: ${p.away.toFixed(0)}`);
+            const lines = [`<b>${minute}'</b>`];
+            if (p) lines.push(`Pressão: ${data.home} ${p.home.toFixed(0)} · ${data.away} ${p.away.toFixed(0)}`);
+            const pos = possessionByMinute.get(minute);
+            if (pos !== undefined) lines.push(`Posse recente: ${data.home} ${pos.toFixed(0)}%`);
+            for (const a of data.actions.filter((x) => x.minute === minute)) {
+              const team = a.side === "home" ? data.home : data.away;
+              const who = a.who.length ? ` · ${a.who.join(", ")}` : "";
+              lines.push(`${KIND_LABEL[a.kind]}${a.count > 1 ? ` ×${a.count}` : ""} · ${team}${who}`);
+            }
             for (const e of marks.filter((m) => m.minute === minute))
               lines.push(
                 `${eventLabel(e)} · ${e.side === "home" ? data.home : data.away}${e.player ? ` · ${e.player}` : ""}`,
               );
+            if (peaks.has(`${minute}:home`) || peaks.has(`${minute}:away`)) lines.push("Pico de intensidade");
             return lines.join("<br/>");
           },
         },
@@ -54,19 +149,15 @@ export function PressureChart({ data }: { data: MatchLive }) {
         },
         yAxis: {
           type: "value",
-          min: -110,
-          max: 110,
-          axisLabel: { color: c.muted, formatter: (v: number) => String(Math.abs(v)) },
+          min: -122,
+          max: 122,
+          interval: 50,
+          axisLabel: { color: c.muted, formatter: (v: number) => (Math.abs(v) <= 100 ? String(Math.abs(v)) : "") },
           splitLine: { lineStyle: { color: c.border } },
         },
         series: [
           {
-            name: data.home,
-            type: "bar",
-            stack: "p",
-            barCategoryGap: "10%",
-            itemStyle: { color: c.up },
-            data: minutes.map((m) => byMinute.get(m)?.home ?? 0),
+            ...pressureSeries[0],
             markLine: {
               silent: true,
               symbol: "none",
@@ -75,49 +166,72 @@ export function PressureChart({ data }: { data: MatchLive }) {
               data: [{ xAxis: 44 }],
             },
           },
-          {
-            name: data.away,
-            type: "bar",
-            stack: "p",
-            itemStyle: { color: c.down },
-            data: minutes.map((m) => -(byMinute.get(m)?.away ?? 0)),
-          },
-          {
-            name: "Eventos",
-            type: "scatter",
-            symbolSize: 11,
-            data: marks.map((e) => ({
-              value: [e.minute - 1, e.side === "home" ? 100 : -100],
-              symbol: symbol(e),
-              itemStyle: { color: color(e), borderColor: c.card, borderWidth: 1 },
-            })),
-          },
+          pressureSeries[1],
+          ...actionSeries,
+          eventSeries,
+          ...(showPossession ? [possessionSeries] : []),
         ],
       };
     },
-    [data],
+    [data, mode, sides, showPossession],
   );
+  const toggle = (active: boolean) =>
+    cn(
+      "h-8 rounded-full border px-3 text-xs transition-colors",
+      active ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted",
+    );
   return (
     <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <div className="flex gap-1" role="group" aria-label="Formato">
+          <button type="button" className={toggle(mode === "bars")} onClick={() => setMode("bars")}>
+            Barras
+          </button>
+          <button type="button" className={toggle(mode === "curve")} onClick={() => setMode("curve")}>
+            Curva
+          </button>
+        </div>
+        <div className="flex gap-1" role="group" aria-label="Lados">
+          <button type="button" className={toggle(sides === "both")} onClick={() => setSides("both")}>
+            Os dois times
+          </button>
+          <button type="button" className={toggle(sides === "dominant")} onClick={() => setSides("dominant")}>
+            Só quem pressiona mais
+          </button>
+        </div>
+        <button
+          type="button"
+          className={toggle(showPossession)}
+          aria-pressed={showPossession}
+          onClick={() => setShowPossession((v) => !v)}
+        >
+          Posse recente
+        </button>
+      </div>
       <EChart
         build={build}
-        height={260}
+        height={300}
         label={`Pressão por minuto: ${data.home} para cima, ${data.away} para baixo`}
       />
       <ChartGuide>
         <p>
-          Cada barra é um minuto. A barra verde, para cima, é a pressão de <strong>{data.home}</strong>; a vermelha,
-          para baixo, a de <strong>{data.away}</strong>. Círculo é gol; quadrado amarelo ou vermelho, cartão. A linha
-          tracejada marca o intervalo.
+          Cada barra é um minuto: para cima, a pressão de <strong>{data.home}</strong>; para baixo, a de{" "}
+          <strong>{data.away}</strong>. Barra com contorno é um <strong>pico de intensidade</strong>: o time ficou bem
+          acima do próprio nível neste jogo.
+        </p>
+        <p>
+          Nas bordas: círculo cheio é chute no gol, círculo vazado é chute para fora (ou bloqueado), triângulo é
+          escanteio; mais longe do centro, círculo grande é gol e quadrado é cartão. Passe o mouse para ver quem chutou.
+        </p>
+        <p>
+          A linha tracejada é a <strong>posse recente</strong> (últimos ~5 minutos): acima do zero, a bola está mais com{" "}
+          {data.home}; abaixo, com {data.away}. Ela mostra território, não chance: um time pode ter a bola sem chutar.
         </p>
         <p>
           A pressão soma finalizações (no gol e dentro da área valem mais), escanteios e <Term id="xg">xG</Term> dos
-          últimos 10 minutos, com peso maior para o que aconteceu agora (meia-vida de 5 minutos). Pressão sustentada em
-          bloco pesa mais que um lance isolado.
-        </p>
-        <p>
-          Os pesos são uma hipótese ainda não testada: a pressão ainda não provou que prevê o próximo gol. No plano
-          grátis da fonte, as estatísticas chegam a cada ~2 minutos e com alguns minutos de atraso.
+          últimos 10 minutos, com peso maior para o que aconteceu agora. Os pesos são uma hipótese em teste (protocolos
+          v1 e v2): a pressão ainda não provou que prevê o próximo gol. O chute do próprio gol também entra na barra
+          daquele minuto.
         </p>
       </ChartGuide>
     </div>
