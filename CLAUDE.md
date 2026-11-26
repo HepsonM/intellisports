@@ -643,8 +643,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
     - calibração em 100 jogos, sem apostas: fator de ritmo m que iguala a estimativa da Pinnacle à frequência real;
     - teste nos 300 jogos seguintes: 1 unidade no lado em que a estimativa difere da casa sem margem em 5+ pontos;
     - aprovação: lucro médio > 0, teste t unilateral p < 0,05, 100+ apostas; prazo 31/05/2027; sem CLV.
-  - **Pré-registro da pressão contra a odd ao vivo preparado** (`services/pressure_odds_protocol.py`, aba Pressão da
-    Observação), **aguardando o clique do usuário** (soma 1 no N): regra congelada (pressão 50+ por 5 min, minutos
+  - **Pré-registro da pressão contra a odd ao vivo registrado pelo usuário em 26/11/2026, 18:33 de Brasília** (código
+    `e4d1483c`, `services/pressure_odds_protocol.py`, aba Pressão da Observação). **N de tentativas: 34.** regra congelada (pressão 50+ por 5 min, minutos
     15–85, uma entrada por jogo, próximo gol do time que pressiona à odd ao vivo do minuto) rodada pelo replay nos
     jogos depois do registro; 300 entradas com odd; lucro médio > 0 com p < 0,05; não é independente da pressão v2.
   - **Regras não disparam sem preço** (pedido do usuário): sem odd do mercado-alvo (casa travou, foto velha ou

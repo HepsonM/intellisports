@@ -318,3 +318,17 @@ Decisão do usuário: só a API-Football (nenhuma fonte paga nova); índice e al
   - aprovação: lucro médio por aposta > 0, teste t unilateral p < 0,05, com 100+ apostas; resultado escondido até
     fechar a amostra e congelado depois; prazo 31/05/2027 (senão, inconclusivo);
   - sem CLV: só uma odd por jogo nesse mercado.
+
+## 15. Pressão contra a odd ao vivo do próximo gol (26/11/2026)
+
+- **Protocolo pré-registrado pelo usuário em 26/11/2026, 18:33 de Brasília** (código `e4d1483c`,
+  `services/pressure_odds_protocol.py`, aba Pressão da Observação). **N de tentativas: 34.**
+- **Pergunta:** quando um time sustenta pressão de 50+ por 5 minutos, ele marca o próximo gol mais vezes do que a odd
+  ao vivo paga? A pressão v2 compara com o nosso modelo; esta, com o preço do mercado.
+- **Regra congelada,** rodada pelo replay em cada jogo encerrado depois do registro (cada jogo uma vez): minutos 15 a
+  85, qualquer placar, uma entrada por jogo (o primeiro minuto em que a condição vale e há odd), próximo gol do time que
+  pressiona à odd ao vivo do minuto.
+- **Amostra e critério:** as primeiras 300 entradas com odd e resultado; lucro médio > 0, teste t unilateral p < 0,05;
+  resultado escondido até lá e congelado depois; prazo 31/05/2027. Não é independente da pressão v2.
+- **Regras não disparam sem preço** (mesmo dia, pedido do usuário): ao vivo e no replay, sem odd do mercado-alvo a
+  regra espera o minuto seguinte.
