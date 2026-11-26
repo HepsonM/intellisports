@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { KillSwitch } from "@/components/kill-switch";
 import { NotificationBell } from "@/components/notification-bell";
 import { ResponsibleBanner } from "@/components/responsible-banner";
+import { CommandMenu } from "@/components/shell/command-menu";
 import { BottomNav } from "@/components/shell/mobile-nav";
 import { NavGroups } from "@/components/shell/nav-links";
 import { UserMenu } from "@/components/shell/user-menu";
@@ -83,6 +84,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="bg-accent-soft text-primary hidden rounded-full px-3 py-1 text-xs font-semibold sm:inline">
                 Banca fictícia
               </span>
+              <CommandMenu />
               <KillSwitch compact />
               <NotificationBell />
               <div className="hidden lg:block">

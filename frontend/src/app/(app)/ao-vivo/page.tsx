@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bell, Radio, Square } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
@@ -483,6 +483,18 @@ function MatchPanel({ matchId }: { matchId: number }) {
     refetchInterval: 30_000,
     placeholderData: keepPreviousData, // trocar a fonte não esvazia a tela
   });
+  const live = query.data;
+  const title = live
+    ? `${["FT", "AET", "PEN"].includes(live.status) ? "Fim" : live.status === "HT" ? "Int" : live.minute !== null ? `${live.minute}'` : ""} ${live.home_goals ?? 0}–${live.away_goals ?? 0} ${live.home} × ${live.away} · IntelliSports`.trim()
+    : null;
+  useEffect(() => {
+    if (!title) return;
+    const previous = document.title;
+    document.title = title; // placar na aba do navegador
+    return () => {
+      document.title = previous;
+    };
+  }, [title]);
   if (query.isPending)
     return (
       <div className="flex flex-col gap-3">
