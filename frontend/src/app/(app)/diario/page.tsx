@@ -1,14 +1,18 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NotebookPen, Rewind } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useMemo, useState } from "react";
 
 import { ChartGuide } from "@/components/chart-guide";
 import { type ChartColors, EChart } from "@/components/echart";
 import { LabCard } from "@/components/live/lab-card";
 import { Chips } from "@/components/patterns/chips";
 import { PageHeader } from "@/components/patterns/page-header";
+import { MetricCard } from "@/components/patterns/metric-card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { SampleBadge } from "@/components/patterns/sample-badge";
 import { StatusPill } from "@/components/patterns/status-pill";
@@ -114,7 +118,7 @@ function marketLabel(
   return `${MARKETS[e.market]}: ${who}`;
 }
 
-function CumulativeChart({ data }: { data: Journal }) {
+function CumulativeChart({ data, selected }: { data: Journal; selected: number | null }) {
   const names = useMemo(() => new Map(data.rules.map((r) => [String(r.id), r.name.replace("Modelo · ", "")])), [data]);
   const build = useCallback(
     (c: ChartColors) => ({
@@ -129,15 +133,21 @@ function CumulativeChart({ data }: { data: Journal }) {
         axisLabel: { color: c.muted },
         splitLine: { lineStyle: { color: c.border } },
       },
-      series: Object.entries(data.cumulative).map(([id, points]) => ({
-        name: names.get(id) ?? `Regra ${id}`,
-        type: "line",
-        step: "end",
-        showSymbol: points.length < 40,
-        data: points.map((p) => [p.at, p.profit]),
-      })),
+      series: Object.entries(data.cumulative).map(([id, points]) => {
+        const faded = selected !== null && String(selected) !== id;
+        return {
+          name: names.get(id) ?? `Regra ${id}`,
+          type: "line",
+          step: "end",
+          showSymbol: points.length < 40,
+          z: faded ? 1 : 3,
+          lineStyle: { width: !faded && selected !== null ? 3 : 1.5, opacity: faded ? 0.15 : 1 },
+          itemStyle: { opacity: faded ? 0.15 : 1 },
+          data: points.map((p) => [p.at, p.profit]),
+        };
+      }),
     }),
-    [data, names],
+    [data, names, selected],
   );
   if (!Object.keys(data.cumulative).length)
     return (
@@ -163,54 +173,93 @@ function CumulativeChart({ data }: { data: Journal }) {
   );
 }
 
-function RuleSummary({ rules }: { rules: AlertRuleView[] }) {
+function RuleSummary({
+  rules,
+  selected,
+  onSelect,
+}: {
+  rules: AlertRuleView[];
+  selected: number | null;
+  onSelect: (id: number | null) => void;
+}) {
+  const roi = (r: AlertRuleView) => (r.settled ? formatPct(r.profit / r.settled, 1) : "–");
+  const tone = (r: AlertRuleView) => (r.profit > 0 ? "text-up" : r.profit < 0 ? "text-down" : "");
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="text-muted-foreground text-left text-xs">
-          <tr>
-            <th className="py-1 pr-2 font-normal">Regra</th>
-            <th className="px-2 text-right font-normal">Entradas</th>
-            <th className="px-2 text-right font-normal">Decididas</th>
-            <th className="px-2 text-right font-normal">Acerto</th>
-            <th className="px-2 text-right font-normal">Mercado dava</th>
-            <th className="px-2 text-right font-normal">Odd média</th>
-            <th className="px-2 text-right font-normal">Lucro</th>
-            <th className="px-2 text-right font-normal">ROI</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rules.map((r) => (
-            <tr key={r.id} className="border-t">
-              <td className="py-1.5 pr-2">
-                {r.name}
-                {!r.active && <span className="text-muted-foreground"> (desligada)</span>}
-              </td>
-              <td className="px-2 text-right tabular-nums">{r.alerts}</td>
-              <td className="px-2 text-right">
-                <SampleBadge n={r.settled} min={100} />
-              </td>
-              <td className="px-2 text-right tabular-nums">{r.settled ? formatPct(r.wins / r.settled, 0) : "–"}</td>
-              <td className="px-2 text-right tabular-nums">
-                {r.market_prob !== null ? formatPct(r.market_prob, 0) : "–"}
-              </td>
-              <td className="px-2 text-right tabular-nums">{r.avg_odd !== null ? num(r.avg_odd) : "–"}</td>
-              <td
+    <div className="flex flex-col gap-2">
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-sm">
+          <thead className="text-muted-foreground text-left text-[11px] uppercase">
+            <tr>
+              <th className="py-1 pr-2 font-medium">Regra</th>
+              <th className="px-2 text-right font-medium">Entradas</th>
+              <th className="px-2 text-right font-medium">Decididas</th>
+              <th className="px-2 text-right font-medium">Acerto × mercado</th>
+              <th className="px-2 text-right font-medium">Odd média</th>
+              <th className="px-2 text-right font-medium">Lucro</th>
+              <th className="px-2 text-right font-medium">ROI</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rules.map((r) => (
+              <tr
+                key={r.id}
+                onClick={() => onSelect(selected === r.id ? null : r.id)}
+                aria-selected={selected === r.id}
                 className={cn(
-                  "px-2 text-right tabular-nums",
-                  r.profit > 0 ? "text-up" : r.profit < 0 ? "text-down" : "",
+                  "hover:bg-muted/50 cursor-pointer border-t",
+                  selected === r.id && "bg-muted",
+                  !r.active && "opacity-60",
                 )}
               >
-                {r.settled ? num(r.profit) : "–"}
-              </td>
-              <td className="px-2 text-right tabular-nums">{r.settled ? formatPct(r.profit / r.settled, 1) : "–"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="text-muted-foreground mt-2 text-xs">
-        Com menos de 100 entradas decididas, acerto e ROI são ruído. &quot;Mercado dava&quot; é a chance média que a odd
-        indicava sem a margem: para a regra ter valor, o acerto precisa ficar acima dela por muito tempo.
+                <td className="py-2 pr-2">
+                  {r.name.replace(/^(Modelo|Catálogo) · /, "")}
+                  {!r.active && <span className="text-muted-foreground"> (desligada)</span>}
+                </td>
+                <td className="px-2 text-right tabular-nums">{r.alerts}</td>
+                <td className="px-2 text-right">
+                  <SampleBadge n={r.settled} min={100} />
+                </td>
+                <td className="px-2 text-right tabular-nums">
+                  {r.settled ? formatPct(r.wins / r.settled, 0) : "–"} ×{" "}
+                  {r.market_prob !== null ? formatPct(r.market_prob, 0) : "–"}
+                </td>
+                <td className="px-2 text-right tabular-nums">{r.avg_odd !== null ? num(r.avg_odd) : "–"}</td>
+                <td className={cn("px-2 text-right tabular-nums", tone(r))}>{r.settled ? num(r.profit) : "–"}</td>
+                <td className="px-2 text-right tabular-nums">{roi(r)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="flex flex-col gap-2 md:hidden">
+        {rules.map((r) => (
+          <li key={r.id}>
+            <button
+              type="button"
+              onClick={() => onSelect(selected === r.id ? null : r.id)}
+              aria-pressed={selected === r.id}
+              className={cn(
+                "flex w-full flex-col gap-1 rounded-xl border p-3 text-left text-sm",
+                selected === r.id && "border-primary bg-muted",
+                !r.active && "opacity-60",
+              )}
+            >
+              <span className="flex items-start justify-between gap-2">
+                <span className="font-medium">{r.name.replace(/^(Modelo|Catálogo) · /, "")}</span>
+                <SampleBadge n={r.settled} min={100} />
+              </span>
+              <span className="text-muted-foreground text-xs tabular-nums">
+                {r.alerts} entradas · acerto {r.settled ? formatPct(r.wins / r.settled, 0) : "–"} × mercado{" "}
+                {r.market_prob !== null ? formatPct(r.market_prob, 0) : "–"} ·{" "}
+                <span className={tone(r)}>ROI {roi(r)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground text-xs">
+        Toque numa regra para destacá-la no gráfico e filtrar as entradas. Com menos de 100 entradas decididas, acerto e
+        ROI são ruído; &quot;mercado&quot; é a chance média que a odd indicava sem a margem.
       </p>
     </div>
   );
@@ -478,21 +527,90 @@ function PreliveBacktestCard() {
   );
 }
 
+function dayLabel(iso: string) {
+  const d = new Date(iso);
+  return d.toLocaleDateString("pt-BR", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+}
+
+function EntryCard({ e, money }: { e: Entry; money: (u: number) => string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-xl border p-3 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-medium">{e.rule.replace(/^(Modelo|Catálogo) · /, "")}</span>
+        <StatusPill status={e.status} />
+      </div>
+      <span>
+        {e.home} × {e.away}{" "}
+        <span className="text-muted-foreground text-xs">· {LEAGUE_NAMES[e.league] ?? e.league}</span>
+      </span>
+      <span className="text-muted-foreground text-xs">
+        {e.minute > 0 ? `${e.minute}' · ${e.score}` : "antes do apito"} · {marketLabel(e, e.home, e.away)}
+      </span>
+      <span className="flex items-center justify-between text-xs tabular-nums">
+        <span>
+          odd {e.odd !== null ? num(e.odd) : "–"} · mercado {e.fair !== null ? formatPct(e.fair, 0) : "–"}
+        </span>
+        <span className={cn("font-semibold", (e.profit ?? 0) > 0 ? "text-up" : (e.profit ?? 0) < 0 ? "text-down" : "")}>
+          {e.profit !== null ? money(e.profit) : "–"}
+        </span>
+      </span>
+      {e.decided_text && <span className="text-muted-foreground text-xs">{e.decided_text}</span>}
+    </div>
+  );
+}
+
+const TABS = [
+  { value: "entradas", label: "Entradas" },
+  { value: "regras", label: "Por regra" },
+  { value: "laboratorio", label: "Laboratório" },
+  { value: "replay", label: "Replay" },
+] as const;
+
 export default function JournalPage() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <JournalContent />
+    </Suspense>
+  );
+}
+
+function JournalContent() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const tabParam = params.get("aba");
+  const tab = TABS.some((t) => t.value === tabParam) ? (tabParam as string) : "entradas";
+  const setTab = (value: string) => router.replace(`/diario?aba=${value}`, { scroll: false });
   const stake = usePrefs((s) => s.entryStake);
   const setStake = usePrefs((s) => s.setEntryStake);
   const money = (units: number) =>
-    stake ? (units * stake).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : num(units);
-  const [ruleId, setRuleId] = useState<number | "all">("all");
+    stake ? (units * stake).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : `${num(units)} u`;
+  const [ruleId, setRuleId] = useState<number | null>(null);
   const [status, setStatus] = useState<string>("all");
   const query = useQuery({
     queryKey: ["journal"],
     queryFn: () => api<Journal>("/api/live/journal"),
     refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
   });
   const data = query.data;
-  const byRule = (data?.entries ?? []).filter((e) => ruleId === "all" || e.rule_id === ruleId);
+  const byRule = (data?.entries ?? []).filter((e) => ruleId === null || e.rule_id === ruleId);
   const rows = byRule.filter((e) => status === "all" || e.status === status);
+  const decided = byRule.filter((e) => e.profit !== null);
+  const wins = decided.filter((e) => (e.profit ?? 0) > 0).length;
+  const fairs = decided.filter((e) => e.fair !== null).map((e) => e.fair as number);
+  const profit = decided.reduce((acc, e) => acc + (e.profit ?? 0), 0);
+  const days = new Map<string, Entry[]>();
+  for (const e of rows) {
+    const key = dayLabel(e.at);
+    days.set(key, [...(days.get(key) ?? []), e]);
+  }
+  const selectedRule = data?.rules.find((r) => r.id === ruleId);
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -507,48 +625,59 @@ export default function JournalPage() {
           </>
         }
       />
-      {query.isPending && <LoadingState />}
+      {query.isPending && (
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-20 rounded-xl" />
+          ))}
+        </div>
+      )}
       {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
       {data && (
         <>
-          <Card>
-            <CardHeader>
-              <CardTitle>Resultado por regra</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <RuleSummary rules={data.rules} />
-              <CumulativeChart data={data} />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Entradas</CardTitle>
-              <CardDescription>
-                As mais recentes primeiro. Cada entrada vale 1 unidade: lucro de +0,91 quer dizer 0,91 unidade (odd 1,91
-                menos a unidade). Para ver em reais, escolha o valor por entrada (só exibição; nada é apostado).
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <MetricCard label={selectedRule ? "Entradas da regra" : "Entradas"} value={String(byRule.length)} />
+            <MetricCard label="Decididas" value={String(decided.length)}>
+              <SampleBadge n={decided.length} min={100} className="mt-1 self-start" />
+            </MetricCard>
+            <MetricCard
+              label="Acerto × mercado dava"
+              value={
+                decided.length
+                  ? `${formatPct(wins / decided.length, 0)} × ${fairs.length ? formatPct(fairs.reduce((a, b) => a + b, 0) / fairs.length, 0) : "–"}`
+                  : "–"
+              }
+              hint="Valor só existe se o acerto passar o mercado por muito tempo"
+            />
+            <MetricCard
+              label={stake ? "Lucro (R$)" : "Lucro (unidades)"}
+              value={decided.length ? money(profit) : "–"}
+              tone={profit > 0 ? "up" : profit < 0 ? "down" : "neutral"}
+            />
+          </div>
+          {selectedRule && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Filtrando pela regra:</span>
+              <strong>{selectedRule.name.replace(/^(Modelo|Catálogo) · /, "")}</strong>
+              <Button variant="ghost" className="h-8" onClick={() => setRuleId(null)}>
+                Limpar
+              </Button>
+            </div>
+          )}
+          <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
+            <TabsList>
+              {TABS.map((t) => (
+                <TabsTab key={t.value} value={t.value}>
+                  {t.label}
+                </TabsTab>
+              ))}
+            </TabsList>
+            <TabsPanel value="entradas" className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <label className="flex items-center gap-2 text-sm">
-                  Valor por entrada
-                  <select
-                    value={stake ?? ""}
-                    onChange={(e) => setStake(e.target.value === "" ? null : Number(e.target.value))}
-                    className="bg-background min-h-11 rounded-lg border px-3 text-sm"
-                  >
-                    <option value="">em unidades</option>
-                    {[1, 5, 10, 20, 50, 100].map((v) => (
-                      <option key={v} value={v}>
-                        R$ {v}
-                      </option>
-                    ))}
-                  </select>
-                </label>
                 <select
-                  value={ruleId}
-                  onChange={(e) => setRuleId(e.target.value === "all" ? "all" : Number(e.target.value))}
-                  className="bg-background min-h-11 rounded-lg border px-3 text-sm"
+                  value={ruleId ?? "all"}
+                  onChange={(e) => setRuleId(e.target.value === "all" ? null : Number(e.target.value))}
+                  className="bg-background min-h-10 rounded-lg border px-3 text-sm"
                   aria-label="Regra"
                 >
                   <option value="all">Todas as regras</option>
@@ -558,110 +687,136 @@ export default function JournalPage() {
                     </option>
                   ))}
                 </select>
-                <Chips
-                  label="Resultado"
-                  size="sm"
-                  value={status}
-                  onChange={setStatus}
-                  options={[
-                    { value: "all", label: "Todos", count: byRule.length },
-                    ...["pendente", "ganhou", "perdeu", "meio ganho", "meia perda", "devolvida", "sem odd"]
-                      .map((s) => ({
-                        value: s,
-                        label: s[0].toUpperCase() + s.slice(1),
-                        count: byRule.filter((e) => e.status === s).length,
-                      }))
-                      .filter((o) => o.count > 0),
-                  ]}
-                />
+                <label className="flex items-center gap-2 text-sm">
+                  Valor por entrada
+                  <select
+                    value={stake ?? ""}
+                    onChange={(e) => setStake(e.target.value === "" ? null : Number(e.target.value))}
+                    className="bg-background min-h-10 rounded-lg border px-3 text-sm"
+                  >
+                    <option value="">em unidades</option>
+                    {[1, 5, 10, 20, 50, 100].map((v) => (
+                      <option key={v} value={v}>
+                        R$ {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
+              <Chips
+                label="Resultado"
+                size="sm"
+                value={status}
+                onChange={setStatus}
+                options={[
+                  { value: "all", label: "Todos", count: byRule.length },
+                  ...["pendente", "ganhou", "perdeu", "meio ganho", "meia perda", "devolvida", "sem odd"]
+                    .map((st) => ({
+                      value: st,
+                      label: st[0].toUpperCase() + st.slice(1),
+                      count: byRule.filter((e) => e.status === st).length,
+                    }))
+                    .filter((o) => o.count > 0),
+                ]}
+              />
               {rows.length === 0 ? (
-                <EmptyState title="Nenhuma entrada ainda">
-                  As entradas aparecem quando as regras dispararem nos jogos ao vivo.
+                <EmptyState icon={NotebookPen} title="Nenhuma entrada aqui">
+                  As entradas aparecem quando as regras dispararem nos jogos.
                 </EmptyState>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="text-muted-foreground text-left text-xs">
-                      <tr>
-                        <th className="py-1 pr-2 font-normal">Alerta</th>
-                        <th className="px-2 font-normal">Jogo</th>
-                        <th className="px-2 font-normal">Regra</th>
-                        <th className="px-2 font-normal">Entrada</th>
-                        <th className="px-2 text-right font-normal">Odd</th>
-                        <th className="px-2 text-right font-normal">Mercado dava</th>
-                        <th className="px-2 font-normal">Resultado</th>
-                        <th className="px-2 font-normal">Decidida</th>
-                        <th className="px-2 text-right font-normal">Lucro{stake ? " (R$)" : " (unid.)"}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((e) => (
-                        <tr key={e.id} className="border-t align-top">
-                          <td className="py-1.5 pr-2 text-xs whitespace-nowrap">
-                            {formatDateTime(e.at)}
-                            <span className="text-muted-foreground block">
-                              {e.minute > 0 ? `${e.minute}' · ${e.score}` : "antes do apito"}
-                            </span>
-                          </td>
-                          <td className="px-2">
-                            {e.home} × {e.away}
-                            <span className="text-muted-foreground block text-xs">
-                              {LEAGUE_NAMES[e.league] ?? e.league}
-                            </span>
-                          </td>
-                          <td className="px-2 text-xs">{e.rule.replace("Modelo · ", "")}</td>
-                          <td className="px-2 text-xs">{marketLabel(e, e.home, e.away)}</td>
-                          <td className="px-2 text-right tabular-nums">{e.odd !== null ? num(e.odd) : "–"}</td>
-                          <td className="px-2 text-right tabular-nums">
-                            {e.fair !== null ? formatPct(e.fair, 0) : "–"}
-                          </td>
-                          <td className="px-2">
-                            <StatusPill status={e.status} />
-                          </td>
-                          <td className="px-2 text-xs">
-                            {e.decided_text ? (
-                              <>
-                                {e.decided_text}
+                [...days.entries()].map(([day, list]) => (
+                  <section key={day} className="flex flex-col gap-2">
+                    <h3 className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+                      {day} · {list.length}
+                    </h3>
+                    <div className="flex flex-col gap-2 md:hidden">
+                      {list.map((e) => (
+                        <EntryCard key={e.id} e={e} money={money} />
+                      ))}
+                    </div>
+                    <div className="hidden overflow-x-auto rounded-xl border md:block">
+                      <table className="w-full text-sm">
+                        <thead className="text-muted-foreground bg-muted/40 text-left text-[11px] uppercase">
+                          <tr>
+                            <th className="px-2 py-1.5 font-medium">Alerta</th>
+                            <th className="px-2 font-medium">Jogo</th>
+                            <th className="px-2 font-medium">Regra</th>
+                            <th className="px-2 font-medium">Entrada</th>
+                            <th className="px-2 text-right font-medium">Odd</th>
+                            <th className="px-2 text-right font-medium">Mercado</th>
+                            <th className="px-2 font-medium">Resultado</th>
+                            <th className="px-2 font-medium">Decidida</th>
+                            <th className="px-2 text-right font-medium">Lucro</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {list.map((e) => (
+                            <tr key={e.id} className="border-t align-top">
+                              <td className="px-2 py-2 text-xs whitespace-nowrap">
+                                {new Date(e.at).toLocaleTimeString("pt-BR", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  timeZone: "America/Sao_Paulo",
+                                })}
+                                <span className="text-muted-foreground block">
+                                  {e.minute > 0 ? `${e.minute}' · ${e.score}` : "antes do apito"}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2">
+                                {e.home} × {e.away}
+                                <span className="text-muted-foreground block text-xs">
+                                  {LEAGUE_NAMES[e.league] ?? e.league}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2 text-xs">{e.rule.replace(/^(Modelo|Catálogo) · /, "")}</td>
+                              <td className="px-2 py-2 text-xs">{marketLabel(e, e.home, e.away)}</td>
+                              <td className="px-2 py-2 text-right tabular-nums">{e.odd !== null ? num(e.odd) : "–"}</td>
+                              <td className="px-2 py-2 text-right tabular-nums">
+                                {e.fair !== null ? formatPct(e.fair, 0) : "–"}
+                              </td>
+                              <td className="px-2 py-2">
+                                <StatusPill status={e.status} />
+                              </td>
+                              <td className="px-2 py-2 text-xs">
+                                {e.decided_text ?? <span className="text-muted-foreground">aguardando o jogo</span>}
                                 {e.decided_at && (
                                   <span className="text-muted-foreground block">
                                     {formatDateTime(e.decided_at)}
                                     {e.decided_minute !== null && e.minute > 0 && e.decided_minute >= e.minute
-                                      ? ` · ${e.decided_minute - e.minute} min depois do alerta`
+                                      ? ` · ${e.decided_minute - e.minute} min depois`
                                       : ""}
                                   </span>
                                 )}
-                              </>
-                            ) : (
-                              <span className="text-muted-foreground">aguardando o jogo</span>
-                            )}
-                          </td>
-                          <td
-                            className={cn(
-                              "px-2 text-right tabular-nums",
-                              (e.profit ?? 0) > 0 ? "text-up" : (e.profit ?? 0) < 0 ? "text-down" : "",
-                            )}
-                          >
-                            {e.profit !== null ? money(e.profit) : "–"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                              </td>
+                              <td
+                                className={cn(
+                                  "px-2 py-2 text-right font-medium tabular-nums",
+                                  (e.profit ?? 0) > 0 ? "text-up" : (e.profit ?? 0) < 0 ? "text-down" : "",
+                                )}
+                              >
+                                {e.profit !== null ? money(e.profit) : "–"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                ))
               )}
-            </CardContent>
-          </Card>
-          <PreliveBacktestCard />
-          <LabCard />
-          <Card>
-            <CardHeader>
-              <CardTitle>Replay: testar uma variação nos jogos gravados</CardTitle>
-            </CardHeader>
-            <CardContent>
+            </TabsPanel>
+            <TabsPanel value="regras" className="flex flex-col gap-4">
+              <RuleSummary rules={data.rules} selected={ruleId} onSelect={setRuleId} />
+              <CumulativeChart data={data} selected={ruleId} />
+            </TabsPanel>
+            <TabsPanel value="laboratorio" className="flex flex-col gap-4">
+              <LabCard />
+              <PreliveBacktestCard />
+            </TabsPanel>
+            <TabsPanel value="replay">
               <ReplayCard rules={data.rules} />
-            </CardContent>
-          </Card>
+            </TabsPanel>
+          </Tabs>
         </>
       )}
     </div>
