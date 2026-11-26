@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { usePrefs } from "@/lib/stores";
 
@@ -26,6 +27,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <TooltipProvider delay={150}>
         <ThemeSync />
         {children}
+        <Toaster />
       </TooltipProvider>
     </QueryClientProvider>
   );

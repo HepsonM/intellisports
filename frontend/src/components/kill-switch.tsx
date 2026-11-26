@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OctagonX, Play } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -31,9 +32,12 @@ export function KillSwitch() {
       api<Bankroll>("/api/betting/bankroll/kill-switch", { method: "POST", body: { active } }),
     onSuccess: (data) => {
       client.setQueryData(BANKROLL_KEY, data);
+      if (data.kill_switch) toast.warning("Tudo parado", { description: "Nenhuma aposta no papel até você retomar." });
+      else toast.success("Retomado", { description: "As apostas no papel voltam a passar pelo Agente de Risco." });
       client.invalidateQueries({ queryKey: ["signals"] });
       setConfirming(false);
     },
+    onError: (e) => toast.error('Não foi possível mudar o "Parar tudo"', { description: e.message }),
   });
 
   // Regra 4: o botão nunca some. Sem o estado da banca (carregando ou falha da API), parar continua possível:

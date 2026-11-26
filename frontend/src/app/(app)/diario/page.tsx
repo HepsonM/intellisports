@@ -9,6 +9,7 @@ import { type ChartColors, EChart } from "@/components/echart";
 import { LabCard } from "@/components/live/lab-card";
 import { Chips } from "@/components/patterns/chips";
 import { PageHeader } from "@/components/patterns/page-header";
+import { toast } from "sonner";
 import { SampleBadge } from "@/components/patterns/sample-badge";
 import { StatusPill } from "@/components/patterns/status-pill";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -240,7 +241,13 @@ function ReplayCard({ rules: all }: { rules: AlertRuleView[] }) {
         body: { config, since: since.toISOString(), until: until.toISOString() },
       });
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: ["journal"] }),
+    onSuccess: (r) => {
+      toast(r.new_trial ? "Replay concluído · variação nova" : "Replay concluído · variação já testada", {
+        description: r.new_trial ? `Somou 1 no N: agora ${r.trials_in_n}.` : `O N não mudou: ${r.trials_in_n}.`,
+      });
+      client.invalidateQueries({ queryKey: ["journal"] });
+    },
+    onError: (e) => toast.error("Replay não rodou", { description: e.message }),
   });
   if (!config)
     return <EmptyState title="Registre uma regra primeiro">O replay parte de uma regra existente.</EmptyState>;
@@ -380,7 +387,11 @@ function PreliveBacktestCard() {
   });
   const run = useMutation({
     mutationFn: (ruleId: number) => api(`/api/live/prelive/backtests/${ruleId}`, { method: "POST" }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["prelive-backtests"] }),
+    onSuccess: () => {
+      toast.success("Backtest concluído", { description: "O resultado oficial ficou gravado." });
+      client.invalidateQueries({ queryKey: ["prelive-backtests"] });
+    },
+    onError: (e) => toast.error("Backtest não rodou", { description: e.message }),
   });
   return (
     <Card>

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { LiveBoard } from "@/components/live/live-board";
 import { PageHeader } from "@/components/patterns/page-header";
+import { toast } from "sonner";
 import { Pitch, WindowsCard } from "@/components/live/match-extras";
 import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -578,7 +579,10 @@ function PreliveRuleForm({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: () => api("/api/live/rules", { method: "POST", body: { name, hypothesis, config: c } }),
-    onSuccess: onDone,
+    onSuccess: () => {
+      toast.success("Regra registrada", { description: `${name} · soma 1 no N de tentativas.` });
+      onDone();
+    },
     onError: (e) => setError(e.message),
   });
   const set = <K extends keyof PreliveRuleConfig>(key: K, value: PreliveRuleConfig[K]) => setC({ ...c, [key]: value });
@@ -727,7 +731,10 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: () => api("/api/live/rules", { method: "POST", body: { name, hypothesis, config: c } }),
-    onSuccess: onDone,
+    onSuccess: () => {
+      toast.success("Regra registrada", { description: `${name} · soma 1 no N de tentativas.` });
+      onDone();
+    },
     onError: (e) => setError(e.message),
   });
   const set = <K extends keyof AlertRuleConfig>(key: K, value: AlertRuleConfig[K]) => setC({ ...c, [key]: value });
@@ -940,12 +947,21 @@ function RulesCard() {
   const [creating, setCreating] = useState<"live" | "prelive" | null>(null);
   const query = useQuery({ queryKey: ["alert-rules"], queryFn: () => api<AlertRules>("/api/live/rules") });
   const toggle = useMutation({
-    mutationFn: (id: number) => api(`/api/live/rules/${id}/toggle`, { method: "POST" }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["alert-rules"] }),
+    mutationFn: (id: number) =>
+      api<{ active: boolean; name: string }>(`/api/live/rules/${id}/toggle`, { method: "POST" }),
+    onSuccess: (r) => {
+      toast.success(r.active ? "Regra ligada" : "Regra desligada", { description: r.name });
+      client.invalidateQueries({ queryKey: ["alert-rules"] });
+    },
   });
   const defaults = useMutation({
-    mutationFn: () => api("/api/live/rules/defaults", { method: "POST" }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["alert-rules"] }),
+    mutationFn: () => api<unknown[]>("/api/live/rules/defaults", { method: "POST" }),
+    onSuccess: (made) => {
+      toast.success(`${made.length} regra(s)-modelo registrada(s)`, {
+        description: "Cada uma soma 1 no N de tentativas.",
+      });
+      client.invalidateQueries({ queryKey: ["alert-rules"] });
+    },
   });
   let body: React.ReactNode;
   if (query.isPending) body = <LoadingState />;
@@ -1086,7 +1102,10 @@ export default function LivePage() {
   });
   const start = useMutation({
     mutationFn: (matchId: number) => api("/api/live/tracks", { method: "POST", body: { match_id: matchId } }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["live-overview"] }),
+    onSuccess: () => {
+      toast.success("Acompanhamento iniciado");
+      client.invalidateQueries({ queryKey: ["live-overview"] });
+    },
     onError: (e) => setError(e.message),
   });
   const stop = useMutation({

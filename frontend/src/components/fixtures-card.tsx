@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, RefreshCw } from "lucide-react";
-import { useState } from "react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import { api, formatDateTime } from "@/lib/api";
 import { LEAGUE_NAMES, LEAGUE_ORDER } from "@/lib/football";
 import type { Fixture, FixturesResponse, FixtureStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 const TZ = "America/Sao_Paulo";
 const DAYS = 3;
@@ -73,7 +73,6 @@ function FixtureRow({ fixture }: { fixture: Fixture }) {
 
 export function FixturesCard() {
   const client = useQueryClient();
-  const [notice, setNotice] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ["fixtures", DAYS],
     queryFn: () => api<FixturesResponse>(`/api/fixtures?days=${DAYS}`),
@@ -83,14 +82,14 @@ export function FixturesCard() {
     mutationFn: () => api<{ league: string; unmatched_teams: string[] }[]>("/api/fixtures/sync", { method: "POST" }),
     onSuccess: (result) => {
       const unmatched = result.flatMap((r) => r.unmatched_teams);
-      setNotice(
-        unmatched.length
-          ? `Calendário atualizado. Times sem correspondência no histórico: ${unmatched.join(", ")}.`
-          : "Calendário atualizado.",
-      );
+      if (unmatched.length)
+        toast.warning("Calendário atualizado", {
+          description: `Times sem correspondência no histórico: ${unmatched.join(", ")}.`,
+        });
+      else toast.success("Calendário atualizado");
       client.invalidateQueries({ queryKey: ["fixtures"] });
     },
-    onError: (error) => setNotice(error.message),
+    onError: (error) => toast.error("Não foi possível atualizar o calendário", { description: error.message }),
   });
 
   let body: React.ReactNode;
@@ -160,11 +159,6 @@ export function FixturesCard() {
             <RefreshCw className={cn(sync.isPending && "animate-spin")} aria-hidden="true" />
             {sync.isPending ? "Atualizando..." : "Atualizar calendário"}
           </Button>
-          {notice && (
-            <p role="status" className="text-muted-foreground text-sm">
-              {notice}
-            </p>
-          )}
         </div>
         {body}
       </CardContent>
