@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Radio, Square } from "lucide-react";
 import { useState } from "react";
 
@@ -329,6 +329,7 @@ function MatchPanel({ matchId }: { matchId: number }) {
     queryKey: ["live-match", matchId, source],
     queryFn: () => api<MatchLive>(`/api/live/matches/${matchId}${source ? `?source=${source}` : ""}`),
     refetchInterval: 30_000,
+    placeholderData: keepPreviousData, // trocar a fonte não esvazia a tela
   });
   if (query.isPending) return <LoadingState />;
   if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
@@ -1116,6 +1117,7 @@ export default function LivePage() {
     queryKey: ["live-board"],
     queryFn: () => api<LiveBoardData>("/api/live/board"),
     refetchInterval: 30_000,
+    placeholderData: keepPreviousData,
   });
   const [selected, setSelected] = useState<number | null>(null);
   const data = overview.data;

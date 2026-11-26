@@ -69,6 +69,7 @@ export function EChart({
   label: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<echarts.ECharts | null>(null);
   const { theme, colorblind } = usePrefs();
   const [colors, setColors] = useState<ChartColors | null>(null);
 
@@ -78,20 +79,37 @@ export function EChart({
     return () => cancelAnimationFrame(frame);
   }, [theme, colorblind]);
 
+  // O gráfico é criado uma vez e só destruído ao sair da tela. Antes, era recriado a cada atualização (30 s):
+  // piscava, perdia o tooltip aberto e não tinha transição.
   useEffect(() => {
-    if (!ref.current || !colors) return;
+    if (!ref.current) return;
     const chart = echarts.init(ref.current, undefined, { renderer: "canvas" });
-    chart.setOption({
-      textStyle: { fontFamily: "var(--font-inter), sans-serif", color: colors.foreground },
-      animation: false,
-      ...build(colors),
-    });
+    chartRef.current = chart;
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(ref.current);
     return () => {
       observer.disconnect();
       chart.dispose();
+      chartRef.current = null;
     };
+  }, []);
+
+  // Dados novos: atualiza no lugar, com transição curta (nenhuma para quem pede menos movimento no sistema).
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !colors) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    chart.setOption(
+      {
+        textStyle: { fontFamily: "var(--font-inter), sans-serif", color: colors.foreground },
+        animation: !reduced,
+        animationDuration: 300,
+        animationDurationUpdate: 300,
+        animationEasingUpdate: "cubicOut",
+        ...build(colors),
+      },
+      { replaceMerge: ["series"] },
+    );
   }, [build, colors]);
 
   return <div ref={ref} role="img" aria-label={label} style={{ height, width: "100%" }} />;
