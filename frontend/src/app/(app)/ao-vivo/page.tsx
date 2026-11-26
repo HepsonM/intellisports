@@ -597,6 +597,12 @@ const TARGETS: Record<AlertRuleConfig["target"], string> = {
   next_corner_side: "Próximo escanteio do time em foco",
   corners_over_main: "Mais escanteios na linha asiática",
   cards_over_main: "Mais cartões na linha",
+  goals_limit_ft: "Over limite: mais um gol até o fim",
+  goals_limit_ht: "Over limite HT: mais um gol até o intervalo",
+  corners_limit_ft: "Escanteio limite: mais um até o fim",
+  corners_limit_ht: "Escanteio limite HT: mais um até o intervalo",
+  corners_asian_next: "Cantos asiáticos: total + 1 até o fim",
+  corner_race: "Corrida aos N escanteios (time em foco)",
   pre_over25: "Mais de 2,5 gols (pré-jogo)",
   pre_under25: "Menos de 2,5 gols (pré-jogo)",
   pre_home: "Vitória do mandante (pré-jogo)",
@@ -919,6 +925,42 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
           onChange={(v) => set("min_possession_5", v)}
           help="Território: o time em foco com a bola. 0 = não exige."
         />
+        <NumberField
+          label="Mín. escanteios no jogo"
+          value={c.min_total_corners}
+          onChange={(v) => set("min_total_corners", v)}
+          help="Escanteios já batidos, somando os dois times. 0 = não exige."
+        />
+        <label className="flex flex-col gap-1 text-sm">
+          Máx. escanteios no jogo
+          <input
+            type="number"
+            value={c.max_total_corners ?? ""}
+            placeholder="sem limite"
+            onChange={(e) => set("max_total_corners", e.target.value === "" ? null : Number(e.target.value))}
+            className="bg-background min-h-11 w-28 rounded-lg border px-3 tabular-nums"
+          />
+          <span className="text-muted-foreground text-xs">Útil na corrida: perto do número, a corrida está viva.</span>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Máx. diferença de gols
+          <input
+            type="number"
+            value={c.max_goal_diff ?? ""}
+            placeholder="sem limite"
+            onChange={(e) => set("max_goal_diff", e.target.value === "" ? null : Number(e.target.value))}
+            className="bg-background min-h-11 w-28 rounded-lg border px-3 tabular-nums"
+          />
+          <span className="text-muted-foreground text-xs">1 = empate ou um gol de diferença (jogo ainda aberto).</span>
+        </label>
+        {c.target === "corner_race" && (
+          <NumberField
+            label="Corrida a quantos escanteios"
+            value={c.race_n}
+            onChange={(v) => set("race_n", v)}
+            help="3, 5, 7 ou 9 são os mais comuns. O time em foco precisa chegar primeiro."
+          />
+        )}
         <NumberField
           label="Mín. faltas no jogo (10 min)"
           value={c.min_fouls_10}

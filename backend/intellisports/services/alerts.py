@@ -18,7 +18,7 @@ unidade por alerta, sempre com o tamanho da amostra. Sem histórico minuto a min
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
@@ -37,8 +37,16 @@ TARGETS = {
     "next_corner_side": "Próximo escanteio do time em foco",
     "corners_over_main": "Mais escanteios na linha asiática",
     "cards_over_main": "Mais cartões na linha",
+    "goals_limit_ft": "Over limite: mais um gol até o fim",
+    "goals_limit_ht": "Over limite HT: mais um gol até o intervalo",
+    "corners_limit_ft": "Escanteio limite: mais um escanteio até o fim",
+    "corners_limit_ht": "Escanteio limite HT: mais um escanteio até o intervalo",
+    "corners_asian_next": "Cantos asiáticos: linha total + 1 até o fim",
+    "corner_race": "Corrida aos N escanteios: time em foco chega primeiro",
 }
-SIDE_TARGETS = ("next_goal_side", "next_corner_side")
+# Mercados "limite": a linha é o total do momento + 0,5 (basta mais um evento).
+LIMIT_TARGETS = ("goals_limit_ft", "goals_limit_ht", "corners_limit_ft", "corners_limit_ht")
+SIDE_TARGETS = ("next_goal_side", "next_corner_side", "corner_race")
 
 
 class RuleConfig(BaseModel):
@@ -61,9 +69,24 @@ class RuleConfig(BaseModel):
     min_fouls_10: int = Field(default=0, ge=0, le=40)
     min_cards: int = Field(default=0, ge=0, le=20)
     max_cards: int | None = Field(default=None, ge=0, le=20)
-    target: Literal["next_goal_side", "over_main", "next_corner_side", "corners_over_main", "cards_over_main"] = (
-        "next_goal_side"
-    )
+    target: Literal[
+        "next_goal_side",
+        "over_main",
+        "next_corner_side",
+        "corners_over_main",
+        "cards_over_main",
+        "goals_limit_ft",
+        "goals_limit_ht",
+        "corners_limit_ft",
+        "corners_limit_ht",
+        "corners_asian_next",
+        "corner_race",
+    ] = "next_goal_side"
+    race_n: int = Field(default=5, ge=2, le=15)  # corrida: a quantos escanteios
+    # Jogo todo: escanteios já batidos (somando os dois times) e diferença máxima de gols no placar.
+    min_total_corners: int = Field(default=0, ge=0, le=30)
+    max_total_corners: int | None = Field(default=None, ge=0, le=30)
+    max_goal_diff: int | None = Field(default=None, ge=0, le=10)
     cooldown_minutes: int = Field(default=15, ge=1, le=120)
 
     @model_validator(mode="after")
@@ -73,7 +96,15 @@ class RuleConfig(BaseModel):
         if self.pressure_side == "none" and self.target in SIDE_TARGETS:
             # Sem time em foco não há "próximo gol (ou escanteio) dele": vale o mercado de linha (também nas regras
             # antigas, que não tinham mercado-alvo e continuam disparando do mesmo jeito).
-            self.target = "over_main" if self.target == "next_goal_side" else "corners_over_main"
+            self.target = (
+                "over_main"
+                if self.target == "next_goal_side"
+                else "corners_over_main"
+                if self.target == "next_corner_side"
+                else "corners_limit_ft"
+            )
+        if self.target in ("goals_limit_ht", "corners_limit_ht") and self.minute_from > 45:
+            raise ValueError("Mercado do 1º tempo: a janela precisa começar antes dos 45 minutos.")
         return self
 
 
@@ -242,6 +273,188 @@ CARD_DEFAULT_RULES: list[dict[str, object]] = [
 ]
 DEFAULT_RULES.extend(CARD_DEFAULT_RULES)
 
+# Catálogo no padrão dos produtos de análise ao vivo (pesquisa de 26/11/2026: CornerPro, InPlayGuru, Bet Angel,
+# comunidade brasileira de trader esportivo). Janelas curtas, pelo menos 3 condições, uma entrada por jogo (silêncio de
+# 120 min) e o mercado em que a estratégia é operada. Nenhuma tem desempenho público verificável: cada uma é hipótese
+# nova e soma 1 no N. Os critérios de "ataques perigosos" e mapa de calor foram trocados por pressão, chutes e xG,
+# o que já é outra hipótese, não a mesma regra.
+CATALOG = "Estratégia comum entre traders (catálogo de 26/11/2026), ainda não testada. "
+ONCE = 120  # silêncio maior que o jogo: uma entrada por jogo
+CATALOG_RULES: list[dict[str, object]] = [
+    {
+        "name": "Catálogo · Escanteio limite HT (37HT)",
+        "hypothesis": CATALOG + "Entre os minutos 34 e 40, com placar apertado, o time que pressiona e já forçou "
+        "escanteio nos últimos 10 minutos faz sair mais um escanteio até o intervalo mais vezes do que a odd indica.",
+        "config": {
+            "minute_from": 34,
+            "minute_to": 40,
+            "max_goal_diff": 1,
+            "pressure_side": "either",
+            "pressure_min": 40,
+            "pressure_minutes": 4,
+            "min_corners_10": 1,
+            "target": "corners_limit_ht",
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · Escanteio limite FT (75FT)",
+        "hypothesis": CATALOG + "Entre 74 e 80, com placar apertado e um time pressionando com 3+ chutes nos últimos "
+        "10 minutos, sai mais um escanteio até o fim mais vezes do que a odd indica.",
+        "config": {
+            "minute_from": 74,
+            "minute_to": 80,
+            "max_goal_diff": 1,
+            "pressure_side": "either",
+            "pressure_min": 40,
+            "pressure_minutes": 5,
+            "min_shots_10": 3,
+            "target": "corners_limit_ft",
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · Escanteio limite FT (87FT)",
+        "hypothesis": CATALOG + "Entre 85 e 89, com placar apertado e um time pressionando, sai mais um escanteio "
+        "até o fim mais vezes do que a odd indica (quem está atrás joga na área).",
+        "config": {
+            "minute_from": 85,
+            "minute_to": 89,
+            "max_goal_diff": 1,
+            "pressure_side": "either",
+            "pressure_min": 35,
+            "pressure_minutes": 3,
+            "min_shots_10": 2,
+            "target": "corners_limit_ft",
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · Cantos asiáticos no fim (80FT)",
+        "hypothesis": CATALOG + "Entre 80 e 84, com um time pressionando e escanteio recente, saem 2 ou mais "
+        "escanteios até o fim (linha asiática = total + 1) mais vezes do que a odd indica.",
+        "config": {
+            "minute_from": 80,
+            "minute_to": 84,
+            "max_goal_diff": 1,
+            "pressure_side": "either",
+            "pressure_min": 40,
+            "pressure_minutes": 5,
+            "min_corners_10": 1,
+            "target": "corners_asian_next",
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · Corrida aos 5 escanteios (cedo)",
+        "hypothesis": CATALOG + "Entre 12 e 30, com 2 a 4 escanteios no jogo, o time que pressiona chega primeiro a 5 "
+        "escanteios mais vezes do que a odd indica.",
+        "config": {
+            "minute_from": 12,
+            "minute_to": 30,
+            "min_total_corners": 2,
+            "max_total_corners": 4,
+            "pressure_side": "either",
+            "pressure_min": 35,
+            "pressure_minutes": 4,
+            "min_corners_10": 1,
+            "target": "corner_race",
+            "race_n": 5,
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · Corrida aos 9 escanteios (zona)",
+        "hypothesis": CATALOG + "Entre 55 e 80, com 12 a 15 escanteios no jogo, o time que pressiona chega primeiro a "
+        "9 escanteios mais vezes do que a odd indica.",
+        "config": {
+            "minute_from": 55,
+            "minute_to": 80,
+            "min_total_corners": 12,
+            "max_total_corners": 15,
+            "pressure_side": "either",
+            "pressure_min": 35,
+            "pressure_minutes": 4,
+            "min_corners_10": 1,
+            "target": "corner_race",
+            "race_n": 9,
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · Over limite HT",
+        "hypothesis": CATALOG + "Entre 30 e 40, com pressão forte, 2+ chutes no gol e chances claras (xG) nos últimos "
+        "10 minutos, sai mais um gol até o intervalo mais vezes do que a odd indica.",
+        "config": {
+            "minute_from": 30,
+            "minute_to": 40,
+            "pressure_side": "either",
+            "pressure_min": 45,
+            "pressure_minutes": 5,
+            "min_shots_on_10": 2,
+            "min_xg_10": 0.3,
+            "target": "goals_limit_ht",
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · Over limite FT",
+        "hypothesis": CATALOG + "Entre 70 e 85, com pressão forte, 2+ chutes no gol e chances claras (xG) nos últimos "
+        "10 minutos, sai mais um gol até o fim mais vezes do que a odd indica.",
+        "config": {
+            "minute_from": 70,
+            "minute_to": 85,
+            "pressure_side": "either",
+            "pressure_min": 45,
+            "pressure_minutes": 5,
+            "min_shots_on_10": 2,
+            "min_xg_10": 0.3,
+            "target": "goals_limit_ft",
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · Gol no fim",
+        "hypothesis": CATALOG + "Entre 75 e 80, com placar de até 1 gol de diferença e um time criando (3+ chutes em "
+        "10 minutos), sai mais um gol até o fim mais vezes do que a odd indica.",
+        "config": {
+            "minute_from": 75,
+            "minute_to": 80,
+            "max_goal_diff": 1,
+            "pressure_side": "either",
+            "pressure_min": 40,
+            "pressure_minutes": 4,
+            "min_shots_10": 3,
+            "target": "goals_limit_ft",
+            "cooldown_minutes": ONCE,
+        },
+    },
+    {
+        "name": "Catálogo · +0,5 HT com 0 × 0 cedo",
+        "hypothesis": CATALOG + "Entre 15 e 20, com 0 × 0 e algum time já pressionando, sai gol no 1º tempo mais vezes "
+        "do que a odd indica.",
+        "config": {
+            "minute_from": 15,
+            "minute_to": 20,
+            "score_state": "level",
+            "max_total_goals": 0,
+            "pressure_side": "either",
+            "pressure_min": 30,
+            "pressure_minutes": 3,
+            "min_shots_10": 2,
+            "target": "goals_limit_ht",
+            "cooldown_minutes": ONCE,
+        },
+    },
+]
+DEFAULT_RULES.extend(CATALOG_RULES)
+
+# Modelos amplos que o catálogo substitui (janelas largas demais para quem opera escanteio): desligados, não apagados.
+SUPERSEDED = (
+    "Modelo · Escanteio: pressão com escanteios recentes (20–85')",
+    "Modelo · Escanteio: domínio de posse (30–80')",
+)
+
 
 def register_defaults(db: Session, user_id: uuid.UUID, now: datetime) -> list[AlertRule]:
     """Registra as regras-modelo que o usuário ainda não tem (pelo nome). Cada uma soma 1 no N."""
@@ -324,6 +537,15 @@ def check(
         return Check(False, None, "placar diferente do pedido")
     if config.max_total_goals is not None and hg + ag > config.max_total_goals:
         return Check(False, None, "gols demais")
+    if config.max_goal_diff is not None and abs(hg - ag) > config.max_goal_diff:
+        return Check(False, None, "diferença de gols grande demais")
+    corners_now = _count(last, ("corners",))
+    if corners_now < config.min_total_corners or (
+        config.max_total_corners is not None and corners_now > config.max_total_corners
+    ):
+        return Check(False, None, "escanteios fora da faixa")
+    if config.target in ("goals_limit_ht", "corners_limit_ht") and last.status not in ("1H",):
+        return Check(False, None, "mercado do 1º tempo fora do 1º tempo")
     shown = card_total(last)
     if shown < config.min_cards or (config.max_cards is not None and shown > config.max_cards):
         return Check(False, None, "cartões fora da faixa")
@@ -417,7 +639,7 @@ def evaluate(
         if previous is not None and last.minute - previous < config.cooldown_minutes:
             continue
         who = f" Pressão de {names[result.side]}." if result.side else ""
-        line, odd, fair = market_at(live_odds, config.target, result.side)
+        line, odd, fair = market_at(live_odds, config.target, result.side, last, config.race_n)
         price = f" Mercado agora: odd {odd:.2f} ({fair:.0%} sem a margem)." if odd is not None and fair else ""
         event = AlertEvent(
             side=result.side,
@@ -449,11 +671,60 @@ def evaluate(
     return created
 
 
-def market_at(row: LiveOdds | None, target: str, side: str | None) -> tuple[float | None, float | None, float | None]:
+def _ladder_price(ladder: dict[str, Any] | None, line: float) -> tuple[float, float] | None:
+    """(odd do "mais", chance sem margem) na linha pedida da escada; 3 vias quando há "exatamente"."""
+    if not ladder:
+        return None
+    q = ladder.get(f"{line:g}")
+    if not q:
+        return None
+    keys = ["over", "exactly", "under"] if "exactly" in q else ["over", "under"]
+    fair = odds_math.fair_probabilities([q[k] for k in keys])
+    return float(q["over"]), fair[0]
+
+
+def market_at(
+    row: LiveOdds | None,
+    target: str,
+    side: str | None,
+    snap: LiveSnapshot | None = None,
+    race_n: int = 5,
+) -> tuple[float | None, float | None, float | None]:
     """(linha, odd, chance sem margem) do mercado-alvo na foto de odds ao vivo; tudo vazio se não houver."""
     if row is None:
         return None, None, None
     markets = row.markets or {}
+    if target in LIMIT_TARGETS or target == "corners_asian_next":
+        if snap is None:
+            return None, None, None
+        goals = snap.home_goals + snap.away_goals
+        corners = _count(snap, ("corners",))
+        if target == "corners_asian_next":
+            q = markets.get("corners")
+            if not q or q.get("line") is None or abs(float(q["line"]) - (corners + 1)) > 1e-9:
+                return None, None, None
+            fair = odds_math.fair_probabilities([q["over"], q["under"]])
+            return float(q["line"]), float(q["over"]), fair[0]
+        if target.startswith("goals"):
+            line = goals + 0.5
+            key = "goals_ladder" if target == "goals_limit_ft" else "goals_ht_ladder"
+        else:
+            line = float(corners)  # escada de 3 vias: "Over N" = mais de N = ao menos mais um escanteio
+            key = "corners_ladder" if target == "corners_limit_ft" else "corners_ht_ladder"
+        priced = _ladder_price(markets.get(key), line)
+        if priced is None and target == "goals_limit_ft":
+            q = markets.get("ou")
+            if q and q.get("line") is not None and abs(float(q["line"]) - line) < 1e-9:
+                priced = (float(q["over"]), odds_math.fair_probabilities([q["over"], q["under"]])[0])
+        if priced is None:
+            return None, None, None
+        return line, priced[0], priced[1]
+    if target == "corner_race" and side in ("home", "away"):
+        q = (markets.get("corner_race") or {}).get(str(race_n))
+        if not q:
+            return None, None, None
+        fair = odds_math.fair_probabilities([q["home"], q["neither"], q["away"]])
+        return float(race_n), float(q[side]), fair[0] if side == "home" else fair[2]
     if target == "next_goal_side" and side in ("home", "away"):
         q = markets.get("next_goal")
         if not q:
@@ -507,6 +778,28 @@ def next_corner_side(snapshots: list[LiveSnapshot], at: datetime) -> str | None:
     return None
 
 
+def halftime_snapshot(snaps: list[LiveSnapshot]) -> LiveSnapshot | None:
+    """A foto do intervalo (ou a última do 1º tempo, se já começou o 2º); None se o 1º tempo não acabou."""
+    half = next((s for s in snaps if s.status == "HT"), None)
+    if half is not None:
+        return half
+    if any(s.status in ("2H", "FT", "AET", "PEN", "ET", "BT", "P") for s in snaps):
+        first = [s for s in snaps if s.status == "1H"]
+        return first[-1] if first else None
+    return None
+
+
+def race_winner(snaps: list[LiveSnapshot], n: int) -> str | None:
+    """Quem chegou primeiro a N escanteios: home, away, both (na mesma foto) ou None (ninguém ainda)."""
+    for snap in snaps:
+        reached = [s for s in ("home", "away") if int(snap.stats.get(s, {}).get("corners", 0) or 0) >= n]
+        if len(reached) == 2:
+            return "both"
+        if reached:
+            return reached[0]
+    return None
+
+
 def _goals_after(db: Session, alert: AlertEvent) -> list[LiveEvent]:
     return list(
         db.scalars(
@@ -551,6 +844,33 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
         if first is not None:
             return alert.odd - 1.0 if first == alert.side else -1.0
         return 0.0 if finished else None  # sem mais escanteios: a casa devolve a aposta
+    if alert.market in ("goals_limit_ht", "corners_limit_ht") and alert.line is not None:
+        snaps = _corner_snapshots(db, alert.match_id)
+        half = halftime_snapshot(snaps)
+        if half is None:
+            return None
+        total = half.home_goals + half.away_goals if alert.market == "goals_limit_ht" else _count(half, ("corners",))
+        return settlement.profit("ou", alert.line, "over", alert.odd, total, 0)
+    if alert.market in ("goals_limit_ft", "corners_limit_ft", "corners_asian_next") and alert.line is not None:
+        if not finished:
+            return None
+        if alert.market == "goals_limit_ft":
+            if match.home_goals is None or match.away_goals is None:
+                return None
+            total = match.home_goals + match.away_goals
+        else:
+            snaps = _corner_snapshots(db, alert.match_id)
+            if not snaps:
+                return None
+            total = _count(snaps[-1], ("corners",))
+        return settlement.profit("ou", alert.line, "over", alert.odd, total, 0)
+    if alert.market == "corner_race" and alert.line is not None:
+        winner = race_winner(_corner_snapshots(db, alert.match_id), int(alert.line))
+        if winner == "both":
+            return 0.0  # os dois chegaram entre duas fotos: sem como saber quem foi primeiro, conta como devolvida
+        if winner is not None:
+            return alert.odd - 1.0 if winner == alert.side else -1.0
+        return -1.0 if finished else None
     if alert.market == "cards_over_main" and finished and alert.line is not None:
         snaps = _corner_snapshots(db, alert.match_id)
         if not snaps:
@@ -700,6 +1020,59 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
                         snap.minute, as_utc(snap.captured_at), f"Escanteio de {team[grew[0]]} aos {snap.minute}'."
                     )
         return Resolution(90, end_at, "Fim do jogo sem mais escanteios (devolvida).") if finished else None
+    if alert.market in ("goals_limit_ht", "corners_limit_ht") and alert.line is not None:
+        label = "gol" if alert.market == "goals_limit_ht" else "escanteio"
+        for snap in snaps:
+            if as_utc(snap.captured_at) <= as_utc(alert.at) or snap.status != "1H":
+                continue
+            count = snap.home_goals + snap.away_goals if label == "gol" else _count(snap, ("corners",))
+            if count > alert.line:
+                return Resolution(
+                    snap.minute, as_utc(snap.captured_at), f"Saiu o {label} aos {snap.minute}': ganhou no 1º tempo."
+                )
+        half = halftime_snapshot(snaps)
+        if half is not None:
+            return Resolution(45, as_utc(half.captured_at), f"Intervalo sem mais {label}s.")
+        return None
+    if alert.market == "corner_race" and alert.line is not None:
+        n = int(alert.line)
+        for snap in snaps:
+            reached = [s for s in ("home", "away") if int(snap.stats.get(s, {}).get("corners", 0) or 0) >= n]
+            if len(reached) == 2:
+                return Resolution(
+                    snap.minute,
+                    as_utc(snap.captured_at),
+                    f"Os dois chegaram a {n} escanteios até os {snap.minute}' (devolvida).",
+                )
+            if reached:
+                return Resolution(
+                    snap.minute,
+                    as_utc(snap.captured_at),
+                    f"{team[reached[0]]} chegou a {n} escanteios aos {snap.minute}'.",
+                )
+        return Resolution(90, end_at, f"Ninguém chegou a {n} escanteios.") if finished else None
+    if alert.market in ("goals_limit_ft", "corners_limit_ft", "corners_asian_next") and alert.line is not None:
+        is_goal = alert.market == "goals_limit_ft"
+        for snap in snaps:
+            if as_utc(snap.captured_at) <= as_utc(alert.at):
+                continue
+            count = snap.home_goals + snap.away_goals if is_goal else _count(snap, ("corners",))
+            if count > alert.line + 0.25:
+                what = "gol" if is_goal else "escanteio"
+                return Resolution(
+                    snap.minute,
+                    as_utc(snap.captured_at),
+                    f"Saiu o {what} aos {snap.minute}': passou da linha {_br(alert.line)}.",
+                )
+        if finished:
+            what = "gols" if is_goal else "escanteios"
+            total = (
+                (match.home_goals or 0) + (match.away_goals or 0)
+                if is_goal
+                else (_count(snaps[-1], ("corners",)) if snaps else 0)
+            )
+            return Resolution(90, end_at, f"Fim do jogo: {total} {what}, linha {_br(alert.line)}.")
+        return None
     keys_by_market = {
         "over_main": (("goals",), "gols"),
         "corners_over_main": (("corners",), "escanteios"),

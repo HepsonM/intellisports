@@ -320,6 +320,33 @@ def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: date
 # --- Odds ao vivo (só estudo; casa não informada pela fonte, provável bet365) ---------------------------------------
 
 NEXT_GOAL = re.compile(r"^Which team will score the (\d+)\w* goal\?$")
+# Escadas de linhas: o mercado "limite" (total atual + 0,5) precisa da linha do momento, não só da principal.
+LADDERS = {
+    "Match Goals": "goals_ladder",
+    "Over/Under (1st Half)": "goals_ht_ladder",
+    "Match Corners": "corners_ladder",  # 3 vias: Over N = mais de N; Exactly; Under
+    "Total Corners (3 way) (1st Half)": "corners_ht_ladder",
+}
+
+
+def _ladder(values: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """{linha: {over, under[, exactly]}} só com linhas completas e sem suspensão."""
+    by_line: dict[str, dict[str, float]] = {}
+    broken: set[str] = set()
+    for v in values:
+        line = api_football._number(v.get("handicap"))
+        price = api_football._number(v.get("odd"))
+        key = {"Over": "over", "Under": "under", "Exactly": "exactly"}.get(str(v.get("value")))
+        if line is None or key is None:
+            continue
+        label = f"{line:g}"
+        if v.get("suspended") or price is None or price <= 1.0:
+            broken.add(label)
+            continue
+        by_line.setdefault(label, {})[key] = price
+    return {k: v for k, v in by_line.items() if k not in broken and "over" in v and "under" in v}
+
+
 RACE_CORNER = re.compile(r"^Race to the (\d+)\w* corner\?$")
 NEXT_CORNER = re.compile(r"^Which team will score the (\d+)\w* corner\? \(2 Way\)$")
 
@@ -367,6 +394,10 @@ def parse_live_odds(item: dict[str, Any], match_id: int, now: datetime) -> LiveO
             )
             if prices:
                 markets["cards"] = {"line": api_football._number(card_values[0].get("handicap")), **prices}
+        elif name in LADDERS:
+            ladder = _ladder(values)
+            if ladder:
+                markets[LADDERS[name]] = ladder
         elif (found := RACE_CORNER.match(name)) is not None:
             prices = _prices(values, {"1": "home", "2": "away", "Neither": "neither"})
             if prices:
