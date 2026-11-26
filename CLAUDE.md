@@ -581,3 +581,26 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Possível depois:** backtest das regras pré-live nos 10 anos de histórico com odds (o Avaliador já tem os
     dados), em vez de esperar jogos novos.
   - 474 testes no backend.
+- **26/11/2026, backtest pré-live, Diário detalhado, redesenho e catálogo de regras:**
+  - **Backtest pré-live oficial** (`services/prelive_backtest.py`, migração 0019; ~14.900 jogos europeus desde
+    2016/17, odd de sexta, CLV contra o fechamento): as 4 regras pré-live foram reprovadas ou ficaram com amostra
+    insuficiente, com CLV negativo em todas e acerto igual ao que o mercado já dava.
+  - **Diário:** momento do alerta e da decisão ("escanteio aos 83'"), e valor por entrada em reais (só
+    exibição).
+  - **Redesenho, etapas 0 a 5** (plano de um agente de design):
+    - "Parar tudo" sempre visível;
+    - cores próprias de mandante e visitante;
+    - componentes base, toasts (sonner 2.0.8) e gráficos incrementais;
+    - navegação lateral e inferior;
+    - Ao vivo em lista e detalhe, com abas e o jogo na URL.
+    - **Faltam as etapas 6 a 10** (regras em tela própria, Diário com abas, Painel, busca e demais telas).
+  - **Catálogo de regras** a partir de pesquisa pública sobre CornerPro, InPlayGuru, Bet Angel, FootyStats e a
+    comunidade de traders. **Nenhum publica desempenho verificável.**
+    - **Mercados limite:** total do momento + 0,5, pelas escadas de linhas (gols e escanteios, jogo e 1º tempo).
+    - **Outros mercados:** cantos asiáticos (total + 1) e corrida aos N escanteios.
+    - **10 regras do catálogo:** janela curta, 3+ condições e uma entrada por jogo.
+    - **Modelos amplos de escanteio desligados.**
+    - **N de tentativas: 32.**
+    - **Escanteio pré-live nos 10 primeiros minutos:** precisa de odd pré-jogo desse mercado e do histórico de
+      escanteios por período, que ainda não temos.
+  - 480 testes no backend.
