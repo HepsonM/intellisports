@@ -373,3 +373,65 @@ def link(db: Session, match: Match, state: FixtureState, country: str) -> None:
         if exists is None:
             db.add(TeamAlias(source=SOURCE, country=country, alias=name, team_id=team_id))
     db.flush()
+
+
+# --- Plano e vencimento ----------------------------------------------------------------------------------------------
+
+PLAN_WARN_DAYS = 14  # o painel avisa a partir de 14 dias antes do fim da assinatura
+
+
+def parse_plan(body: Any) -> tuple[str | None, datetime | None, int | None]:
+    """(plano, fim da assinatura, limite do dia) da resposta do `/status`. O e-mail da conta não sai daqui."""
+    status = body.get("response") if isinstance(body, dict) else None
+    if not isinstance(status, dict):
+        return None, None, None
+    raw_sub, raw_req = status.get("subscription"), status.get("requests")
+    subscription: dict[str, Any] = raw_sub if isinstance(raw_sub, dict) else {}
+    requests: dict[str, Any] = raw_req if isinstance(raw_req, dict) else {}
+    end = None
+    raw = str(subscription.get("end") or "")[:10]
+    if raw:
+        try:
+            end = datetime.fromisoformat(raw).replace(tzinfo=UTC)
+        except ValueError:
+            end = None
+    limit = requests.get("limit_day")
+    return (
+        str(subscription.get("plan"))[:40] if subscription.get("plan") else None,
+        end,
+        int(limit) if isinstance(limit, int) else None,
+    )
+
+
+def refresh_plan(db: Session, api_key: str, now: datetime, fetch: Callable[..., HttpResponse] = get_json) -> str:
+    """Consulta o `/status` (não gasta cota) e grava plano e fim da assinatura. Sem commit de erro: só registra."""
+    try:
+        response = fetch(f"{BASE_URL}/status", headers={"x-apisports-key": api_key})
+    except HttpNetworkError:
+        raise ApiFootballError("network") from None
+    if response.status != 200:
+        raise ApiFootballError("rate_limited" if response.status == 429 else "unknown")
+    plan, end, limit = parse_plan(response.body)
+    row = db.get(SourceQuota, SOURCE) or SourceQuota(source=SOURCE)
+    row.plan_name, row.plan_end, row.plan_checked_at = plan, end, now
+    if limit:
+        row.limit_day = limit
+    db.merge(row)
+    db.commit()
+    days = (end.date() - now.date()).days if end else None
+    return f"plano {plan or '?'}" + (f", vence em {end:%d/%m/%Y} ({days} dias)" if end else "")
+
+
+def plan_view(db: Session, now: datetime) -> dict[str, Any]:
+    row = db.get(SourceQuota, SOURCE)
+    end = as_utc(row.plan_end) if row is not None and row.plan_end else None
+    days = (end.date() - now.date()).days if end else None
+    paid = paid_plan(db, now)
+    return {
+        "plan": row.plan_name if row else None,
+        "end": end.isoformat() if end else None,
+        "days_left": days,
+        "paid": paid,
+        "checked_at": as_utc(row.plan_checked_at).isoformat() if row and row.plan_checked_at else None,
+        "warn": paid is False or (days is not None and days <= PLAN_WARN_DAYS),
+    }

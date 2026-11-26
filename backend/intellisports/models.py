@@ -698,6 +698,10 @@ class SourceQuota(Base):
     remaining: Mapped[int | None] = mapped_column(Integer)
     limit_day: Mapped[int | None] = mapped_column(Integer)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Plano e fim da assinatura pelo `/status` (API-Football), para avisar antes de vencer (não renova sozinho).
+    plan_name: Mapped[str | None] = mapped_column(String(40))
+    plan_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    plan_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AlertRule(Base):
@@ -731,7 +735,7 @@ class AlertEvent(Base):
     # Mercado ao vivo no momento do disparo (odds ao vivo da API-Football, só estudo): para medir o que a regra teria
     # rendido. Sem odd naquele minuto (mercado travado ou sem foto recente), ficam vazios.
     side: Mapped[str | None] = mapped_column(String(4))
-    market: Mapped[str | None] = mapped_column(String(16))  # next_goal_side | over_main
+    market: Mapped[str | None] = mapped_column(String(32))  # next_goal_side | over_main | corners_asian_next...
     line: Mapped[float | None] = mapped_column(Double)
     odd: Mapped[float | None] = mapped_column(Double)
     fair: Mapped[float | None] = mapped_column(Double)  # chance pelo mercado, sem margem

@@ -15,6 +15,7 @@ O resultado de cada regra mostra acertos, odd média, chance que o mercado dava 
 unidade por alerta, sempre com o tamanho da amostra. Sem histórico minuto a minuto, não há backtest antigo.
 """
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -27,6 +28,8 @@ from sqlalchemy.orm import Session
 from intellisports.evaluation import settlement
 from intellisports.models import AlertEvent, AlertRule, LiveEvent, LiveOdds, LiveSnapshot, Match, Team, as_utc
 from intellisports.services import live_insights, notifications, odds_math, pressure
+
+logger = logging.getLogger("intellisports.alerts")
 
 FOLLOW_UP_MINUTES = 15
 WINDOW = 10
@@ -673,6 +676,20 @@ def evaluate(
     if created:
         db.commit()
     return created
+
+
+def evaluate_safely(
+    db: Session, user_id: uuid.UUID, match: Match, now: datetime, source: str = "api_football"
+) -> list[AlertEvent]:
+    """Avalia as regras sem derrubar a coleta: uma falha (ex.: um campo que o banco recusa) desfaz só os alertas
+    daquele jogo e fica no log. Em 26/11/2026 um mercado com nome maior que o campo derrubava o ciclo do coletor a cada
+    minuto (a regra tentava de novo porque o alerta nunca ficava gravado)."""
+    try:
+        return evaluate(db, user_id, match, now, source)
+    except Exception:
+        db.rollback()
+        logger.exception("falha ao avaliar as regras de alerta", extra={"match_id": match.id})
+        return []
 
 
 def _ladder_price(ladder: dict[str, Any] | None, line: float) -> tuple[float, float] | None:

@@ -31,6 +31,7 @@ from intellisports.models import Bankroll, DataImport, JobRun, Match, as_utc
 from intellisports.services import api_football, oddspapi, paper_betting
 from intellisports.services import football_data_co_uk as fd
 from intellisports.services import football_data_org as fdorg
+from intellisports.services.connections import API_FOOTBALL
 from intellisports.services.credentials import MissingCredentialError, load_secret
 from intellisports.services.data_import import store
 from intellisports.services.http import HttpNetworkError, HttpStatusError, get_bytes
@@ -49,6 +50,7 @@ CSV_EVERY = timedelta(hours=84)
 CSV_DELAY_SECONDS = 4.0
 LIVE_SCHEDULE_EVERY = timedelta(hours=6)  # 2 requisições da API-Football (hoje e amanhã)
 LAB_EVERY = timedelta(hours=20)
+PLAN_STATUS_EVERY = timedelta(hours=20)  # `/status` não gasta cota
 TEAM_HISTORY_EVERY = timedelta(hours=6)  # 1 requisição por time sem amostra, no máximo 1 por dia
 LAB_HOURS_UTC = range(7, 10)  # madrugada no Brasil e manhã na Europa: nenhum jogo coletado para atrasar
 FIXTURES_MAX_AGE_SECONDS = 12 * 3600
@@ -69,6 +71,7 @@ JOBS = (
     Job("live_schedule", "Agenda do ao vivo, 11 competições (API-Football Pro)", LIVE_SCHEDULE_EVERY),
     Job("lab", "Laboratório das regras de alerta (treino e validação)", LAB_EVERY),
     Job("team_history", "Jogos recentes dos times de copa (API-Football Pro)", TEAM_HISTORY_EVERY),
+    Job("plan_status", "Plano e vencimento da API-Football (aviso antes de vencer)", PLAN_STATUS_EVERY),
 )
 
 
@@ -248,6 +251,14 @@ def run_csv(
 # --- execução --------------------------------------------------------------------------------------------------------
 
 
+def run_plan_status(db: Session, settings: Settings, now: datetime) -> str:
+    try:
+        key = load_secret(db, settings, API_FOOTBALL)
+    except MissingCredentialError:
+        return "sem chave da API-Football"
+    return api_football.refresh_plan(db, key, now)
+
+
 def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
     """Roda as tarefas vencidas, uma de cada vez. Devolve os nomes das que rodaram."""
     ran = []
@@ -267,6 +278,8 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                 from intellisports.services import lab
 
                 detail = lab.run(db, now)
+            elif job.name == "plan_status":
+                detail = run_plan_status(db, settings, now)
             elif job.name == "team_history":
                 from intellisports.services import team_history
 

@@ -633,7 +633,7 @@ def poll_due(
     _state.backoff = _state.backoff_until = None
     for match in stored:
         for user_id in _alert_users(db):
-            alerts.evaluate(db, user_id, match, now, SOURCE)
+            alerts.evaluate_safely(db, user_id, match, now, SOURCE)
     _record(
         db, FEED_JOB, now, True, f"{len(stored)} fotos, {odds_stored} odds pré-jogo, {live_odds_stored} odds ao vivo"
     )

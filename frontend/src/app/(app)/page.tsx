@@ -229,11 +229,19 @@ function VerdictCard() {
 function Pending() {
   const onboarding = useQuery({ queryKey: ["onboarding"], queryFn: () => api<Onboarding>("/api/onboarding") });
   const sources = useQuery({ queryKey: ["connections"], queryFn: () => api<Connection[]>("/api/connections") });
+  const plan = useQuery({
+    queryKey: ["api-football-plan"],
+    queryFn: () =>
+      api<{ plan: string | null; end: string | null; days_left: number | null; paid: boolean | null; warn: boolean }>(
+        "/api/live/plan",
+      ),
+  });
+  const planWarn = plan.data?.warn ?? false;
   const steps = onboarding.data?.steps ?? [];
   const done = steps.filter((s) => s.completed).length;
   const broken = (sources.data ?? []).filter((c) => c.provider !== "anthropic" && c.status !== "connected");
   const showOnboarding = onboarding.data && onboarding.data.progress_pct < 100;
-  if (!showOnboarding && broken.length === 0) return null;
+  if (!showOnboarding && broken.length === 0 && !planWarn) return null;
   return (
     <div className="grid gap-4 md:grid-cols-2">
       {showOnboarding && (
@@ -247,6 +255,26 @@ function Pending() {
           <CardContent className="flex flex-col gap-3">
             <Progress value={onboarding.data.progress_pct} aria-label={`Progresso: ${onboarding.data.progress_pct}%`} />
             <SeeAll href="/onboarding">Continuar</SeeAll>
+          </CardContent>
+        </Card>
+      )}
+      {planWarn && plan.data && (
+        <Card className="border-warning/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Database className="text-warning size-4" aria-hidden="true" />
+              {plan.data.paid === false
+                ? "API-Football no plano grátis"
+                : `API-Football ${plan.data.plan ?? ""} vence em ${plan.data.days_left} dia(s)`}
+            </CardTitle>
+            <CardDescription>
+              {plan.data.paid === false
+                ? "Sem o plano pago, o coletor acompanha um jogo por vez e os protocolos (pressão v2, escanteio 10', pressão × odd) quase param de crescer."
+                : "A assinatura não renova sozinha. Sem ela, o coletor volta a um jogo por vez e os protocolos quase param de crescer."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SeeAll href="/configuracoes/conexoes">Conexões</SeeAll>
           </CardContent>
         </Card>
       )}

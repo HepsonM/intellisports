@@ -406,7 +406,7 @@ def poll_due(
                 ended.append(track.user_id)
         db.commit()
         for user_id in users:
-            alerts.evaluate(db, user_id, match, now, SOURCE)
+            alerts.evaluate_safely(db, user_id, match, now, SOURCE)
         for user_id in ended:
             notifications.notify(
                 db,

@@ -326,3 +326,25 @@ def test_parse_corner_race_and_first_half_corner_line():
     assert markets["corner_race"]["5"] == {"home": 2.875, "away": 4.333, "neither": 1.909}
     assert set(markets["corner_race"]) == {"5", "7"}
     assert markets["corners_ht"] == {"line": 3.5, "over": 1.725, "under": 2.075}
+
+
+def test_every_target_fits_the_market_column():
+    """O nome de todo mercado-alvo cabe no campo do alerta (antes, 16 caracteres derrubavam o coletor)."""
+    from typing import get_args
+
+    from intellisports.models import AlertEvent
+
+    width = AlertEvent.__table__.c.market.type.length
+    targets = get_args(alerts.RuleConfig.model_fields["target"].annotation)
+    assert targets and max(len(t) for t in targets) <= width
+
+
+def test_evaluate_safely_never_breaks_the_collector(game, monkeypatch):
+    factory, user_id, match_id = game
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("campo recusado pelo banco")
+
+    monkeypatch.setattr(alerts, "evaluate", broken)
+    with factory() as db:
+        assert alerts.evaluate_safely(db, user_id, db.get(Match, match_id), KICKOFF + timedelta(minutes=70)) == []

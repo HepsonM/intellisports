@@ -980,3 +980,13 @@ def early_corners_view(db: DbDep, _: UserDep) -> dict[str, Any]:
 
     items = early_corners.rows(db)
     return {"summary": early_corners.summary(items), "rows": [r.__dict__ for r in items]}
+
+
+@router.get("/plan")
+def plan(db: DbDep, _: UserDep) -> dict[str, Any]:
+    """Plano da API-Football e dias até o fim da assinatura (o Painel avisa a partir de 14 dias)."""
+    from datetime import UTC, datetime
+
+    from intellisports.services import api_football as af
+
+    return af.plan_view(db, datetime.now(UTC))

@@ -239,7 +239,7 @@ def poll(
     snapshot = store_state(db, match, state, now)
     track_polled(db, track, state, now)
     db.commit()
-    alerts.evaluate(db, track.user_id, match, now, API_FOOTBALL_SOURCE)
+    alerts.evaluate_safely(db, track.user_id, match, now, API_FOOTBALL_SOURCE)
     return snapshot
 
 

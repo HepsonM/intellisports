@@ -653,7 +653,14 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Diário em 26/11:** 39 entradas decididas em 16 regras, acerto 41% contra 56% do mercado sem margem, −13,6
     unidades. Amostra pequena demais; ajustes de valor (variações, +N) e desligamento por 100 entradas ficam para
     quando houver dados.
-  - 501 testes no backend.
+  - **Incidente às 18:39 de Brasília:** o campo do mercado no alerta tinha 16 caracteres e `corners_asian_next`
+    não cabia; a regra tentava gravar a cada minuto e derrubava o resto do ciclo do coletor (alertas dos outros jogos
+    e o registro da coleta; as fotos já estavam gravadas). Corrigido: campo com 32 (migração 0023), teste de que todo
+    mercado cabe, e `alerts.evaluate_safely` isola a avaliação por jogo. Também a migração 0022 entrou depois do código
+    e o quadro ao vivo deu erro por alguns minutos (aplicar migração antes de salvar o modelo!).
+  - **Aviso de vencimento da API-Football** (tarefa `plan_status`, 1×/dia, `/status` sem cota; migração 0022): o
+    Painel avisa a partir de 14 dias antes do fim da assinatura (25/12/2026) ou se o plano voltar ao grátis.
+  - 505 testes no backend.
   - **Catálogo de regras** a partir de pesquisa pública sobre CornerPro, InPlayGuru, Bet Angel, FootyStats e a
     comunidade de traders. **Nenhum publica desempenho verificável.**
     - **Mercados limite:** total do momento + 0,5, pelas escadas de linhas (gols e escanteios, jogo e 1º tempo).
