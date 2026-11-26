@@ -8,8 +8,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { TeamLogo } from "@/components/explore/parts";
 import { BANKROLL_KEY } from "@/components/kill-switch";
 import { api } from "@/lib/api";
+import type { ClubItem } from "@/lib/explore";
 import { LEAGUE_NAMES } from "@/lib/football";
 import { NAV_GROUPS } from "@/lib/nav";
 import { usePrefs } from "@/lib/stores";
@@ -29,6 +31,13 @@ export function CommandMenu() {
   const router = useRouter();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const clubs = useQuery({
+    queryKey: ["explore", "search", search.trim().toLowerCase()],
+    queryFn: () => api<ClubItem[]>(`/api/explore/search?q=${encodeURIComponent(search.trim())}`),
+    enabled: open && search.trim().length >= 2,
+    staleTime: 60_000,
+  });
   const { theme, toggleTheme, toggleColorblind } = usePrefs();
   const board = useQuery({
     queryKey: ["live-board"],
@@ -57,6 +66,7 @@ export function CommandMenu() {
 
   function run(action: () => void) {
     setOpen(false);
+    setSearch("");
     action();
   }
 
@@ -81,6 +91,8 @@ export function CommandMenu() {
               <Search className="text-muted-foreground size-4" aria-hidden="true" />
               <Command.Input
                 autoFocus
+                value={search}
+                onValueChange={setSearch}
                 placeholder="Tela, time ou ação..."
                 className="h-12 w-full bg-transparent text-sm outline-none"
               />
@@ -109,6 +121,21 @@ export function CommandMenu() {
                   ))}
                 </Command.Group>
               )}
+              {(clubs.data ?? []).length > 0 && (
+                <Command.Group heading="Clubes" className={GROUP}>
+                  {clubs.data!.map((c) => (
+                    <Command.Item
+                      key={c.id}
+                      value={`clube ${c.name} ${search}`}
+                      onSelect={() => run(() => router.push(`/clubes?id=${c.id}`))}
+                      className={ITEM}
+                    >
+                      <TeamLogo apiId={c.api_id} name={c.name} size={18} />
+                      {c.name}
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
               {NAV_GROUPS.map((group) => (
                 <Command.Group key={group.title} heading={group.title} className={GROUP}>
                   {group.items.map((item) => {
@@ -128,6 +155,14 @@ export function CommandMenu() {
                 </Command.Group>
               ))}
               <Command.Group heading="Ações" className={GROUP}>
+                <Command.Item
+                  value="buscar jogador perfil"
+                  onSelect={() => run(() => router.push("/jogadores"))}
+                  className={ITEM}
+                >
+                  <Search className="size-4" aria-hidden="true" />
+                  Buscar jogador
+                </Command.Item>
                 <Command.Item
                   value="regras de alerta nova regra"
                   onSelect={() => run(() => router.push("/ao-vivo/regras"))}

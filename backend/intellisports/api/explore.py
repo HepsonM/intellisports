@@ -1,0 +1,339 @@
+"""Menus de navegação: competições, clubes e jogadores (descrição; nada vira sinal)."""
+
+from datetime import datetime, timedelta
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import APIRouter, Query, status
+from pydantic import BaseModel
+from sqlalchemy import func, or_, select
+
+from intellisports.api.deps import DbDep, SettingsDep, UserDep, fail
+from intellisports.models import Match, Team, as_utc
+from intellisports.services import api_football, explore
+from intellisports.services.explore import COMPETITIONS, ORDER, ExploreError
+
+router = APIRouter(prefix="/api/explore", tags=["explore"])
+
+_ERRORS = {
+    "no_key": "Cadastre a chave da API-Football em Configurações > Conexões para ver estes dados.",
+    "quota_reserve": "A cota do dia da API-Football está na reserva: tente amanhã.",
+    "quota_exhausted": "A cota do dia da API-Football acabou: tente amanhã.",
+    "rate_limited": "A API-Football pediu uma pausa. Tente de novo em alguns minutos.",
+    "plan": "O plano atual da API-Football não cobre estes dados.",
+    "invalid_key": "A API-Football recusou a chave. Confira em Configurações > Conexões.",
+    "network": "Não foi possível falar com a API-Football. Verifique a internet.",
+}
+
+
+def _message(code: str) -> str:
+    return _ERRORS.get(code, "A API-Football devolveu um erro inesperado. Tente mais tarde.")
+
+
+class GameView(BaseModel):
+    match_id: int
+    league: str
+    kickoff_utc: datetime
+    status: str
+    home: str
+    away: str
+    home_id: int
+    away_id: int
+    home_api_id: int | None
+    away_api_id: int | None
+    home_goals: int | None
+    away_goals: int | None
+
+
+def _games(db: DbDep, matches: list[Match]) -> list[GameView]:
+    ids = {m.home_team_id for m in matches} | {m.away_team_id for m in matches}
+    teams = {t.id: t for t in db.scalars(select(Team).where(Team.id.in_(ids)))} if ids else {}
+    return [
+        GameView(
+            match_id=m.id,
+            league=m.league,
+            kickoff_utc=as_utc(m.kickoff_utc),
+            status=m.status,
+            home=teams[m.home_team_id].name,
+            away=teams[m.away_team_id].name,
+            home_id=m.home_team_id,
+            away_id=m.away_team_id,
+            home_api_id=teams[m.home_team_id].api_football_id,
+            away_api_id=teams[m.away_team_id].api_football_id,
+            home_goals=m.home_goals,
+            away_goals=m.away_goals,
+        )
+        for m in matches
+    ]
+
+
+# --- Competições -----------------------------------------------------------------------------------------------------
+
+
+class CompetitionSummary(BaseModel):
+    code: str
+    name: str
+    country: str
+    api_id: int
+    season: str
+    games_played: int
+    live_now: int
+    next_kickoff: datetime | None
+
+
+@router.get("/competitions")
+def competitions(db: DbDep, _: UserDep) -> list[CompetitionSummary]:
+    now = explore.now_utc()
+    out = []
+    for code in ORDER:
+        league = COMPETITIONS[code]
+        season = explore.db_season(league)
+        played = db.scalar(
+            select(func.count())
+            .select_from(Match)
+            .where(Match.league == code, Match.season == season, Match.status == "finished")
+        )
+        live_now = db.scalar(
+            select(func.count()).select_from(Match).where(Match.league == code, Match.status == "live")
+        )
+        upcoming = db.scalar(
+            select(func.min(Match.kickoff_utc)).where(
+                Match.league == code, Match.kickoff_utc > now, Match.status == "scheduled"
+            )
+        )
+        out.append(
+            CompetitionSummary(
+                code=code,
+                name=league.name,
+                country=league.country,
+                api_id=api_football.FEED_LEAGUE_IDS[code],
+                season=season,
+                games_played=int(played or 0),
+                live_now=int(live_now or 0),
+                next_kickoff=as_utc(upcoming) if upcoming else None,
+            )
+        )
+    return out
+
+
+class StandingView(BaseModel):
+    group: str
+    rank: int
+    team: str
+    team_id: int | None
+    api_team_id: int
+    played: int
+    win: int
+    draw: int
+    lose: int
+    goals_for: int
+    goals_against: int
+    points: int
+    form: str
+    description: str
+
+
+class CompetitionDetail(BaseModel):
+    summary: CompetitionSummary
+    numbers: dict[str, float | int | None]
+    standings: list[StandingView]
+    standings_error: str | None
+    upcoming: list[GameView]
+    results: list[GameView]
+
+
+@router.get("/competitions/{code}")
+def competition(code: str, db: DbDep, settings: SettingsDep, user: UserDep) -> CompetitionDetail:
+    if code not in COMPETITIONS:
+        fail(status.HTTP_404_NOT_FOUND, "competition_not_found", "Competição não encontrada.")
+    league = COMPETITIONS[code]
+    now = explore.now_utc()
+    summary = next(c for c in competitions(db, user) if c.code == code)
+    standings: list[StandingView] = []
+    error = None
+    try:
+        path = f"/standings?league={api_football.FEED_LEAGUE_IDS[code]}&season={explore.api_season(league)}"
+        rows = explore.parse_standings(explore.cached(db, settings, "standings", path, now))
+        for r in rows:
+            team = explore.team_by_api(db, r.api_team_id, r.team, code)
+            standings.append(StandingView(team_id=team.id if team else None, **r.__dict__))
+        db.commit()
+    except ExploreError as e:
+        error = _message(e.code)
+    upcoming = db.scalars(
+        select(Match)
+        .where(Match.league == code, Match.kickoff_utc > now - timedelta(hours=3), Match.status != "finished")
+        .order_by(Match.kickoff_utc)
+        .limit(20)
+    ).all()
+    results = db.scalars(
+        select(Match)
+        .where(Match.league == code, Match.status == "finished", Match.home_goals.is_not(None))
+        .order_by(Match.kickoff_utc.desc())
+        .limit(20)
+    ).all()
+    return CompetitionDetail(
+        summary=summary,
+        numbers=explore.season_numbers(explore._finished(db, code, explore.db_season(league))),
+        standings=standings,
+        standings_error=error if not standings else None,
+        upcoming=_games(db, list(upcoming)),
+        results=_games(db, list(results)),
+    )
+
+
+# --- Clubes ----------------------------------------------------------------------------------------------------------
+
+
+class ClubItem(BaseModel):
+    id: int
+    name: str
+    api_id: int | None
+
+
+class ClubGroup(BaseModel):
+    code: str
+    name: str
+    clubs: list[ClubItem]
+
+
+@router.get("/clubs")
+def clubs(db: DbDep, _: UserDep) -> list[ClubGroup]:
+    groups = []
+    for code in ORDER:
+        league = COMPETITIONS[code]
+        season = explore.db_season(league)
+        ids = (
+            select(Match.home_team_id)
+            .where(Match.league == code, Match.season == season)
+            .union(select(Match.away_team_id).where(Match.league == code, Match.season == season))
+        )
+        teams = db.scalars(select(Team).where(Team.id.in_(ids)).order_by(Team.name)).all()
+        groups.append(
+            ClubGroup(
+                code=code,
+                name=league.name,
+                clubs=[ClubItem(id=t.id, name=t.name, api_id=t.api_football_id) for t in teams],
+            )
+        )
+    return groups
+
+
+class FormGameView(BaseModel):
+    kickoff_utc: datetime
+    competition: str
+    home: bool
+    opponent: str
+    goals_for: int
+    goals_against: int
+    result: str
+    match_id: int | None
+
+
+class SquadPlayerView(BaseModel):
+    id: int
+    name: str
+    age: int | None
+    number: int | None
+    position: str
+
+
+class ClubDetail(BaseModel):
+    id: int
+    name: str
+    country: str
+    api_id: int | None
+    competitions: list[str]
+    recent: list[FormGameView]
+    home: dict[str, Any]
+    away: dict[str, Any]
+    upcoming: list[GameView]
+    squad: list[SquadPlayerView]
+    squad_error: str | None
+
+
+@router.get("/clubs/{team_id}")
+def club(team_id: int, db: DbDep, settings: SettingsDep, _: UserDep) -> ClubDetail:
+    team = db.get(Team, team_id)
+    if team is None:
+        fail(status.HTTP_404_NOT_FOUND, "club_not_found", "Clube não encontrado.")
+    now = explore.now_utc()
+    played = db.scalars(
+        select(Match.league)
+        .where(or_(Match.home_team_id == team_id, Match.away_team_id == team_id), Match.league.in_(list(COMPETITIONS)))
+        .distinct()
+    ).all()
+    upcoming = db.scalars(
+        select(Match)
+        .where(
+            or_(Match.home_team_id == team_id, Match.away_team_id == team_id),
+            Match.kickoff_utc > now - timedelta(hours=3),
+            Match.status != "finished",
+        )
+        .order_by(Match.kickoff_utc)
+        .limit(6)
+    ).all()
+    squad: list[SquadPlayerView] = []
+    squad_error = None
+    if team.api_football_id is None:
+        squad_error = (
+            "Elenco disponível quando o clube aparecer na agenda do ao vivo (o código dele ainda não é conhecido)."
+        )
+    else:
+        try:
+            items = explore.cached(db, settings, "squad", f"/players/squads?team={team.api_football_id}", now)
+            squad = [SquadPlayerView(**p.__dict__) for p in explore.parse_squad(items)]
+        except ExploreError as e:
+            squad_error = _message(e.code)
+    return ClubDetail(
+        id=team.id,
+        name=team.name,
+        country=team.country,
+        api_id=team.api_football_id,
+        competitions=[c for c in ORDER if c in played],
+        recent=[FormGameView(result=g.result, **g.__dict__) for g in explore.recent_games(db, team_id, now)],
+        home=explore.side_frequencies(db, team_id, True, now),
+        away=explore.side_frequencies(db, team_id, False, now),
+        upcoming=_games(db, list(upcoming)),
+        squad=squad,
+        squad_error=squad_error,
+    )
+
+
+# --- Jogadores e busca -----------------------------------------------------------------------------------------------
+
+
+@router.get("/players/search")
+def player_search(
+    db: DbDep, settings: SettingsDep, _: UserDep, q: str = Query(min_length=3, max_length=40)
+) -> list[dict[str, Any]]:
+    try:
+        items = explore.cached(
+            db, settings, "search", f"/players/profiles?search={quote(q.strip().lower())}", explore.now_utc()
+        )
+    except ExploreError as e:
+        fail(status.HTTP_502_BAD_GATEWAY, f"api_football_{e.code}", _message(e.code))
+    return explore.parse_search(items)[:30]
+
+
+@router.get("/players/{player_id}")
+def player(player_id: int, db: DbDep, settings: SettingsDep, _: UserDep) -> dict[str, Any]:
+    now = explore.now_utc()
+    try:
+        path = f"/players?id={player_id}&season={explore.PLAYER_SEASON}"
+        data = explore.parse_player(explore.cached(db, settings, "player", path, now))
+    except ExploreError as e:
+        fail(status.HTTP_502_BAD_GATEWAY, f"api_football_{e.code}", _message(e.code))
+    if data is None:
+        fail(status.HTTP_404_NOT_FOUND, "player_not_found", "Jogador sem números nesta temporada.")
+    for row in data["competitions"]:
+        team = db.scalar(select(Team).where(Team.api_football_id == row["api_team_id"]).limit(1))
+        row["team_id"] = team.id if team else None
+    return data
+
+
+@router.get("/search")
+def search(db: DbDep, _: UserDep, q: str = Query(min_length=2, max_length=40)) -> list[ClubItem]:
+    """Clubes do banco pelo nome (para a busca Ctrl+K). Não gasta cota."""
+    teams = db.scalars(select(Team).where(Team.name.ilike(f"%{q.strip()}%")).order_by(Team.name).limit(12)).all()
+    return [ClubItem(id=t.id, name=t.name, api_id=t.api_football_id) for t in teams]

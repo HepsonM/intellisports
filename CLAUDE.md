@@ -615,7 +615,18 @@ Wizard com barra de progresso, progresso salvo por usuário:
     sem contar o mesmo jogo duas vezes.
   - **Primeira execução:** 17 times, 260 jogos. A amostra dos jogos da Liga Europa das 20:00 UTC passou de 0 para
     8–10 por lado; nenhuma regra pré-live disparou (condições não atingidas, ex.: odd abaixo do mínimo).
-  - 484 testes no backend.
+  - **Menus Competições, Clubes e Jogadores** (`services/explore.py`, `api/explore.py`, migração 0021), pedidos
+    pelo usuário:
+    - **Competições:** as 11, com classificação, próximos jogos, resultados e médias da temporada;
+    - **Clubes:** forma, frequências em casa e fora, próximos jogos, últimos jogos de todas as competições e elenco
+      com fotos;
+    - **Jogadores:** busca pelo nome e perfil com os números da temporada por competição; o cartão do jogador no
+      Ao vivo leva ao perfil, e a busca Ctrl+K acha clubes.
+    - **Custo:** banco grátis; a API-Football só quando a tela abre, com cache em `api_cache` (classificação 3 h,
+      elenco 7 dias, jogador 12 h, busca 7 dias). Sem cota, mostra o último cache.
+    - **Pendente (decisão do usuário):** times das ligas só de pesquisa (ex.: "Besiktas" da Süper Lig) e os criados
+      pelo ao vivo nas copas ("Beşiktaş") são registros separados; juntá-los mexe em dados.
+  - 489 testes no backend.
   - **Catálogo de regras** a partir de pesquisa pública sobre CornerPro, InPlayGuru, Bet Angel, FootyStats e a
     comunidade de traders. **Nenhum publica desempenho verificável.**
     - **Mercados limite:** total do momento + 0,5, pelas escadas de linhas (gols e escanteios, jogo e 1º tempo).

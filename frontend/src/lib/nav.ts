@@ -12,9 +12,12 @@ import {
   Newspaper,
   NotebookPen,
   Radio,
+  Shield,
   ShieldCheck,
   ShieldHalf,
   Signal,
+  Trophy,
+  Users,
   Wallet,
 } from "lucide-react";
 
@@ -38,6 +41,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/diario", label: "Diário de entradas", short: "Diário", icon: NotebookPen },
       { href: "/banca", label: "Banca", icon: Wallet },
       { href: "/apostas", label: "Sinais e apostas", short: "Sinais", icon: Signal },
+    ],
+  },
+  {
+    title: "Futebol",
+    items: [
+      { href: "/competicoes", label: "Competições", icon: Trophy },
+      { href: "/clubes", label: "Clubes", icon: Shield },
+      { href: "/jogadores", label: "Jogadores", icon: Users },
     ],
   },
   {

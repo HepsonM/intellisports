@@ -810,3 +810,16 @@ class JobRun(Base):
     last_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ok: Mapped[bool] = mapped_column(Boolean)
     detail: Mapped[str] = mapped_column(Text, default="")
+
+
+class ApiCache(Base):
+    """Respostas da API-Football guardadas para os menus (classificação, elenco, jogador, busca).
+
+    Cada consulta paga é feita uma vez e reaproveitada até vencer (`fetched_at` + validade definida no serviço).
+    """
+
+    __tablename__ = "api_cache"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[list[Any]] = mapped_column(JSON, default=list)

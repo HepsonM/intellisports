@@ -2,6 +2,7 @@
 
 import { Popover } from "@base-ui/react/popover";
 import { X } from "lucide-react";
+import Link from "next/link";
 
 import type { LivePlayer, MatchLive } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -172,6 +173,11 @@ function PlayerMoment({ p, data }: { p: LivePlayer; data: MatchLive }) {
           </ul>
         )}
       </div>
+      {data.source === "api_football" && (
+        <Link href={`/jogadores?id=${p.player_id}`} className="text-primary text-sm font-medium hover:underline">
+          Ver o perfil e os números da temporada →
+        </Link>
+      )}
       <p className="text-muted-foreground text-[11px]">
         Números da fonte do jogo, com cerca de 1 minuto de atraso. Chutes por jogador vêm da diferença entre fotos
         seguidas. Descrição do momento, não sinal.
