@@ -47,7 +47,7 @@ from intellisports.models import (
     TeamAlias,
     as_utc,
 )
-from intellisports.services import alerts, api_football, live, notifications, odds_math, prelive
+from intellisports.services import alerts, api_football, live, notifications, odds_math, prelive, team_history
 from intellisports.services.connections import API_FOOTBALL
 from intellisports.services.credentials import MissingCredentialError, load_secret
 from intellisports.services.http import HttpResponse, get_json
@@ -251,6 +251,7 @@ def run_schedule(db: Session, settings: Settings, now: datetime, fetch: Callable
             try:
                 with db.begin_nested():
                     counts[upsert_fixture(db, code, state)] += 1
+                    team_history.learn_ids(db, state)
             except (IntegrityError, ValueError):
                 counts["unlinked"] += 1
         db.commit()

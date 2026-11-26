@@ -6,6 +6,7 @@ Tarefas (cada uma grava a última execução em `job_runs`, mostrada na tela Obs
   apostas no papel.
 - `closing` (uma vez por dia, depois das 06:00 UTC, só nas ligas com jogos novos): fechamento da Pinnacle pela
   OddsPapi. Gasta 1 requisição da cota mensal por liga; o histórico de cada jogo é grátis (5,5 s entre chamadas).
+- `team_history` (a cada 6 horas, plano pago): últimos 20 jogos dos times de copa sem amostra no banco.
 - `csv` (a cada 3 dias e meio): temporada atual do football-data.co.uk (fechamento da Betfair e da média,
   estatísticas). 5 downloads, um a cada 4 s.
 
@@ -48,6 +49,7 @@ CSV_EVERY = timedelta(hours=84)
 CSV_DELAY_SECONDS = 4.0
 LIVE_SCHEDULE_EVERY = timedelta(hours=6)  # 2 requisições da API-Football (hoje e amanhã)
 LAB_EVERY = timedelta(hours=20)
+TEAM_HISTORY_EVERY = timedelta(hours=6)  # 1 requisição por time sem amostra, no máximo 1 por dia
 LAB_HOURS_UTC = range(7, 10)  # madrugada no Brasil e manhã na Europa: nenhum jogo coletado para atrasar
 FIXTURES_MAX_AGE_SECONDS = 12 * 3600
 SETTLE_AFTER = timedelta(hours=3)  # o histórico da OddsPapi só atende jogos encerrados há 3 h
@@ -66,6 +68,7 @@ JOBS = (
     Job("csv", "CSVs da temporada atual (football-data.co.uk)", CSV_EVERY),
     Job("live_schedule", "Agenda do ao vivo, 11 competições (API-Football Pro)", LIVE_SCHEDULE_EVERY),
     Job("lab", "Laboratório das regras de alerta (treino e validação)", LAB_EVERY),
+    Job("team_history", "Jogos recentes dos times de copa (API-Football Pro)", TEAM_HISTORY_EVERY),
 )
 
 
@@ -264,6 +267,10 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                 from intellisports.services import lab
 
                 detail = lab.run(db, now)
+            elif job.name == "team_history":
+                from intellisports.services import team_history
+
+                detail = team_history.run(db, settings, now)
             else:
                 detail = run_csv(db, now)
             record(db, job.name, now, True, detail)

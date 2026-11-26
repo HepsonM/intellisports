@@ -93,6 +93,8 @@ class FixtureState:
     stats: dict[str, dict[str, float]] = field(default_factory=dict)
     events: list[FixtureEvent] = field(default_factory=list)
     season: int = 0  # ano de início da temporada na fonte (2026 = 2026/27 na Europa)
+    home_id: int = 0  # código dos times na fonte (histórico dos times de copa)
+    away_id: int = 0
 
 
 def _number(value: Any) -> float | None:
@@ -226,6 +228,8 @@ def parse_fixture(item: dict[str, Any]) -> FixtureState:
         stats=stats,
         events=events,
         season=int((item.get("league") or {}).get("season") or 0),
+        home_id=int(home_id or 0),
+        away_id=int((teams.get("away") or {}).get("id") or 0),
     )
 
 

@@ -605,6 +605,17 @@ Wizard com barra de progresso, progresso salvo por usuário:
       - coluna do jogo fixa nas Frequências;
       - passos do onboarding em faixa no celular;
       - busca no glossário.
+- **26/11/2026, Ao vivo detalhado e histórico dos times de copa:**
+  - **Ao vivo:** toque no jogador abre o cartão do momento (números, nota, lances com minuto); linha do tempo de
+    eventos com ícones; campo em pé no celular.
+  - **Histórico dos times de copa** (`services/team_history.py`, migração 0020, tarefa `team_history` a cada 6 h):
+    a agenda grava o código de cada time na API-Football; times das próximas 48 h sem 10 jogos em casa ou fora no
+    banco recebem os últimos 20 jogos de qualquer competição (`team_games`, gols dos 90 minutos), no máximo uma
+    busca por dia, com 1,5 s entre chamadas. A tabela de frequências e o pré-live completam a amostra com eles,
+    sem contar o mesmo jogo duas vezes.
+  - **Primeira execução:** 17 times, 260 jogos. A amostra dos jogos da Liga Europa das 20:00 UTC passou de 0 para
+    8–10 por lado; nenhuma regra pré-live disparou (condições não atingidas, ex.: odd abaixo do mínimo).
+  - 484 testes no backend.
   - **Catálogo de regras** a partir de pesquisa pública sobre CornerPro, InPlayGuru, Bet Angel, FootyStats e a
     comunidade de traders. **Nenhum publica desempenho verificável.**
     - **Mercados limite:** total do momento + 0,5, pelas escadas de linhas (gols e escanteios, jogo e 1º tempo).

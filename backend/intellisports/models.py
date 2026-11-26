@@ -104,6 +104,34 @@ class Team(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     country: Mapped[str] = mapped_column(String(40))
     name: Mapped[str] = mapped_column(String(100))
+    # Código do time na API-Football, aprendido pela agenda do ao vivo (para buscar o histórico de times de copa).
+    api_football_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    # Última busca dos jogos recentes do time na API-Football (no máximo uma por dia).
+    history_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TeamGame(Base):
+    """Jogo recente de um time, de qualquer competição, pela API-Football.
+
+    Completa a amostra da tabela de frequências e das regras pré-live quando o time não tem jogos suficientes no
+    banco (times de copa de fora das ligas coletadas). Gols do tempo normal (90 minutos), como nos mercados.
+    """
+
+    __tablename__ = "team_games"
+    __table_args__ = (UniqueConstraint("team_id", "fixture_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    fixture_id: Mapped[int] = mapped_column(Integer)
+    kickoff_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    is_home: Mapped[bool] = mapped_column(Boolean)
+    goals_for: Mapped[int] = mapped_column(SmallInteger)
+    goals_against: Mapped[int] = mapped_column(SmallInteger)
+    ht_for: Mapped[int | None] = mapped_column(SmallInteger)
+    ht_against: Mapped[int | None] = mapped_column(SmallInteger)
+    competition: Mapped[str] = mapped_column(String(80))
+    opponent: Mapped[str] = mapped_column(String(100))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class TeamAlias(Base):

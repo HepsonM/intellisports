@@ -17,12 +17,12 @@ de pré-registro e do Avaliador, como qualquer outra (regras 6 e 7).
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, aliased
 
-from intellisports.models import Match, Team, as_utc
+from intellisports.models import Match, Team, TeamGame, as_utc
 from intellisports.services.leagues import LEAGUES
 from intellisports.services.odds_math import fair_probabilities
 from intellisports.services.the_odds_api import latest_book
@@ -78,7 +78,18 @@ class LeagueAverage:
     over_2_5: float | None
 
 
-def _outcomes(m: Match) -> dict[str, bool | None]:
+@dataclass(frozen=True)
+class PastGame:
+    """Jogo passado do ponto de vista do confronto de hoje (mandante de hoje em casa, visitante de hoje fora)."""
+
+    kickoff_utc: datetime
+    home_goals: int | None
+    away_goals: int | None
+    home_goals_ht: int | None
+    away_goals_ht: int | None
+
+
+def _outcomes(m: Match | PastGame) -> dict[str, bool | None]:
     """Resultado de cada mercado num jogo passado.
 
     Os jogos da amostra são do mandante de hoje **em casa** e do visitante de hoje **fora**: em ambos, "o mandante
@@ -99,9 +110,14 @@ def _outcomes(m: Match) -> dict[str, bool | None]:
     }
 
 
-def _recent(db: Session, team_id: int, home: bool, before: datetime) -> list[Match]:
+SAME_GAME = timedelta(hours=6)  # jogo do banco e da API-Football com horários tão próximos: é o mesmo jogo
+
+
+def _recent(db: Session, team_id: int, home: bool, before: datetime) -> list[Match | PastGame]:
+    """Últimos 10 jogos do time em casa (ou fora) antes do apito: os do banco e, para completar, os jogos de outras
+    competições trazidos da API-Football (`team_games`; times de copa). Um mesmo jogo nunca conta duas vezes."""
     column = Match.home_team_id if home else Match.away_team_id
-    return list(
+    games: list[Match | PastGame] = list(
         db.scalars(
             select(Match)
             .where(
@@ -115,6 +131,27 @@ def _recent(db: Session, team_id: int, home: bool, before: datetime) -> list[Mat
             .limit(GAMES_PER_SIDE)
         )
     )
+    if len(games) >= GAMES_PER_SIDE:
+        return games
+    known_ids = {m.api_football_id for m in games if isinstance(m, Match) and m.api_football_id}
+    known_times = [as_utc(m.kickoff_utc) for m in games]
+    extra = db.scalars(
+        select(TeamGame)
+        .where(TeamGame.team_id == team_id, TeamGame.is_home.is_(home), TeamGame.kickoff_utc < before)
+        .order_by(TeamGame.kickoff_utc.desc())
+        .limit(GAMES_PER_SIDE * 2)
+    )
+    for g in extra:
+        kickoff = as_utc(g.kickoff_utc)
+        if g.fixture_id in known_ids or any(abs(kickoff - t) < SAME_GAME for t in known_times):
+            continue
+        # Em casa: a favor = mandante. Fora: a favor = visitante.
+        hg, ag = (g.goals_for, g.goals_against) if home else (g.goals_against, g.goals_for)
+        hh, ah = (g.ht_for, g.ht_against) if home else (g.ht_against, g.ht_for)
+        games.append(PastGame(kickoff, hg, ag, hh, ah))
+        known_times.append(kickoff)
+    games.sort(key=lambda m: as_utc(m.kickoff_utc), reverse=True)
+    return games[:GAMES_PER_SIDE]
 
 
 def _market(book: dict[tuple[str, str, float], dict[str, float]] | None) -> dict[str, tuple[float, float]]:
