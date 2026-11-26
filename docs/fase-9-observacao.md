@@ -259,3 +259,62 @@ Decisão do usuário: só a API-Football (nenhuma fonte paga nova); índice e al
   minuto; cada variação nova soma no N (`rule_explorations`).
 - **Laboratório adaptativo** (`services/lab.py`): variações → treino no passado → 3 candidatas congeladas → validação
   só em jogos novos → aprovação com correção pelos candidatos → promoção. Protocolo congelado com hash por ciclo.
+
+## 12. Pré-live, catálogo de regras, redesenho e menus de navegação (26/11/2026)
+
+- **Regras pré-live** (`services/prelive.py`) e **backtest oficial** (`services/prelive_backtest.py`, ~14.900 jogos
+  europeus desde 2016/17): as 4 regras-modelo foram reprovadas ou ficaram sem amostra; CLV negativo em todas.
+- **Catálogo de regras** a partir de pesquisa pública (CornerPro, InPlayGuru, Bet Angel, FootyStats): mercados limite,
+  cantos asiáticos e corrida aos N escanteios; janelas curtas (32'–intervalo, 81'–fim). Nenhuma fonte publica
+  desempenho verificável. N = 32 depois do catálogo.
+- **Redesenho em 11 etapas** (plano de um agente de design): navegação lateral e inferior, "Parar tudo" sempre visível,
+  Ao vivo em lista e detalhe, regras em tela própria, Diário e demais telas em abas na URL, Painel, busca Ctrl+K,
+  esqueletos de carregamento, cartões no celular.
+- **Ao vivo detalhado:** toque no jogador abre o cartão do momento (números, nota, lances com minuto e link para o
+  perfil); linha do tempo de eventos com ícones e intervalo; campo em pé no celular.
+- **Menus Competições, Clubes e Jogadores** (`services/explore.py`, `api/explore.py`, migração 0021): classificação,
+  jogos e médias por competição; forma, frequências, jogos e elenco por clube; busca e perfil de jogador. Banco grátis;
+  API-Football só quando a tela abre, com cache (`api_cache`: classificação 3 h, elenco 7 dias, jogador 12 h, busca
+  7 dias).
+
+## 13. Qualidade da coleta ao vivo (26/11/2026)
+
+- **Histórico dos times de copa** (`services/team_history.py`, migração 0020, tarefa `team_history` a cada 6 h): times
+  das próximas 48 h sem 10 jogos em casa ou fora no banco recebem os últimos 20 jogos de qualquer competição (gols dos
+  90 minutos). Frequências e pré-live completam a amostra sem contar o mesmo jogo duas vezes. Na Liga Europa de 26/11,
+  a amostra passou de 0 para 8–10 jogos por time.
+- **Times duplicados:** o coletor das copas só procurava par nas 5 ligas; 11 clubes viraram registro "World" duplicado
+  (Beşiktaş, Benfica, PSG, Sporting...). Juntados com autorização do usuário (`scripts/merge_cup_teams.py`); a busca de
+  par passou a incluir França, Holanda, Portugal e Turquia.
+- **Jogo interrompido:** os estados INT e SUSP eram tratados como encerrados e o coletor desistia do jogo (Beşiktaş ×
+  Hapoel parou no minuto 39; voltou no 85 depois da correção). Agora são pausa: o coletor continua perguntando, sem
+  gravar a foto da pausa.
+- **Eventos seguem a fonte:** o coletor só acrescentava eventos; gol anulado e substituição renumerada ficavam no banco
+  (7 de 23 jogos com gols a mais que o placar, o que contaminaria o teste da pressão e a medição das regras de gol).
+  Agora a lista da fonte manda; os 23 jogos foram ressincronizados (`scripts/resync_live_events.py`: 125 eventos
+  retirados). Gol que a fonte retira sem pôr outro do mesmo time a até 3 minutos vira "gol anulado" (tipo VAR, não
+  conta como gol) e aparece na linha do tempo.
+- **Gol contra:** a API-Football põe o lance do lado do time beneficiado (o jogador é do outro time).
+- **Escanteios omitidos:** a fonte tira o campo de escanteios das fotos enquanto está zerado; com as outras
+  estatísticas presentes, a ausência vale 0 (os alertas já tratavam assim).
+
+## 14. Escanteio nos 10 primeiros minutos (26/11/2026)
+
+- **Coleta** (sem custo extra, na consulta de odds pré-jogo ~1 h antes do apito): mercado "Corners. total between 0
+  and 10m" (mais/menos 0,5; quase só a Bet365 cota, margem ~7%) e as linhas de escanteios da Pinnacle no jogo e no 1º
+  tempo.
+- **Resultado** pelas fotos minuto a minuto (`services/early_corners.py`); escanteio na virada do minuto 10 ou fotos
+  faltando no começo = indefinido, fora da conta. Nos 23 jogos já gravados antes da coleta da odd: saiu escanteio até
+  os 10' em 10 de 21.
+- **Estimativa independente:** λ (escanteios esperados no jogo) pela linha mais equilibrada da Pinnacle sem margem
+  (Poisson); chance de pelo menos um até os 10' = 1 − e^(−m·λ·10/90).
+- **Cartão descritivo** na tela Frequências.
+- **Protocolo pré-registrado pelo usuário em 26/11/2026, 17:55 de Brasília** (código `cabf7634`,
+  `services/early_corners_protocol.py`, aba "Escanteio 10'" da Observação). **N de tentativas: 33.**
+  - calibração nos primeiros 100 jogos válidos, sem apostas: fator m que iguala a média das estimativas à frequência
+    real (sem isso, o ritmo uniforme puxaria sempre para o "mais");
+  - teste nos 300 jogos seguintes: 1 unidade no lado em que a estimativa difere da chance da casa sem margem em 5
+    pontos ou mais, à odd média gravada;
+  - aprovação: lucro médio por aposta > 0, teste t unilateral p < 0,05, com 100+ apostas; resultado escondido até
+    fechar a amostra e congelado depois; prazo 31/05/2027 (senão, inconclusivo);
+  - sem CLV: só uma odd por jogo nesse mercado.
