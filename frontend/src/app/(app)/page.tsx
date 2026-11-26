@@ -1,62 +1,178 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Database, LineChart, Wallet } from "lucide-react";
+import { ArrowRight, Database, LayoutDashboard, NotebookPen, Radio, Scale, Wallet } from "lucide-react";
 import Link from "next/link";
 
 import { FixturesCard } from "@/components/fixtures-card";
-import { StatusStrip } from "@/components/status-strip";
 import { useBankroll } from "@/components/kill-switch";
-import { ErrorState, LoadingState } from "@/components/states";
+import { Callout } from "@/components/patterns/callout";
+import { StatusPill } from "@/components/patterns/status-pill";
+import { EmptyState, ErrorState } from "@/components/states";
+import { StatusStrip } from "@/components/status-strip";
 import { Term } from "@/components/term";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api, formatBrl } from "@/lib/api";
-import type { Connection, Onboarding } from "@/lib/types";
+import { LEAGUE_NAMES } from "@/lib/football";
+import type { Connection, LiveBoard, Onboarding } from "@/lib/types";
 
-function OnboardingCard() {
-  const query = useQuery({ queryKey: ["onboarding"], queryFn: () => api<Onboarding>("/api/onboarding") });
-  if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
-  const done = query.data.steps.filter((s) => s.completed).length;
+function SeeAll({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Começando do zero</CardTitle>
-        <CardDescription>
-          {done} de {query.data.steps.length} passos concluídos.
-        </CardDescription>
+    <Link href={href} className="text-primary inline-flex items-center gap-1 text-sm font-medium hover:underline">
+      {children} <ArrowRight className="size-4" aria-hidden="true" />
+    </Link>
+  );
+}
+
+/** Os jogos com mais pressão agora (mesma consulta do quadro ao vivo: o cache é compartilhado). */
+function LiveNow() {
+  const query = useQuery({
+    queryKey: ["live-board"],
+    queryFn: () => api<LiveBoard>("/api/live/board"),
+    refetchInterval: 30_000,
+  });
+  const live = (query.data?.rows ?? [])
+    .filter((r) => r.status === "live")
+    .sort(
+      (a, b) =>
+        Math.max(...(b.pressure_now ?? [0, 0])) - Math.max(...(a.pressure_now ?? [0, 0])) ||
+        (a.minute ?? 0) - (b.minute ?? 0),
+    );
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <div>
+          <CardTitle className="flex items-center gap-2">
+            <Radio className="text-primary size-4" aria-hidden="true" /> Ao vivo agora
+          </CardTitle>
+          <CardDescription>
+            {live.length ? `${live.length} jogo(s) rolando, os de mais pressão primeiro.` : "Jogos das 11 competições."}
+          </CardDescription>
+        </div>
+        <SeeAll href="/ao-vivo">Ver todos</SeeAll>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <Progress value={query.data.progress_pct} aria-label={`Progresso: ${query.data.progress_pct}%`} />
-        <Link href="/onboarding" className="text-primary text-sm font-medium underline underline-offset-4">
-          Continuar o onboarding
-        </Link>
+      <CardContent>
+        {query.isPending && (
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-12" />
+            ))}
+          </div>
+        )}
+        {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
+        {query.data && live.length === 0 && (
+          <EmptyState icon={Radio} title="Nenhum jogo rolando agora">
+            {query.data.rows.some((r) => r.status === "scheduled")
+              ? "Há jogos começando nas próximas horas: veja em Ao vivo."
+              : "Os jogos das competições coletadas aparecem aqui assim que começam."}
+          </EmptyState>
+        )}
+        {live.length > 0 && (
+          <ul className="divide-y">
+            {live.slice(0, 5).map((r) => {
+              const p = r.pressure_now ?? [0, 0];
+              return (
+                <li key={r.match_id}>
+                  <Link
+                    href={`/ao-vivo?jogo=${r.match_id}`}
+                    className="hover:bg-muted/50 grid grid-cols-[3rem_1fr_5rem] items-center gap-3 rounded-lg px-1 py-2 text-sm"
+                  >
+                    <span className="text-primary text-xs font-semibold tabular-nums">
+                      {r.period === "HT" ? "Int" : `${r.minute ?? "–"}'`}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="flex justify-between gap-2">
+                        <span className="truncate">{r.home}</span>
+                        <span key={`h${r.home_goals}`} className="flash px-0.5 font-semibold tabular-nums">
+                          {r.home_goals ?? "–"}
+                        </span>
+                      </span>
+                      <span className="flex justify-between gap-2">
+                        <span className="truncate">{r.away}</span>
+                        <span key={`a${r.away_goals}`} className="flash px-0.5 font-semibold tabular-nums">
+                          {r.away_goals ?? "–"}
+                        </span>
+                      </span>
+                      <span className="text-muted-foreground text-[11px]">{LEAGUE_NAMES[r.league] ?? r.league}</span>
+                    </span>
+                    <span className="flex flex-col gap-1.5" aria-label={`Pressão ${p[0]} contra ${p[1]}`}>
+                      {(["home", "away"] as const).map((side, i) => (
+                        <span key={side} className="bg-muted h-1.5 overflow-hidden rounded-full">
+                          <span
+                            className={`block h-full rounded-full transition-[width] duration-500 ${side === "home" ? "bg-home" : "bg-away"}`}
+                            style={{ width: `${Math.min(100, p[i])}%` }}
+                          />
+                        </span>
+                      ))}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </CardContent>
     </Card>
   );
 }
 
-function SourcesCard() {
-  const query = useQuery({ queryKey: ["connections"], queryFn: () => api<Connection[]>("/api/connections") });
-  if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
-  const data = query.data.filter((c) => c.provider !== "anthropic");
-  const connected = data.filter((c) => c.status === "connected").length;
+type RecentEntry = {
+  id: number;
+  at: string;
+  rule: string;
+  home: string;
+  away: string;
+  minute: number;
+  score: string;
+  status: string;
+  profit: number | null;
+};
+
+/** As entradas mais recentes do Diário (alertas disparados), com o resultado. */
+function RecentEntries() {
+  const query = useQuery({
+    queryKey: ["journal"],
+    queryFn: () => api<{ entries: RecentEntry[] }>("/api/live/journal"),
+    refetchInterval: 60_000,
+  });
+  const entries = query.data?.entries.slice(0, 6) ?? [];
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2">
-          <Database className="text-primary size-4" aria-hidden="true" /> Fontes de dados
+          <NotebookPen className="text-primary size-4" aria-hidden="true" /> Entradas recentes
         </CardTitle>
-        <CardDescription>
-          {connected} de {data.length} conectadas e testadas.
-        </CardDescription>
+        <SeeAll href="/diario">Diário</SeeAll>
       </CardHeader>
       <CardContent>
-        <Link href="/configuracoes/conexoes" className="text-primary text-sm font-medium underline underline-offset-4">
-          Gerenciar conexões
-        </Link>
+        {query.isPending && (
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-10" />
+            ))}
+          </div>
+        )}
+        {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
+        {query.data && entries.length === 0 && (
+          <EmptyState title="Nenhuma entrada ainda">As regras de alerta disparam nos jogos ao vivo.</EmptyState>
+        )}
+        {entries.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {entries.map((e) => (
+              <li key={e.id} className="flex items-start justify-between gap-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{e.rule.replace(/^(Modelo|Catálogo) · /, "")}</span>
+                  <span className="text-muted-foreground block truncate text-xs">
+                    {e.home} × {e.away} · {e.minute > 0 ? `${e.minute}'` : "antes do apito"}
+                  </span>
+                </span>
+                <StatusPill status={e.status} />
+              </li>
+            ))}
+          </ul>
+        )}
       </CardContent>
     </Card>
   );
@@ -64,70 +180,117 @@ function SourcesCard() {
 
 function BankrollCard() {
   const query = useBankroll();
-  if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
-  const b = query.data;
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="flex items-center gap-2">
+          <Wallet className="text-primary size-4" aria-hidden="true" /> <Term id="banca-ficticia">Banca fictícia</Term>
+        </CardTitle>
+        <SeeAll href="/banca">Banca</SeeAll>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-1">
+        {query.isPending && <Skeleton className="h-16" />}
+        {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
+        {query.data && (
+          <>
+            <p className="font-heading text-3xl font-semibold tabular-nums">{formatBrl(query.data.balance)}</p>
+            <p className="text-muted-foreground text-sm">
+              Inicial {formatBrl(query.data.initial)} · {query.data.open_bets} aberta(s) ·{" "}
+              {query.data.can_bet ? "Agente de Risco liberado" : "Agente de Risco bloqueando"}
+            </p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function VerdictCard() {
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Wallet className="text-primary size-4" aria-hidden="true" /> <Term id="banca-ficticia">Banca fictícia</Term>
+          <Scale className="text-primary size-4" aria-hidden="true" /> Veredito honesto
         </CardTitle>
-        <CardDescription>
-          {b.can_bet ? "Agente de Risco liberado." : "Agente de Risco bloqueando apostas novas."} {b.open_bets}{" "}
-          aposta(s) aberta(s), {b.settled_bets} liquidada(s).
-        </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        <p className="font-heading text-3xl font-semibold tabular-nums">{formatBrl(b.balance)}</p>
-        <p className="text-muted-foreground text-sm">
-          Inicial {formatBrl(b.initial)} · lucro {formatBrl(b.profit)}
-        </p>
-        <Link href="/banca" className="text-primary text-sm font-medium underline underline-offset-4">
-          Abrir a banca
-        </Link>
+      <CardContent className="flex flex-col gap-2 text-sm">
+        <Callout tone="honest" title="Até agora, nenhum valor provado.">
+          Elo, Dixon-Coles e o meta-modelo erram mais que a <Term id="odd-fechamento">odd de fechamento</Term> sem{" "}
+          <Term id="margem">margem</Term>; o contexto da tabela não se repetiu; as 4 regras pré-live foram reprovadas em
+          10 temporadas. As regras ao vivo ainda estão juntando amostra. O que não prova valor fica desligado.
+        </Callout>
+        <SeeAll href="/avaliacao">Ver os testes</SeeAll>
       </CardContent>
     </Card>
+  );
+}
+
+/** Onboarding e fontes só aparecem quando há algo pendente. */
+function Pending() {
+  const onboarding = useQuery({ queryKey: ["onboarding"], queryFn: () => api<Onboarding>("/api/onboarding") });
+  const sources = useQuery({ queryKey: ["connections"], queryFn: () => api<Connection[]>("/api/connections") });
+  const steps = onboarding.data?.steps ?? [];
+  const done = steps.filter((s) => s.completed).length;
+  const broken = (sources.data ?? []).filter((c) => c.provider !== "anthropic" && c.status !== "connected");
+  const showOnboarding = onboarding.data && onboarding.data.progress_pct < 100;
+  if (!showOnboarding && broken.length === 0) return null;
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {showOnboarding && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Começando do zero</CardTitle>
+            <CardDescription>
+              {done} de {steps.length} passos concluídos.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <Progress value={onboarding.data.progress_pct} aria-label={`Progresso: ${onboarding.data.progress_pct}%`} />
+            <SeeAll href="/onboarding">Continuar</SeeAll>
+          </CardContent>
+        </Card>
+      )}
+      {broken.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Database className="text-warning size-4" aria-hidden="true" /> Fontes com pendência
+            </CardTitle>
+            <CardDescription>{broken.map((c) => c.provider).join(", ")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SeeAll href="/configuracoes/conexoes">Conexões</SeeAll>
+          </CardContent>
+        </Card>
+      )}
+    </div>
   );
 }
 
 export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading text-2xl font-semibold">Painel</h1>
-        <p className="text-muted-foreground">
-          Jogos do dia, probabilidades do modelo contra o mercado e a <Term id="banca-ficticia">banca fictícia</Term>.
-          As áreas aparecem à medida que as fases ficam prontas.
-        </p>
-      </div>
+      <header>
+        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
+          <LayoutDashboard className="text-primary size-6" aria-hidden="true" /> Painel
+        </h1>
+        <p className="text-muted-foreground text-sm">O que está acontecendo agora e como está o estudo.</p>
+      </header>
       <StatusStrip />
-      <div className="grid gap-4 md:grid-cols-2">
-        <OnboardingCard />
-        <SourcesCard />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <LiveNow />
+        <RecentEntries />
       </div>
-      <FixturesCard />
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <LineChart className="text-primary size-4" aria-hidden="true" /> Modelo × mercado
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-muted-foreground flex flex-col gap-2 text-sm">
-            <p>
-              <strong className="text-foreground">Até agora, nenhum valor.</strong> Elo e Dixon-Coles erram mais que a{" "}
-              <Term id="odd-fechamento">odd de fechamento</Term> sem <Term id="margem">margem</Term>; o contexto da
-              tabela não se repetiu fora da amostra; e o meta-modelo (mercado + modelos) empatou com o mercado de sexta,
-              com CLV negativo onde apostou. Por isso não há sinais: o que não prova valor fica desligado.
-            </p>
-            <Link href="/avaliacao" className="text-primary font-medium underline underline-offset-4">
-              Ver os testes na Avaliação
-            </Link>
-          </CardContent>
-        </Card>
-        <BankrollCard />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <FixturesCard />
+        </div>
+        <div className="flex flex-col gap-4">
+          <BankrollCard />
+          <VerdictCard />
+        </div>
       </div>
+      <Pending />
     </div>
   );
 }
