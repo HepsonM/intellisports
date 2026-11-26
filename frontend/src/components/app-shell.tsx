@@ -1,122 +1,100 @@
 "use client";
 
-import { Contrast, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
 
 import { KillSwitch } from "@/components/kill-switch";
 import { NotificationBell } from "@/components/notification-bell";
 import { ResponsibleBanner } from "@/components/responsible-banner";
-import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
-import { useAuth, usePrefs } from "@/lib/stores";
+import { BottomNav } from "@/components/shell/mobile-nav";
+import { NavGroups } from "@/components/shell/nav-links";
+import { UserMenu } from "@/components/shell/user-menu";
+import { currentItem } from "@/lib/nav";
+import { usePrefs } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
-const NAV = [
-  { href: "/", label: "Painel" },
-  { href: "/ao-vivo", label: "Ao vivo" },
-  { href: "/diario", label: "Diário de entradas" },
-  { href: "/frequencias", label: "Frequências" },
-  { href: "/apostas", label: "Sinais e apostas" },
-  { href: "/banca", label: "Banca" },
-  { href: "/observacao", label: "Observação" },
-  { href: "/noticias", label: "Notícias" },
-  { href: "/dados", label: "Dados" },
-  { href: "/avaliacao", label: "Avaliação" },
-  { href: "/onboarding", label: "Começando do zero" },
-  { href: "/aprendizado", label: "Aprendizado" },
-  { href: "/jogo-responsavel", label: "Jogo responsável" },
-  { href: "/configuracoes/conexoes", label: "Conexões" },
-  { href: "/configuracoes/notificacoes", label: "Notificações" },
-  { href: "/configuracoes/seguranca", label: "Segurança" },
-];
-
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const { theme, colorblind, toggleTheme, toggleColorblind } = usePrefs();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  async function logout() {
-    await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    useAuth.getState().setAccessToken(null);
-    router.replace("/login");
-  }
-
+function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <header className="bg-rail flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 sm:px-5">
-        <Link href="/" className="font-heading text-xl font-semibold">
+    <Link
+      href="/"
+      className="font-heading shrink-0 text-xl font-semibold tracking-tight"
+      aria-label="IntelliSports.AI, painel"
+    >
+      {compact ? (
+        <>
+          I<span className="text-primary">S</span>
+        </>
+      ) : (
+        <>
           Intelli<span className="text-primary">Sports</span>
           <span className="text-muted-foreground">.AI</span>
-        </Link>
-        {/* No celular e em telas médias, o menu abre num botão; em telas largas, fica à vista. */}
-        <Button
-          variant="outline"
-          className="h-11 xl:hidden"
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-expanded={menuOpen}
-          aria-controls="menu-principal"
-        >
-          {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />} Menu
-        </Button>
-        <nav
-          id="menu-principal"
-          aria-label="Principal"
-          className={cn(
-            "order-last w-full grid-cols-2 gap-1 sm:grid-cols-3 xl:order-none xl:flex xl:w-auto xl:flex-wrap",
-            menuOpen ? "grid" : "hidden xl:flex",
-          )}
-        >
-          {NAV.map((item) => {
-            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMenuOpen(false)}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center rounded-lg px-3 text-sm font-medium",
-                  active ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <span className="bg-accent-soft text-primary rounded-full px-3 py-1 text-xs font-semibold">
-            Banca fictícia
-          </span>
-          <KillSwitch />
-          <NotificationBell />
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Usar tema claro" : "Usar tema escuro"}
-          >
-            {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            onClick={toggleColorblind}
-            aria-pressed={colorblind}
-            aria-label="Cores para daltonismo (azul e laranja)"
-          >
-            <Contrast aria-hidden="true" />
-          </Button>
-          <Button variant="ghost" size="icon-lg" onClick={logout} aria-label="Sair">
-            <LogOut aria-hidden="true" />
-          </Button>
+        </>
+      )}
+    </Link>
+  );
+}
+
+/**
+ * Casca do app.
+ * - Computador (lg+): barra lateral com as telas em grupos (recolhível, escolha salva) e topo fixo.
+ * - Celular: topo fixo compacto e barra inferior com as 4 telas principais + "Mais".
+ * - O "Parar tudo" fica no topo fixo em todos os tamanhos: nunca sai da tela ao rolar (regra 4).
+ */
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const collapsed = usePrefs((s) => s.sidebarCollapsed);
+  const toggleSidebar = usePrefs((s) => s.toggleSidebar);
+  const here = currentItem(pathname);
+
+  return (
+    <div className="flex min-h-full flex-1">
+      <aside
+        className={cn(
+          "bg-rail sticky top-0 hidden h-dvh shrink-0 flex-col border-r transition-[width] duration-200 lg:flex",
+          collapsed ? "w-16" : "w-60",
+        )}
+      >
+        <div className={cn("flex h-14 items-center border-b", collapsed ? "justify-center" : "px-4")}>
+          <Logo compact={collapsed} />
         </div>
-      </header>
-      <ResponsibleBanner />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-5">{children}</main>
+        <nav aria-label="Principal" className="flex-1 overflow-y-auto px-2 py-3">
+          <NavGroups collapsed={collapsed} />
+        </nav>
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label={collapsed ? "Abrir a barra lateral" : "Recolher a barra lateral"}
+          className="text-muted-foreground hover:text-foreground flex h-11 items-center justify-center gap-2 border-t text-xs"
+        >
+          {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          {!collapsed && "Recolher"}
+        </button>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="bg-rail/95 supports-[backdrop-filter]:bg-rail/80 sticky top-0 z-30 border-b backdrop-blur">
+          <div className="flex h-14 items-center gap-2 px-3 sm:px-5">
+            <div className="lg:hidden">
+              <Logo compact />
+            </div>
+            <p className="min-w-0 truncate text-sm font-medium">{here?.label ?? "IntelliSports.AI"}</p>
+            <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+              <span className="bg-accent-soft text-primary hidden rounded-full px-3 py-1 text-xs font-semibold sm:inline">
+                Banca fictícia
+              </span>
+              <KillSwitch compact />
+              <NotificationBell />
+              <div className="hidden lg:block">
+                <UserMenu />
+              </div>
+            </div>
+          </div>
+          <ResponsibleBanner />
+        </header>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 pb-24 sm:px-5 lg:pb-8">{children}</main>
+      </div>
+      <BottomNav />
     </div>
   );
 }

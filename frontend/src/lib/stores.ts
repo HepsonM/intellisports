@@ -21,6 +21,8 @@ type PrefsState = {
   // Diário: valor de cada entrada simulada só para exibir o lucro em reais (null = em unidades).
   entryStake: number | null;
   setEntryStake: (value: number | null) => void;
+  sidebarCollapsed: boolean;
+  toggleSidebar: () => void;
 };
 
 export const usePrefs = create<PrefsState>()(
@@ -32,6 +34,8 @@ export const usePrefs = create<PrefsState>()(
       toggleColorblind: () => set((s) => ({ colorblind: !s.colorblind })),
       entryStake: null,
       setEntryStake: (entryStake) => set({ entryStake }),
+      sidebarCollapsed: false,
+      toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
     }),
     { name: "is-prefs" },
   ),

@@ -23,7 +23,7 @@ export function useBankroll() {
  * "Parar tudo" (kill switch), sempre visível no topo. Parar é um clique; retomar pede confirmação,
  * porque parar deve ser fácil e voltar, deliberado.
  */
-export function KillSwitch() {
+export function KillSwitch({ compact = false }: { compact?: boolean }) {
   const client = useQueryClient();
   const bankroll = useBankroll();
   const [confirming, setConfirming] = useState(false);
@@ -47,7 +47,8 @@ export function KillSwitch() {
     return (
       <Button
         variant="destructive"
-        className="h-11"
+        className={compact ? "h-9 px-3" : "h-11"}
+        aria-label="Parar tudo: para todas as apostas no papel na hora"
         onClick={() => toggle.mutate(true)}
         disabled={toggle.isPending}
         title={
@@ -56,25 +57,40 @@ export function KillSwitch() {
             : "Para todas as apostas no papel na hora"
         }
       >
-        <OctagonX aria-hidden="true" /> Parar tudo
+        <OctagonX aria-hidden="true" />
+        {compact ? (
+          <>
+            <span className="sm:hidden">Parar</span>
+            <span className="hidden sm:inline">Parar tudo</span>
+          </>
+        ) : (
+          "Parar tudo"
+        )}
         {unknown && <span className="size-1.5 rounded-full bg-current opacity-60" aria-label="estado desconhecido" />}
       </Button>
     );
   }
   return (
     <div className="flex items-center gap-2" role="status">
-      <span className="bg-down/15 text-down rounded-full px-3 py-1 text-xs font-semibold">Tudo parado</span>
+      <span className="bg-down/15 text-down rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap">
+        Tudo parado
+      </span>
       {confirming ? (
         <>
-          <Button variant="outline" className="h-11" onClick={() => toggle.mutate(false)} disabled={toggle.isPending}>
+          <Button
+            variant="outline"
+            className={compact ? "h-9" : "h-11"}
+            onClick={() => toggle.mutate(false)}
+            disabled={toggle.isPending}
+          >
             Confirmar retomada
           </Button>
-          <Button variant="ghost" className="h-11" onClick={() => setConfirming(false)}>
+          <Button variant="ghost" className={compact ? "h-9" : "h-11"} onClick={() => setConfirming(false)}>
             Cancelar
           </Button>
         </>
       ) : (
-        <Button variant="outline" className="h-11" onClick={() => setConfirming(true)}>
+        <Button variant="outline" className={compact ? "h-9" : "h-11"} onClick={() => setConfirming(true)}>
           <Play aria-hidden="true" /> Retomar
         </Button>
       )}
