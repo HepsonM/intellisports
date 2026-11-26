@@ -883,6 +883,27 @@ export type EarlyCornersSection = {
   } | null;
 };
 
+export type PressureOddsSection = {
+  registered: boolean;
+  registered_at?: string;
+  protocol_hash?: string;
+  protocol: Record<string, unknown>;
+  target?: number;
+  games?: number;
+  collected?: number;
+  ready?: boolean;
+  result?: {
+    entries: number;
+    won: number;
+    hit_rate: number | null;
+    market_prob: number | null;
+    roi: number | null;
+    roi_ci: [number, number] | null;
+    p_value: number | null;
+    verdict: "approved" | "rejected" | "inconclusive";
+  } | null;
+};
+
 export type ObservationReport = {
   generated_at: string;
   final: boolean;
@@ -892,6 +913,7 @@ export type ObservationReport = {
   pressure: PressureSection;
   pressure_v2?: PressureV2Section;
   early_corners?: EarlyCornersSection;
+  pressure_odds?: PressureOddsSection;
   alerts: AlertRuleReport[];
 };
 

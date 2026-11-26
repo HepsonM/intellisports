@@ -641,6 +641,7 @@ def report(db: Session, obs: Observation, now: datetime, final: bool = False) ->
         "pressure": pressure_section(db, obs, now, final),
         "pressure_v2": pressure_v2_section(db, obs.user_id, now),
         "early_corners": _early_corners_section(db, obs.user_id, now),
+        "pressure_odds": _pressure_odds_section(db, obs.user_id, now),
         "alerts": alerts_section(db, obs),
     }
 
@@ -649,6 +650,12 @@ def _early_corners_section(db: Session, user_id: uuid.UUID, now: datetime) -> di
     from intellisports.services import early_corners_protocol  # tardia: o protocolo usa este módulo
 
     return early_corners_protocol.section(db, user_id, now)
+
+
+def _pressure_odds_section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
+    from intellisports.services import pressure_odds_protocol  # tardia: o protocolo usa este módulo
+
+    return pressure_odds_protocol.section(db, user_id, now)
 
 
 def finish(db: Session, obs: Observation, now: datetime) -> dict[str, Any]:

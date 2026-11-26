@@ -5,6 +5,7 @@ import { CheckCircle2, CircleAlert, Clock, Eye, Lock } from "lucide-react";
 import { Suspense, useState } from "react";
 
 import { EarlyCornersProtocolCard } from "@/components/observation/early-corners-protocol";
+import { PressureOddsProtocolCard } from "@/components/observation/pressure-odds-protocol";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -527,6 +528,7 @@ function ObservationContent() {
             <TabsPanel value="pressao" className="flex flex-col gap-4">
               <PressureCard section={report.pressure} />
               {report.pressure_v2 && <PressureV2Card section={report.pressure_v2} />}
+              {report.pressure_odds && <PressureOddsProtocolCard section={report.pressure_odds} />}
             </TabsPanel>
             <TabsPanel value="regras">
               <Card>
