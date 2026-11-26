@@ -1,9 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Lock } from "lucide-react";
+import { Check, GraduationCap, Lock } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { LOCKED_SUMMARY, STEP_CONTENT } from "@/components/onboarding/steps";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -47,19 +48,29 @@ export default function OnboardingPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <h1 className="font-heading text-2xl font-semibold">Começando do zero</h1>
-        <p className="text-muted-foreground">
-          De &quot;nunca apostei&quot; até &quot;sei ler um sinal, o tamanho da aposta e o CLV&quot;. Os passos
-          bloqueados são liberados à medida que as fases ficam prontas.
-        </p>
+        <PageHeader
+          icon={GraduationCap}
+          title="Começando do zero"
+          summary="Do “nunca apostei” a ler um sinal, o tamanho da aposta e o CLV."
+          about={
+            <>
+              De &quot;nunca apostei&quot; até &quot;sei ler um sinal, o tamanho da aposta e o CLV&quot;. Os passos
+              bloqueados são liberados à medida que as fases ficam prontas.
+            </>
+          }
+        />
         <Progress value={progress_pct} aria-label={`Progresso: ${progress_pct}%`} />
         <p className="text-muted-foreground text-sm">
           {steps.filter((s) => s.completed).length} de {steps.length} passos concluídos ({progress_pct}%)
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-4">
-        <nav aria-label="Passos" className="flex flex-[1_1_240px] flex-col gap-1 self-start">
+      {/* No celular, os passos viram uma faixa que rola para o lado; a partir do md, uma lista ao lado do conteúdo. */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-start">
+        <nav
+          aria-label="Passos"
+          className="-mx-1 flex [scrollbar-width:none] gap-1 overflow-x-auto px-1 pb-1 md:mx-0 md:w-64 md:shrink-0 md:flex-col md:overflow-visible md:p-0"
+        >
           {steps.map((s) => (
             <button
               key={s.id}
@@ -67,7 +78,7 @@ export default function OnboardingPage() {
               onClick={() => move.mutate(s.id)}
               aria-current={s.id === step.id ? "step" : undefined}
               className={cn(
-                "flex min-h-11 items-center gap-3 rounded-lg px-3 text-left text-sm",
+                "flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-sm md:shrink",
                 s.id === step.id ? "bg-card font-semibold" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -80,7 +91,7 @@ export default function OnboardingPage() {
               >
                 {s.completed ? <Check className="size-3.5" /> : s.available ? s.id : <Lock className="size-3" />}
               </span>
-              <span>
+              <span className={cn("whitespace-nowrap md:whitespace-normal", s.id !== step.id && "max-md:sr-only")}>
                 {s.title}
                 {s.completed && <span className="sr-only"> (concluído)</span>}
                 {!s.available && <span className="block text-xs">Fase {s.phase}</span>}
@@ -89,7 +100,7 @@ export default function OnboardingPage() {
           ))}
         </nav>
 
-        <Card className="min-w-0 flex-[999_1_560px]">
+        <Card className="min-w-0 flex-1">
           <CardContent className="flex flex-col gap-6">
             <div>
               <p className="text-muted-foreground text-sm">

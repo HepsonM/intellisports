@@ -1,8 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
+import { Database } from "lucide-react";
+
+import { PageHeader } from "@/components/patterns/page-header";
 import { ChartGuide } from "@/components/chart-guide";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -12,6 +15,8 @@ import { api } from "@/lib/api";
 import { BOOKMAKER_NAMES, LEAGUE_NAMES, LEAGUE_ORDER, MARKET_NAMES } from "@/lib/football";
 import type { MarginRow, SeasonCoverage, SourceCheck } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { useUrlTab } from "@/lib/use-url-tab";
 
 const BOOKMAKERS = ["pinnacle", "betfair_exchange", "bet365", "market_avg"];
 const MARKETS = ["1x2", "ou", "ah"];
@@ -259,7 +264,18 @@ function SourceCheckCard() {
   );
 }
 
+const TABS = ["margens", "conferencia", "cobertura"] as const;
+
 export default function DataPage() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <DataContent />
+    </Suspense>
+  );
+}
+
+function DataContent() {
+  const [tab, setTab] = useUrlTab("/dados", TABS, "margens");
   const coverage = useQuery({
     queryKey: ["data-coverage"],
     queryFn: () => api<SeasonCoverage[]>("/api/data/coverage"),
@@ -269,66 +285,82 @@ export default function DataPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading text-2xl font-semibold">Dados</h1>
-        <p className="text-muted-foreground">
-          O histórico importado do football-data.co.uk: resultados, estatísticas e odds com a{" "}
-          <Term id="odd-fechamento">odd de fechamento</Term>. É a base do backtest e do baseline do mercado.
-        </p>
-      </div>
+      <PageHeader
+        icon={Database}
+        title="Dados"
+        summary="Cobertura, margens e conferência das fontes de dados."
+        about={
+          <>
+            O histórico importado do football-data.co.uk: resultados, estatísticas e odds com a{" "}
+            <Term id="odd-fechamento">odd de fechamento</Term>. É a base do backtest e do baseline do mercado.
+          </>
+        }
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <Term id="margem">Margem</Term> medida das casas
-          </CardTitle>
-          <CardDescription>
-            Média da soma das probabilidades implícitas menos 100%, em todos os jogos com o mercado completo. Só odds do
-            football-data.co.uk.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {margins.isPending && <LoadingState />}
-          {margins.isError && <ErrorState message={margins.error.message} onRetry={() => margins.refetch()} />}
-          {margins.data && margins.data.length === 0 && <EmptyState title="Nenhuma odd importada ainda" />}
-          {margins.data && margins.data.length > 0 && (
-            <>
-              <h3 className="font-medium">No fechamento</h3>
-              <MarginTable rows={margins.data} phase="closing" />
-              <h3 className="font-medium">No pré-fechamento (sexta ou terça à tarde)</h3>
-              <MarginTable rows={margins.data} phase="pre_closing" />
-            </>
-          )}
-          <ChartGuide title="Como ler esta tabela">
-            <p>
-              Cada número é o &quot;imposto&quot; médio cobrado naquele mercado. Com margem de 5%, quem aposta sem
-              vantagem perde, em média, cerca de 5% do que aposta.
-            </p>
-            <p>
-              A <Term id="casa-afiada">Pinnacle</Term> costuma ter a menor margem. A{" "}
-              <Term id="exchange">Betfair Exchange</Term> aparece perto de zero porque o preço é entre apostadores; a
-              comissão sobre o lucro (2–5%) não está no número. A média do mercado mostra o que uma casa típica cobra.
-            </p>
-          </ChartGuide>
-        </CardContent>
-      </Card>
-
-      <SourceCheckCard />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Cobertura por temporada</CardTitle>
-          <CardDescription>
-            Percentual dos jogos disputados com cada informação. Em vermelho, menos de 90%. O fechamento da Pinnacle vem
-            do football-data.co.uk até janeiro de 2026 e da OddsPapi a partir de 13/01/2026.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {coverage.isPending && <LoadingState />}
-          {coverage.isError && <ErrorState message={coverage.error.message} onRetry={() => coverage.refetch()} />}
-          {coverage.data && <CoverageTable rows={coverage.data} />}
-        </CardContent>
-      </Card>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTab value="margens">Margens</TabsTab>
+          <TabsTab value="conferencia">Conferência das fontes</TabsTab>
+          <TabsTab value="cobertura">Cobertura</TabsTab>
+        </TabsList>
+        <TabsPanel value="margens">
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <Term id="margem">Margem</Term> medida das casas
+              </CardTitle>
+              <CardDescription>
+                Média da soma das probabilidades implícitas menos 100%, em todos os jogos com o mercado completo. Só
+                odds do football-data.co.uk.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              {margins.isPending && <LoadingState />}
+              {margins.isError && <ErrorState message={margins.error.message} onRetry={() => margins.refetch()} />}
+              {margins.data && margins.data.length === 0 && <EmptyState title="Nenhuma odd importada ainda" />}
+              {margins.data && margins.data.length > 0 && (
+                <>
+                  <h3 className="font-medium">No fechamento</h3>
+                  <MarginTable rows={margins.data} phase="closing" />
+                  <h3 className="font-medium">No pré-fechamento (sexta ou terça à tarde)</h3>
+                  <MarginTable rows={margins.data} phase="pre_closing" />
+                </>
+              )}
+              <ChartGuide title="Como ler esta tabela">
+                <p>
+                  Cada número é o &quot;imposto&quot; médio cobrado naquele mercado. Com margem de 5%, quem aposta sem
+                  vantagem perde, em média, cerca de 5% do que aposta.
+                </p>
+                <p>
+                  A <Term id="casa-afiada">Pinnacle</Term> costuma ter a menor margem. A{" "}
+                  <Term id="exchange">Betfair Exchange</Term> aparece perto de zero porque o preço é entre apostadores;
+                  a comissão sobre o lucro (2–5%) não está no número. A média do mercado mostra o que uma casa típica
+                  cobra.
+                </p>
+              </ChartGuide>
+            </CardContent>
+          </Card>
+        </TabsPanel>
+        <TabsPanel value="conferencia">
+          <SourceCheckCard />
+        </TabsPanel>
+        <TabsPanel value="cobertura">
+          <Card>
+            <CardHeader>
+              <CardTitle>Cobertura por temporada</CardTitle>
+              <CardDescription>
+                Percentual dos jogos disputados com cada informação. Em vermelho, menos de 90%. O fechamento da Pinnacle
+                vem do football-data.co.uk até janeiro de 2026 e da OddsPapi a partir de 13/01/2026.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {coverage.isPending && <LoadingState />}
+              {coverage.isError && <ErrorState message={coverage.error.message} onRetry={() => coverage.refetch()} />}
+              {coverage.data && <CoverageTable rows={coverage.data} />}
+            </CardContent>
+          </Card>
+        </TabsPanel>
+      </Tabs>
     </div>
   );
 }

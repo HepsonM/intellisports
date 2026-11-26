@@ -3,6 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { ShieldHalf } from "lucide-react";
+
+import { PageHeader } from "@/components/patterns/page-header";
 import { HelpChannels } from "@/components/help-channels";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -102,13 +105,17 @@ function PauseCard() {
 export default function ResponsiblePage() {
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading text-2xl font-semibold">Jogo responsável</h1>
-        <p className="text-muted-foreground">
-          Este é um laboratório de estudo com banca fictícia. Mesmo sem dinheiro, ele treina hábitos: por isso as regras
-          abaixo valem desde o primeiro dia.
-        </p>
-      </div>
+      <PageHeader
+        icon={ShieldHalf}
+        title="Jogo responsável"
+        summary="Onde pedir ajuda, pausa voluntária e as regras fixas do sistema."
+        about={
+          <>
+            Este é um laboratório de estudo com banca fictícia. Mesmo sem dinheiro, ele treina hábitos: por isso as
+            regras abaixo valem desde o primeiro dia.
+          </>
+        }
+      />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>

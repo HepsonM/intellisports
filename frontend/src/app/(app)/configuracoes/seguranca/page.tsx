@@ -1,9 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ShieldCheck } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
@@ -46,7 +48,7 @@ export default function SecurityPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="font-heading text-2xl font-semibold">Segurança</h1>
+      <PageHeader icon={ShieldCheck} title="Segurança" summary="Autenticação em dois fatores para entrar no painel." />
       <Card className="max-w-2xl">
         <CardHeader>
           <CardTitle>Autenticação em dois fatores</CardTitle>

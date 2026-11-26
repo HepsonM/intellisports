@@ -1,10 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Inbox, RefreshCw, Sparkles } from "lucide-react";
+import { Inbox, RefreshCw, Sparkles, Signal as SignalIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { AutoModeCard } from "@/components/betting/auto-mode";
 import { CheckList } from "@/components/betting/check-list";
 import { BANKROLL_KEY, useBankroll } from "@/components/kill-switch";
@@ -16,6 +17,8 @@ import { api, formatBrl, formatDateTime, formatOdd, formatPct } from "@/lib/api"
 import { LEAGUE_NAMES, LEAGUE_ORDER, MARKET_NAMES, SELECTION_NAMES, selectionLabel } from "@/lib/football";
 import type { BetPreview, GenerateResult, MatchOdds, Signal, SignalsView, UpcomingOdds } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { useUrlTab } from "@/lib/use-url-tab";
 
 const SIGNAL_STATUS: Record<Signal["status"], string> = {
   pending: "Aguardando você",
@@ -500,20 +503,48 @@ function OddsCard() {
   );
 }
 
+const TABS = ["sinais", "odds", "automatico"] as const;
+
 export default function BettingPage() {
   return (
+    <Suspense fallback={<LoadingState />}>
+      <BettingContent />
+    </Suspense>
+  );
+}
+
+function BettingContent() {
+  const [tab, setTab] = useUrlTab("/apostas", TABS, "sinais");
+  return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading text-2xl font-semibold">Sinais e apostas no papel</h1>
-        <p className="text-muted-foreground">
-          Toda aposta é fictícia, registrada com a odd do momento e sob o Agente de Risco: no máximo 1% da banca,{" "}
-          <Term id="kelly-fracionado">1/4 de Kelly</Term>, odds de 1,40 a 5,00 e uma aposta por mercado por jogo. O
-          botão &quot;Parar tudo&quot; no topo trava tudo na hora.
-        </p>
-      </div>
-      <SignalsCard />
-      <AutoModeCard />
-      <OddsCard />
+      <PageHeader
+        icon={SignalIcon}
+        title="Sinais e apostas no papel"
+        summary="Sinais dos componentes aprovados, Modo Automático e fotos de odds."
+        about={
+          <>
+            Toda aposta é fictícia, registrada com a odd do momento e sob o Agente de Risco: no máximo 1% da banca,{" "}
+            <Term id="kelly-fracionado">1/4 de Kelly</Term>, odds de 1,40 a 5,00 e uma aposta por mercado por jogo. O
+            botão &quot;Parar tudo&quot; no topo trava tudo na hora.
+          </>
+        }
+      />
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTab value="sinais">Sinais</TabsTab>
+          <TabsTab value="odds">Odds e palpite manual</TabsTab>
+          <TabsTab value="automatico">Modo Automático</TabsTab>
+        </TabsList>
+        <TabsPanel value="sinais">
+          <SignalsCard />
+        </TabsPanel>
+        <TabsPanel value="odds">
+          <OddsCard />
+        </TabsPanel>
+        <TabsPanel value="automatico">
+          <AutoModeCard />
+        </TabsPanel>
+      </Tabs>
     </div>
   );
 }

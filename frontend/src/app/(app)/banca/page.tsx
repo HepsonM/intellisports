@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GraduationCap, ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
-import { useCallback, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { CheckList } from "@/components/betting/check-list";
 import { ChartGuide } from "@/components/chart-guide";
 import { ProfessorText } from "@/components/claude/professor-text";
@@ -14,10 +15,12 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { api, formatBrl, formatDateTime, formatOdd, formatPct } from "@/lib/api";
 import { BOOKMAKER_NAMES, LEAGUE_NAMES, MARKET_NAMES, selectionLabel } from "@/lib/football";
 import type { Bankroll, PaperBet, ProfessorNote, RiskEvent, RiskLimits } from "@/lib/types";
 import { MetricCard } from "@/components/patterns/metric-card";
+import { useUrlTab } from "@/lib/use-url-tab";
 import { cn } from "@/lib/utils";
 
 function signedPct(value: number | null | undefined, digits = 1) {
@@ -132,15 +135,119 @@ const OUTCOME_TONE: Record<string, string> = {
   "meia perda": "text-down",
 };
 
-function BetRow({ bet: b }: { bet: PaperBet }) {
+function useBetExplain(betId: PaperBet["id"]) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const explain = useMutation({
-    mutationFn: () => api<ProfessorNote>(`/api/professor/bets/${b.id}`, { method: "POST" }),
+    mutationFn: () => api<ProfessorNote>(`/api/professor/bets/${betId}`, { method: "POST" }),
     onSuccess: () => client.invalidateQueries({ queryKey: LLM_USAGE_KEY }),
     onError: (e) => setError(e.message),
   });
+  const toggle = () => {
+    setError(null);
+    if (!open && !explain.data) explain.mutate();
+    setOpen((v) => !v);
+  };
+  const panel = (
+    <>
+      {explain.isPending && <LoadingState label="O Professor está escrevendo..." />}
+      {error && (
+        <p role="alert" className="text-down text-sm">
+          {error}
+        </p>
+      )}
+      {explain.data && <ProfessorText note={explain.data} />}
+    </>
+  );
+  return { open, toggle, pending: explain.isPending, panel };
+}
+
+function ExplainButton({ x }: { x: ReturnType<typeof useBetExplain> }) {
+  return (
+    <Button
+      variant="ghost"
+      className="text-primary h-11"
+      aria-expanded={x.open}
+      disabled={x.pending}
+      onClick={x.toggle}
+    >
+      <GraduationCap aria-hidden="true" /> {x.open ? "Fechar" : "Explicar"}
+    </Button>
+  );
+}
+
+function BetResult({ bet: b }: { bet: PaperBet }) {
+  return b.status === "open" ? (
+    <span className="text-muted-foreground">Aberta</span>
+  ) : (
+    <>
+      {b.outcome}
+      {b.home_goals !== null && (
+        <span className="text-muted-foreground block text-xs">
+          placar {b.home_goals}–{b.away_goals}
+        </span>
+      )}
+    </>
+  );
+}
+
+function clvTitle(b: PaperBet) {
+  return Object.entries(b.clv)
+    .map(([ref, v]) => `${BOOKMAKER_NAMES[ref] ?? ref}: ${signedPct(v, 2)}`)
+    .join(" · ");
+}
+
+/** No celular, cada aposta vira um cartão (a tabela de 8 colunas não cabe). */
+function BetCard({ bet: b }: { bet: PaperBet }) {
+  const x = useBetExplain(b.id);
+  return (
+    <li className="flex flex-col gap-2 rounded-xl border p-3 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate font-medium">
+            {b.home} × {b.away}
+          </p>
+          <p className="text-muted-foreground text-xs">
+            {LEAGUE_NAMES[b.league] ?? b.league} · {formatDateTime(b.kickoff_utc)}
+          </p>
+        </div>
+        <span className={cn("shrink-0 text-right", b.outcome && OUTCOME_TONE[b.outcome])}>
+          <BetResult bet={b} />
+        </span>
+      </div>
+      <p>
+        {selectionLabel(b.market, b.line, b.selection, b.home, b.away)}{" "}
+        <span className="text-muted-foreground text-xs">· {MARKET_NAMES[b.market] ?? b.market}</span>
+      </p>
+      <dl className="grid grid-cols-4 gap-2 text-xs">
+        {[
+          ["Odd", formatOdd(b.odd), ""],
+          ["Valor", formatBrl(b.stake), ""],
+          ["Lucro", b.profit === null ? "–" : formatBrl(b.profit), (b.profit ?? 0) < 0 ? "text-down" : ""],
+          [
+            "CLV",
+            b.clv.pinnacle !== undefined ? signedPct(b.clv.pinnacle, 2) : "–",
+            (b.clv.pinnacle ?? 0) < 0 ? "text-down" : "",
+          ],
+        ].map(([label, value, tone]) => (
+          <div key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className={cn("font-medium tabular-nums", tone)}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="-mx-2 -mb-1">
+        <ExplainButton x={x} />
+      </div>
+      {x.open && x.panel}
+    </li>
+  );
+}
+
+function BetRow({ bet: b }: { bet: PaperBet }) {
+  const x = useBetExplain(b.id);
+  const open = x.open;
   return (
     <>
       <tr className={cn(!open && "border-b")}>
@@ -158,56 +265,25 @@ function BetRow({ bet: b }: { bet: PaperBet }) {
         <td className="px-2 py-2 text-right tabular-nums">{formatOdd(b.odd)}</td>
         <td className="px-2 py-2 text-right tabular-nums">{formatBrl(b.stake)}</td>
         <td className={cn("px-2 py-2", b.outcome && OUTCOME_TONE[b.outcome])}>
-          {b.status === "open" ? (
-            <span className="text-muted-foreground">Aberta</span>
-          ) : (
-            <>
-              {b.outcome}
-              {b.home_goals !== null && (
-                <span className="text-muted-foreground block text-xs">
-                  placar {b.home_goals}–{b.away_goals}
-                </span>
-              )}
-            </>
-          )}
+          <BetResult bet={b} />
         </td>
         <td className={cn("px-2 py-2 text-right tabular-nums", (b.profit ?? 0) < 0 && "text-down")}>
           {b.profit === null ? "–" : formatBrl(b.profit)}
         </td>
         <td
           className={cn("px-2 py-2 text-right tabular-nums", (b.clv.pinnacle ?? 0) < 0 && "text-down")}
-          title={Object.entries(b.clv)
-            .map(([ref, v]) => `${BOOKMAKER_NAMES[ref] ?? ref}: ${signedPct(v, 2)}`)
-            .join(" · ")}
+          title={clvTitle(b)}
         >
           {b.clv.pinnacle !== undefined ? signedPct(b.clv.pinnacle, 2) : "–"}
         </td>
         <td className="px-2 py-2 text-right">
-          <Button
-            variant="ghost"
-            className="text-primary h-11"
-            aria-expanded={open}
-            disabled={explain.isPending}
-            onClick={() => {
-              setError(null);
-              if (!open && !explain.data) explain.mutate();
-              setOpen((v) => !v);
-            }}
-          >
-            <GraduationCap aria-hidden="true" /> {open ? "Fechar" : "Explicar"}
-          </Button>
+          <ExplainButton x={x} />
         </td>
       </tr>
       {open && (
         <tr className="border-b">
           <td colSpan={8} className="px-2 pb-3">
-            {explain.isPending && <LoadingState label="O Professor está escrevendo..." />}
-            {error && (
-              <p role="alert" className="text-down text-sm">
-                {error}
-              </p>
-            )}
-            {explain.data && <ProfessorText note={explain.data} />}
+            {x.panel}
           </td>
         </tr>
       )}
@@ -217,44 +293,51 @@ function BetRow({ bet: b }: { bet: PaperBet }) {
 
 function BetsTable({ bets }: { bets: PaperBet[] }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[820px] text-sm">
-        <caption className="sr-only">Apostas no papel</caption>
-        <thead className="text-muted-foreground text-xs">
-          <tr className="border-b">
-            <th scope="col" className="px-2 py-2 text-left">
-              Jogo
-            </th>
-            <th scope="col" className="px-2 py-2 text-left">
-              Aposta
-            </th>
-            <th scope="col" className="px-2 py-2 text-right">
-              Odd
-            </th>
-            <th scope="col" className="px-2 py-2 text-right">
-              Valor
-            </th>
-            <th scope="col" className="px-2 py-2 text-left">
-              Resultado
-            </th>
-            <th scope="col" className="px-2 py-2 text-right">
-              Lucro
-            </th>
-            <th scope="col" className="px-2 py-2 text-right">
-              <Term id="clv">CLV</Term> (Pinnacle)
-            </th>
-            <th scope="col" className="px-2 py-2 text-right">
-              <span className="sr-only">Professor</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {bets.map((b) => (
-            <BetRow key={b.id} bet={b} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <ul className="flex flex-col gap-2 md:hidden">
+        {bets.map((b) => (
+          <BetCard key={b.id} bet={b} />
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full min-w-[820px] text-sm">
+          <caption className="sr-only">Apostas no papel</caption>
+          <thead className="text-muted-foreground text-xs">
+            <tr className="border-b">
+              <th scope="col" className="px-2 py-2 text-left">
+                Jogo
+              </th>
+              <th scope="col" className="px-2 py-2 text-left">
+                Aposta
+              </th>
+              <th scope="col" className="px-2 py-2 text-right">
+                Odd
+              </th>
+              <th scope="col" className="px-2 py-2 text-right">
+                Valor
+              </th>
+              <th scope="col" className="px-2 py-2 text-left">
+                Resultado
+              </th>
+              <th scope="col" className="px-2 py-2 text-right">
+                Lucro
+              </th>
+              <th scope="col" className="px-2 py-2 text-right">
+                <Term id="clv">CLV</Term> (Pinnacle)
+              </th>
+              <th scope="col" className="px-2 py-2 text-right">
+                <span className="sr-only">Professor</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {bets.map((b) => (
+              <BetRow key={b.id} bet={b} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -498,7 +581,18 @@ function WeeklyCard() {
   );
 }
 
+const TABS = ["resumo", "apostas", "limites", "risco"] as const;
+
 export default function BankrollPage() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <BankrollContent />
+    </Suspense>
+  );
+}
+
+function BankrollContent() {
+  const [tab, setTab] = useUrlTab("/banca", TABS, "resumo");
   const bankroll = useBankroll();
   const bets = useQuery({ queryKey: ["bets"], queryFn: () => api<PaperBet[]>("/api/betting/bets") });
   const events = useQuery({ queryKey: ["risk-events"], queryFn: () => api<RiskEvent[]>("/api/betting/events") });
@@ -510,16 +604,18 @@ export default function BankrollPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold">
-          <Wallet className="text-primary size-5" aria-hidden="true" /> Banca fictícia
-        </h1>
-        <p className="text-muted-foreground">
-          Apostas no papel, com a odd do momento e sob o Agente de Risco. Nenhum dinheiro real. Lembre: a maioria dos
-          apostadores perde dinheiro por causa da <Term id="margem">margem</Term> das casas, e o que conta para saber se
-          há vantagem é o <Term id="clv">CLV</Term>, não o lucro de algumas semanas.
-        </p>
-      </div>
+      <PageHeader
+        icon={Wallet}
+        title="Banca fictícia"
+        summary="Saldo, risco e histórico das apostas no papel. Nenhum dinheiro real."
+        about={
+          <>
+            Apostas no papel, com a odd do momento e sob o Agente de Risco. Nenhum dinheiro real. Lembre: a maioria dos
+            apostadores perde dinheiro por causa da <Term id="margem">margem</Term> das casas, e o que conta para saber
+            se há vantagem é o <Term id="clv">CLV</Term>, não o lucro de algumas semanas.
+          </>
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
@@ -558,84 +654,101 @@ export default function BankrollPage() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <RiskCard bankroll={b} />
-        <Card>
-          <CardHeader>
-            <CardTitle>Evolução da banca</CardTitle>
-            <CardDescription>Um ponto a cada aposta liquidada.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {b.curve.length < 2 ? <EmptyState title="Nenhuma aposta liquidada ainda" /> : <BalanceChart bankroll={b} />}
-            <ChartGuide>
-              <p>
-                A linha mostra o saldo depois de cada aposta liquidada; a tracejada é a banca inicial. Em poucas dezenas
-                de apostas, a linha é quase só <Term id="variancia">variância</Term>: subir ou descer não prova nada.
-              </p>
-              <p>
-                Para saber se há vantagem, olhe o <Term id="clv">CLV</Term>: se as suas odds costumam ser melhores que a
-                odd justa de fechamento, o lucro tende a vir; se são piores, a sorte acaba.
-              </p>
-            </ChartGuide>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Apostas no papel</CardTitle>
-          <CardDescription>
-            Liquidadas pelo placar do calendário. O CLV aparece quando o fechamento é importado (Pinnacle pela OddsPapi;
-            Betfair e média pelo football-data.co.uk). Passe o mouse no CLV para ver as outras referências.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {bets.isPending && <LoadingState />}
-          {bets.isError && <ErrorState message={bets.error.message} onRetry={() => bets.refetch()} />}
-          {bets.data && bets.data.length === 0 && (
-            <EmptyState title="Nenhuma aposta no papel ainda">
-              Registre um palpite ou aprove um sinal em Sinais e apostas.
-            </EmptyState>
-          )}
-          {bets.data && bets.data.length > 0 && <BetsTable bets={bets.data} />}
-        </CardContent>
-      </Card>
-
-      <WeeklyCard />
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Seus limites</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-6">
-            <LimitsForm key={JSON.stringify(b.limits)} bankroll={b} />
-            {b.can_change_initial && <InitialForm bankroll={b} />}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Histórico do Agente de Risco</CardTitle>
-            <CardDescription>Vetos, pausas, kill switch e limites. Os 50 mais recentes.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {events.isPending && <LoadingState />}
-            {events.isError && <ErrorState message={events.error.message} onRetry={() => events.refetch()} />}
-            {events.data && events.data.length === 0 && <EmptyState title="Nada registrado ainda" />}
-            {events.data && events.data.length > 0 && (
-              <ul className="flex flex-col divide-y text-sm">
-                {events.data.map((e, i) => (
-                  <li key={`${e.at}-${i}`} className="py-2">
-                    <span className="font-medium">{EVENT_LABELS[e.kind] ?? e.kind}</span>{" "}
-                    <span className="text-muted-foreground text-xs">{formatDateTime(e.at)}</span>
-                    <p className="text-muted-foreground">{e.detail}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTab value="resumo">Resumo</TabsTab>
+          <TabsTab value="apostas">Apostas{bets.data ? ` (${bets.data.length})` : ""}</TabsTab>
+          <TabsTab value="limites">Limites</TabsTab>
+          <TabsTab value="risco">Agente de Risco</TabsTab>
+        </TabsList>
+        <TabsPanel value="resumo" className="flex flex-col gap-4">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <RiskCard bankroll={b} />
+            <Card>
+              <CardHeader>
+                <CardTitle>Evolução da banca</CardTitle>
+                <CardDescription>Um ponto a cada aposta liquidada.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                {b.curve.length < 2 ? (
+                  <EmptyState title="Nenhuma aposta liquidada ainda" />
+                ) : (
+                  <BalanceChart bankroll={b} />
+                )}
+                <ChartGuide>
+                  <p>
+                    A linha mostra o saldo depois de cada aposta liquidada; a tracejada é a banca inicial. Em poucas
+                    dezenas de apostas, a linha é quase só <Term id="variancia">variância</Term>: subir ou descer não
+                    prova nada.
+                  </p>
+                  <p>
+                    Para saber se há vantagem, olhe o <Term id="clv">CLV</Term>: se as suas odds costumam ser melhores
+                    que a odd justa de fechamento, o lucro tende a vir; se são piores, a sorte acaba.
+                  </p>
+                </ChartGuide>
+              </CardContent>
+            </Card>
+          </div>
+          <WeeklyCard />
+        </TabsPanel>
+        <TabsPanel value="apostas">
+          <Card>
+            <CardHeader>
+              <CardTitle>Apostas no papel</CardTitle>
+              <CardDescription>
+                Liquidadas pelo placar do calendário. O CLV aparece quando o fechamento é importado (Pinnacle pela
+                OddsPapi; Betfair e média pelo football-data.co.uk). Passe o mouse no CLV para ver as outras
+                referências.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {bets.isPending && <LoadingState />}
+              {bets.isError && <ErrorState message={bets.error.message} onRetry={() => bets.refetch()} />}
+              {bets.data && bets.data.length === 0 && (
+                <EmptyState title="Nenhuma aposta no papel ainda">
+                  Registre um palpite ou aprove um sinal em Sinais e apostas.
+                </EmptyState>
+              )}
+              {bets.data && bets.data.length > 0 && <BetsTable bets={bets.data} />}
+            </CardContent>
+          </Card>
+        </TabsPanel>
+        <TabsPanel value="limites">
+          <Card className="max-w-3xl">
+            <CardHeader>
+              <CardTitle>Seus limites</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-6">
+              <LimitsForm key={JSON.stringify(b.limits)} bankroll={b} />
+              {b.can_change_initial && <InitialForm bankroll={b} />}
+            </CardContent>
+          </Card>
+        </TabsPanel>
+        <TabsPanel value="risco">
+          <Card>
+            <CardHeader>
+              <CardTitle>Histórico do Agente de Risco</CardTitle>
+              <CardDescription>Vetos, pausas, kill switch e limites. Os 50 mais recentes.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {events.isPending && <LoadingState />}
+              {events.isError && <ErrorState message={events.error.message} onRetry={() => events.refetch()} />}
+              {events.data && events.data.length === 0 && <EmptyState title="Nada registrado ainda" />}
+              {events.data && events.data.length > 0 && (
+                <ul className="flex flex-col divide-y text-sm">
+                  {events.data.map((e, i) => (
+                    <li key={`${e.at}-${i}`} className="py-2">
+                      <span className="font-medium">{EVENT_LABELS[e.kind] ?? e.kind}</span>{" "}
+                      <span className="text-muted-foreground text-xs">{formatDateTime(e.at)}</span>
+                      <p className="text-muted-foreground">{e.detail}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </TabsPanel>
+      </Tabs>
     </div>
   );
 }

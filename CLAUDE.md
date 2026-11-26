@@ -593,7 +593,18 @@ Wizard com barra de progresso, progresso salvo por usuário:
     - componentes base, toasts (sonner 2.0.8) e gráficos incrementais;
     - navegação lateral e inferior;
     - Ao vivo em lista e detalhe, com abas e o jogo na URL.
-    - **Faltam as etapas 6 a 10** (regras em tela própria, Diário com abas, Painel, busca e demais telas).
+    - **Etapas 6 a 10, concluídas em 26/11/2026:**
+      - regras de alerta em tela própria (`/ao-vivo/regras`), com prévia em português;
+      - Diário com abas na URL;
+      - Painel com Ao vivo agora, entradas recentes e veredito honesto;
+      - busca Ctrl+K (cmdk 1.1.1) e placar na aba do navegador;
+      - cabeçalho padrão com "Sobre esta tela" em todas as telas;
+      - carregamento em esqueleto;
+      - abas na URL (`lib/use-url-tab.ts`) em Banca, Sinais, Observação, Avaliação e Dados;
+      - apostas em cartões no celular;
+      - coluna do jogo fixa nas Frequências;
+      - passos do onboarding em faixa no celular;
+      - busca no glossário.
   - **Catálogo de regras** a partir de pesquisa pública sobre CornerPro, InPlayGuru, Bet Angel, FootyStats e a
     comunidade de traders. **Nenhum publica desempenho verificável.**
     - **Mercados limite:** total do momento + 0,5, pelas escadas de linhas (gols e escanteios, jogo e 1º tempo).

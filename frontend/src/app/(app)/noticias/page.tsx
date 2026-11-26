@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, ExternalLink, Newspaper, NotebookPen, Search, Sparkles } from "lucide-react";
 import { useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { LLM_USAGE_KEY, UsageCard } from "@/components/claude/usage-card";
 import { MatchContextPanel } from "@/components/match-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -13,6 +14,7 @@ import { api, formatDateTime, formatUsd } from "@/lib/api";
 import { LEAGUE_NAMES, LEAGUE_ORDER } from "@/lib/football";
 import type { NewsNote, NewsView } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { Chips } from "@/components/patterns/chips";
 
 const KIND_LABELS: Record<string, string> = {
   injury: "Lesão",
@@ -274,16 +276,19 @@ export default function NewsPage() {
   const [league, setLeague] = useState(LEAGUE_ORDER[0]);
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold">
-          <Newspaper className="text-primary size-5" aria-hidden="true" /> Notícias e escalações
-        </h1>
-        <p className="text-muted-foreground">
-          O Claude lê as manchetes dos feeds públicos e extrai só fatos: lesões, suspensões, voltas, escalações e
-          rodízio. É contexto para você ler. O Claude não calcula probabilidade, não escolhe aposta e nada daqui entra
-          nos modelos ou no Agente de Risco. A situação de cada time na tabela é calculada pelos dados, não pelo Claude.
-        </p>
-      </div>
+      <PageHeader
+        icon={Newspaper}
+        title="Notícias e escalações"
+        summary="Fatos de lesões, suspensões e escalações, só como contexto."
+        about={
+          <>
+            O Claude lê as manchetes dos feeds públicos e extrai só fatos: lesões, suspensões, voltas, escalações e
+            rodízio. É contexto para você ler. O Claude não calcula probabilidade, não escolhe aposta e nada daqui entra
+            nos modelos ou no Agente de Risco. A situação de cada time na tabela é calculada pelos dados, não pelo
+            Claude.
+          </>
+        }
+      />
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <Card>
           <CardHeader>
@@ -294,20 +299,12 @@ export default function NewsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <div role="tablist" aria-label="Ligas" className="flex flex-wrap gap-1">
-              {LEAGUE_ORDER.map((id) => (
-                <Button
-                  key={id}
-                  role="tab"
-                  aria-selected={league === id}
-                  variant={league === id ? "default" : "outline"}
-                  className="h-11"
-                  onClick={() => setLeague(id)}
-                >
-                  {LEAGUE_NAMES[id]}
-                </Button>
-              ))}
-            </div>
+            <Chips
+              label="Liga"
+              options={LEAGUE_ORDER.map((id) => ({ value: id, label: LEAGUE_NAMES[id] }))}
+              value={league}
+              onChange={setLeague}
+            />
             <LeagueNews key={league} league={league} />
           </CardContent>
         </Card>

@@ -1,17 +1,20 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Binoculars, CheckCircle2, CircleAlert, Clock, Lock } from "lucide-react";
-import { useState } from "react";
+import { CheckCircle2, CircleAlert, Clock, Eye, Lock } from "lucide-react";
+import { Suspense, useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { api, formatBrl, formatDateTime, formatPct } from "@/lib/api";
 import { BOOKMAKER_NAMES } from "@/lib/football";
 import type { BetsBlock, ObservationView, PressureSection, PressureV2Section } from "@/lib/types";
 import { MetricCard } from "@/components/patterns/metric-card";
+import { useUrlTab } from "@/lib/use-url-tab";
 import { cn } from "@/lib/utils";
 
 const KEY = ["observation"];
@@ -76,28 +79,30 @@ function BetsCard({ title, block }: { title: string; block: BetsBlock }) {
             cada 3 dias e meio.
           </p>
         ) : (
-          <table className="mt-1 w-full text-sm">
-            <thead className="text-muted-foreground text-left text-xs">
-              <tr>
-                <th className="py-1 font-normal">Referência</th>
-                <th className="py-1 font-normal">Apostas</th>
-                <th className="py-1 font-normal">CLV médio</th>
-                <th className="py-1 font-normal">p (CLV &gt; 0)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {refs.map(([ref, stat]) => (
-                <tr key={ref} className="border-t">
-                  <td className="py-1">{BOOKMAKER_NAMES[ref] ?? ref}</td>
-                  <td className="py-1 tabular-nums">{stat.n}</td>
-                  <td className={cn("py-1 tabular-nums", stat.mean > 0 ? "text-up" : "text-down")}>
-                    {signedPct(stat.mean, 2)}
-                  </td>
-                  <td className="py-1 tabular-nums">{formatP(stat.p_value)}</td>
+          <div className="overflow-x-auto">
+            <table className="mt-1 w-full min-w-[360px] text-sm">
+              <thead className="text-muted-foreground text-left text-xs">
+                <tr>
+                  <th className="py-1 font-normal">Referência</th>
+                  <th className="py-1 font-normal">Apostas</th>
+                  <th className="py-1 font-normal">CLV médio</th>
+                  <th className="py-1 font-normal">p (CLV &gt; 0)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {refs.map(([ref, stat]) => (
+                  <tr key={ref} className="border-t">
+                    <td className="py-1">{BOOKMAKER_NAMES[ref] ?? ref}</td>
+                    <td className="py-1 tabular-nums">{stat.n}</td>
+                    <td className={cn("py-1 tabular-nums", stat.mean > 0 ? "text-up" : "text-down")}>
+                      {signedPct(stat.mean, 2)}
+                    </td>
+                    <td className="py-1 tabular-nums">{formatP(stat.p_value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
@@ -382,7 +387,18 @@ function CollectionCard({ view }: { view: ObservationView }) {
   );
 }
 
+const TABS = ["apostas", "pressao", "regras", "coleta"] as const;
+
 export default function ObservationPage() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <ObservationContent />
+    </Suspense>
+  );
+}
+
+function ObservationContent() {
+  const [tab, setTab] = useUrlTab("/observacao", TABS, "apostas");
   const client = useQueryClient();
   const query = useQuery({
     queryKey: KEY,
@@ -406,17 +422,18 @@ export default function ObservationPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold">
-          <Binoculars className="text-primary size-5" aria-hidden="true" />{" "}
-          <Term id="observacao">Observação no papel</Term>
-        </h1>
-        <p className="text-muted-foreground">
-          Fase 9: o sistema roda por pelo menos 3 meses como se fosse de verdade, sempre no papel, e no fim sai um
-          relatório honesto. A maioria dos apostadores perde dinheiro por causa da margem das casas; a observação existe
-          para medir isso, não para incentivar apostas.
-        </p>
-      </div>
+      <PageHeader
+        icon={Eye}
+        title="Observação no papel"
+        summary="Fase 9: pelo menos 3 meses no papel e um relatório honesto no fim."
+        about={
+          <>
+            Fase 9: o sistema roda por pelo menos 3 meses como se fosse de verdade, sempre no papel, e no fim sai um
+            relatório honesto. A maioria dos apostadores perde dinheiro por causa da margem das casas; a observação
+            existe para medir isso, não para incentivar apostas.
+          </>
+        }
+      />
 
       {!view.started || !report ? (
         <NotStarted view={view} />
@@ -471,82 +488,99 @@ export default function ObservationPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Apostas no papel</CardTitle>
-              <CardDescription>
-                Descritivo, fora do N. O que importa é o <Term id="clv">CLV</Term>: o ROI de poucas apostas é quase só{" "}
-                <Term id="variancia">variância</Term>. Critério do protocolo: CLV médio acima de zero com p &lt; 0,05,
-                com 100 apostas ou mais. Sinais gerados no período: {report.bets.signals}.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              {report.bets.all.bets === 0 ? (
-                <EmptyState title="Nenhuma aposta no papel ainda">
-                  Registre palpites em Sinais e apostas: cada um passa pelo Agente de Risco e entra aqui com o CLV
-                  quando o fechamento chegar.
-                </EmptyState>
-              ) : (
-                <>
-                  <BetsCard title="Todas" block={report.bets.all} />
-                  {Object.entries(report.bets.by_origin).map(([origin, block]) => (
-                    <BetsCard key={origin} title={ORIGIN_NAMES[origin] ?? origin} block={block} />
-                  ))}
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          <PressureCard section={report.pressure} />
-          {report.pressure_v2 && <PressureV2Card section={report.pressure_v2} />}
-
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                Regras de <Term id="alerta">alerta</Term>
-              </CardTitle>
-              <CardDescription>
-                Cada regra já somou 1 no N ao ser criada. Aqui: em quantos alertas saiu gol nos 15 minutos seguintes,
-                contra o que o modelo ao vivo previa para aquele minuto.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {report.alerts.length === 0 ? (
-                <p className="text-muted-foreground text-sm">Nenhuma regra criada. Crie em Ao vivo.</p>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead className="text-muted-foreground text-left text-xs">
-                    <tr>
-                      <th className="py-1 font-normal">Regra</th>
-                      <th className="py-1 font-normal">Alertas</th>
-                      <th className="py-1 font-normal">Gol em 15 min</th>
-                      <th className="py-1 font-normal">Previsto</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.alerts.map((rule) => (
-                      <tr key={rule.rule_id} className="border-t">
-                        <td className="py-1">{rule.name}</td>
-                        <td className="py-1 tabular-nums">
-                          {rule.alerts} ({rule.evaluated} encerrados)
-                        </td>
-                        <td className="py-1 tabular-nums">
-                          {rule.goal_rate === null ? "–" : formatPct(rule.goal_rate)}
-                        </td>
-                        <td className="py-1 tabular-nums">
-                          {rule.expected_rate === null ? "–" : formatPct(rule.expected_rate)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </CardContent>
-          </Card>
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList>
+              <TabsTab value="apostas">Apostas</TabsTab>
+              <TabsTab value="pressao">Pressão</TabsTab>
+              <TabsTab value="regras">Regras de alerta</TabsTab>
+              <TabsTab value="coleta">Coleta</TabsTab>
+            </TabsList>
+            <TabsPanel value="apostas">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Apostas no papel</CardTitle>
+                  <CardDescription>
+                    Descritivo, fora do N. O que importa é o <Term id="clv">CLV</Term>: o ROI de poucas apostas é quase
+                    só <Term id="variancia">variância</Term>. Critério do protocolo: CLV médio acima de zero com p &lt;
+                    0,05, com 100 apostas ou mais. Sinais gerados no período: {report.bets.signals}.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  {report.bets.all.bets === 0 ? (
+                    <EmptyState title="Nenhuma aposta no papel ainda">
+                      Registre palpites em Sinais e apostas: cada um passa pelo Agente de Risco e entra aqui com o CLV
+                      quando o fechamento chegar.
+                    </EmptyState>
+                  ) : (
+                    <>
+                      <BetsCard title="Todas" block={report.bets.all} />
+                      {Object.entries(report.bets.by_origin).map(([origin, block]) => (
+                        <BetsCard key={origin} title={ORIGIN_NAMES[origin] ?? origin} block={block} />
+                      ))}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsPanel>
+            <TabsPanel value="pressao" className="flex flex-col gap-4">
+              <PressureCard section={report.pressure} />
+              {report.pressure_v2 && <PressureV2Card section={report.pressure_v2} />}
+            </TabsPanel>
+            <TabsPanel value="regras">
+              <Card>
+                <CardHeader>
+                  <CardTitle>
+                    Regras de <Term id="alerta">alerta</Term>
+                  </CardTitle>
+                  <CardDescription>
+                    Cada regra já somou 1 no N ao ser criada. Aqui: em quantos alertas saiu gol nos 15 minutos
+                    seguintes, contra o que o modelo ao vivo previa para aquele minuto.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {report.alerts.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">Nenhuma regra criada. Crie em Ao vivo.</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[480px] text-sm">
+                        <thead className="text-muted-foreground text-left text-xs">
+                          <tr>
+                            <th className="py-1 font-normal">Regra</th>
+                            <th className="py-1 font-normal">Alertas</th>
+                            <th className="py-1 font-normal">Gol em 15 min</th>
+                            <th className="py-1 font-normal">Previsto</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {report.alerts.map((rule) => (
+                            <tr key={rule.rule_id} className="border-t">
+                              <td className="py-1">{rule.name}</td>
+                              <td className="py-1 tabular-nums">
+                                {rule.alerts} ({rule.evaluated} encerrados)
+                              </td>
+                              <td className="py-1 tabular-nums">
+                                {rule.goal_rate === null ? "–" : formatPct(rule.goal_rate)}
+                              </td>
+                              <td className="py-1 tabular-nums">
+                                {rule.expected_rate === null ? "–" : formatPct(rule.expected_rate)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsPanel>
+            <TabsPanel value="coleta">
+              <CollectionCard view={view} />
+            </TabsPanel>
+          </Tabs>
         </>
       )}
 
-      <CollectionCard view={view} />
+      {(!view.started || !report) && <CollectionCard view={view} />}
     </div>
   );
 }

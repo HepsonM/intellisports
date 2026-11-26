@@ -1,12 +1,19 @@
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
-export function LoadingState({ label = "Carregando..." }: { label?: string }) {
+/** Carregando: blocos no formato do conteúdo (esqueleto), em vez de um spinner solto. */
+export function LoadingState({ label, rows = 3 }: { label?: string; rows?: number }) {
   return (
-    <div role="status" className="text-muted-foreground flex items-center gap-2 py-8">
-      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-      {label}
+    <div role="status" className="flex flex-col gap-2 py-2">
+      {/* Um texto próprio (ex.: "O Professor está escrevendo...") fica visível; o genérico, só para leitores de tela. */}
+      <span className={label ? "text-muted-foreground animate-pulse text-sm" : "sr-only"}>
+        {label ?? "Carregando..."}
+      </span>
+      {Array.from({ length: rows }).map((_, i) => (
+        <Skeleton key={i} className={i === 0 ? "h-5 w-2/5" : i % 2 ? "h-10 w-full" : "h-10 w-11/12"} />
+      ))}
     </div>
   );
 }

@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FlaskConical } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { ChartGuide } from "@/components/chart-guide";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -16,6 +17,9 @@ import { api, formatDateTime, formatPct } from "@/lib/api";
 import { LEAGUE_NAMES, MARKET_NAMES } from "@/lib/football";
 import type { EvaluationOptions, TrialList, TrialSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { MetricCard } from "@/components/patterns/metric-card";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { useUrlTab } from "@/lib/use-url-tab";
 
 const KIND_LABELS = { strategy: "Estratégia", model: "Modelo", control: "Controle" } as const;
 const RULE_LABELS: Record<string, string> = {
@@ -263,7 +267,18 @@ function RegisterControl({ options }: { options: EvaluationOptions }) {
   );
 }
 
+const TABS = ["testes", "como-funciona", "controle"] as const;
+
 export default function EvaluationPage() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <EvaluationContent />
+    </Suspense>
+  );
+}
+
+function EvaluationContent() {
+  const [tab, setTab] = useUrlTab("/avaliacao", TABS, "testes");
   const list = useQuery({
     queryKey: ["trials"],
     queryFn: () => api<TrialList>("/api/evaluation/trials"),
@@ -276,84 +291,107 @@ export default function EvaluationPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading text-2xl font-semibold">Avaliação</h1>
-        <p className="text-muted-foreground">
-          O Avaliador testa cada ideia contra o histórico, sem deixar o modelo ver o futuro, e mede se ela vence o
-          próprio mercado depois da <Term id="margem">margem</Term>. &quot;Acerta muito&quot; não é &quot;dá
-          lucro&quot;.
-        </p>
+      <PageHeader
+        icon={FlaskConical}
+        title="Avaliação"
+        summary="Cada ideia testada contra o mercado sem margem, com o N de tentativas."
+        about={
+          <>
+            O Avaliador testa cada ideia contra o histórico, sem deixar o modelo ver o futuro, e mede se ela vence o
+            próprio mercado depois da <Term id="margem">margem</Term>. &quot;Acerta muito&quot; não é &quot;dá
+            lucro&quot;.
+          </>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <MetricCard
+          label={<Term id="n-tentativas">N de tentativas</Term>}
+          value={list.data?.trials_in_n ?? "–"}
+          loading={list.isPending}
+          hint="Estratégias, modelos e regras. Os controles ficam de fora."
+          size="lg"
+        />
+        <MetricCard
+          label="Testes registrados"
+          value={(list.data?.trials ?? []).length}
+          loading={list.isPending}
+          hint="Nada é apagado: cada teste e cada execução ficam no histórico."
+        />
+        <MetricCard
+          label="Rodando agora"
+          value={(list.data?.trials ?? []).filter((t) => t.latest_status === "running").length}
+          loading={list.isPending}
+          hint="A lista se atualiza sozinha enquanto houver teste rodando."
+        />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FlaskConical className="text-primary size-4" aria-hidden="true" />{" "}
-              <Term id="n-tentativas">N de tentativas</Term>
-            </CardTitle>
-            <CardDescription>Estratégias e modelos já registrados. Os controles ficam de fora.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="font-heading text-4xl font-semibold tabular-nums">{list.data?.trials_in_n ?? "–"}</p>
-          </CardContent>
-        </Card>
-        <Card className="md:col-span-2">
-          <CardHeader>
-            <CardTitle>Como o Avaliador funciona</CardTitle>
-          </CardHeader>
-          <CardContent className="text-muted-foreground flex flex-col gap-2 text-sm leading-relaxed">
-            <p>
-              <strong className="text-foreground">Sem olhar o futuro:</strong> cada jogo é decidido no momento em que a
-              odd foi coletada (sexta ou terça à tarde), com a odd daquele momento. O resultado de sábado só chega ao
-              modelo depois do jogo de sábado (<Term id="walk-forward">walk-forward</Term>).
-            </p>
-            <p>
-              <strong className="text-foreground">Régua fixa antes do teste:</strong> hipótese, ligas, temporadas, regra
-              de aposta e critério de aprovação ficam congelados no <Term id="pre-registro">pré-registro</Term>. Mudar
-              qualquer coisa é um teste novo, que soma no N.
-            </p>
-            <p>
-              <strong className="text-foreground">Contra o mercado:</strong> a métrica principal é o{" "}
-              <Term id="clv">CLV</Term>, contra o fechamento da Pinnacle, da Betfair e da média, separados. Aprovação
-              exige CLV positivo com significância, <Term id="sharpe-deflacionado">Sharpe deflacionado</Term> pelo N e
-              consistência entre temporadas.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Testes registrados</CardTitle>
-          <CardDescription>Nada é apagado: cada teste e cada execução ficam no histórico.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {list.isPending && <LoadingState />}
-          {list.isError && <ErrorState message={list.error.message} onRetry={() => list.refetch()} />}
-          {list.data && list.data.trials.length === 0 && <EmptyState title="Nenhum teste registrado ainda" />}
-          {list.data && list.data.trials.length > 0 && <TrialsTable trials={list.data.trials} />}
-          <ChartGuide title="Como ler esta tabela">
-            <p>
-              <strong>ROI</strong> é o lucro dividido pelo total apostado. <strong>CLV</strong> é quanto a odd apostada
-              era melhor (positivo) ou pior (negativo) que a odd justa de fechamento da Pinnacle. Em milhares de
-              apostas, o CLV aponta valor antes do ROI, porque varia muito menos.
-            </p>
-            <p>Os controles perdem de propósito: mostram quanto o mercado cobra de quem aposta sem vantagem.</p>
-          </ChartGuide>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Registrar um controle</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {options.isPending && <LoadingState />}
-          {options.isError && <ErrorState message={options.error.message} onRetry={() => options.refetch()} />}
-          {options.data && <RegisterControl options={options.data} />}
-        </CardContent>
-      </Card>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTab value="testes">Testes</TabsTab>
+          <TabsTab value="como-funciona">Como funciona</TabsTab>
+          <TabsTab value="controle">Registrar um controle</TabsTab>
+        </TabsList>
+        <TabsPanel value="testes">
+          <Card>
+            <CardHeader>
+              <CardTitle>Testes registrados</CardTitle>
+              <CardDescription>Nada é apagado: cada teste e cada execução ficam no histórico.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              {list.isPending && <LoadingState />}
+              {list.isError && <ErrorState message={list.error.message} onRetry={() => list.refetch()} />}
+              {list.data && list.data.trials.length === 0 && <EmptyState title="Nenhum teste registrado ainda" />}
+              {list.data && list.data.trials.length > 0 && <TrialsTable trials={list.data.trials} />}
+              <ChartGuide title="Como ler esta tabela">
+                <p>
+                  <strong>ROI</strong> é o lucro dividido pelo total apostado. <strong>CLV</strong> é quanto a odd
+                  apostada era melhor (positivo) ou pior (negativo) que a odd justa de fechamento da Pinnacle. Em
+                  milhares de apostas, o CLV aponta valor antes do ROI, porque varia muito menos.
+                </p>
+                <p>Os controles perdem de propósito: mostram quanto o mercado cobra de quem aposta sem vantagem.</p>
+              </ChartGuide>
+            </CardContent>
+          </Card>
+        </TabsPanel>
+        <TabsPanel value="como-funciona">
+          <Card className="max-w-3xl">
+            <CardHeader>
+              <CardTitle>Como o Avaliador funciona</CardTitle>
+            </CardHeader>
+            <CardContent className="text-muted-foreground flex flex-col gap-2 text-sm leading-relaxed">
+              <p>
+                <strong className="text-foreground">Sem olhar o futuro:</strong> cada jogo é decidido no momento em que
+                a odd foi coletada (sexta ou terça à tarde), com a odd daquele momento. O resultado de sábado só chega
+                ao modelo depois do jogo de sábado (<Term id="walk-forward">walk-forward</Term>).
+              </p>
+              <p>
+                <strong className="text-foreground">Régua fixa antes do teste:</strong> hipótese, ligas, temporadas,
+                regra de aposta e critério de aprovação ficam congelados no <Term id="pre-registro">pré-registro</Term>.
+                Mudar qualquer coisa é um teste novo, que soma no N.
+              </p>
+              <p>
+                <strong className="text-foreground">Contra o mercado:</strong> a métrica principal é o{" "}
+                <Term id="clv">CLV</Term>, contra o fechamento da Pinnacle, da Betfair e da média, separados. Aprovação
+                exige CLV positivo com significância, <Term id="sharpe-deflacionado">Sharpe deflacionado</Term> pelo N e
+                consistência entre temporadas.
+              </p>
+            </CardContent>
+          </Card>
+        </TabsPanel>
+        <TabsPanel value="controle">
+          <Card>
+            <CardHeader>
+              <CardTitle>Registrar um controle</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {options.isPending && <LoadingState />}
+              {options.isError && <ErrorState message={options.error.message} onRetry={() => options.refetch()} />}
+              {options.data && <RegisterControl options={options.data} />}
+            </CardContent>
+          </Card>
+        </TabsPanel>
+      </Tabs>
     </div>
   );
 }

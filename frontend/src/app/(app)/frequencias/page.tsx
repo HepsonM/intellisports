@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Table2 } from "lucide-react";
+import { BarChart3, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { ChartGuide } from "@/components/chart-guide";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -113,7 +114,7 @@ export default function FrequenciesPage() {
           <caption className="sr-only">Frequência de cada mercado nos últimos jogos dos dois times</caption>
           <thead className="text-muted-foreground text-xs">
             <tr className="border-b">
-              <th scope="col" className="px-2 py-2 text-left">
+              <th scope="col" className="bg-card sticky left-0 z-10 px-2 py-2 text-left">
                 Jogo
               </th>
               {markets.map((m) => (
@@ -131,6 +132,7 @@ export default function FrequenciesPage() {
               <tbody key={league}>
                 <tr className="bg-muted/30">
                   <th colSpan={markets.length + 1} scope="rowgroup" className="px-2 py-1.5 text-left text-xs">
+                    {/* No celular, a coluna do jogo fica fixa ao rolar a tabela para o lado. */}
                     <span className="text-primary font-semibold tracking-wide uppercase">{LEAGUE_NAMES[league]}</span>
                     {avg?.goals_per_game != null && (
                       <span className="text-muted-foreground ml-2 font-normal">
@@ -142,7 +144,10 @@ export default function FrequenciesPage() {
                 </tr>
                 {rows.map((r) => (
                   <tr key={r.match_id} className="border-b last:border-0">
-                    <th scope="row" className="px-2 py-2 text-left font-medium">
+                    <th
+                      scope="row"
+                      className="bg-card sticky left-0 z-10 max-w-44 px-2 py-2 text-left font-medium shadow-[1px_0_0_var(--border)] sm:max-w-none"
+                    >
                       {r.home} × {r.away}
                       <span className="text-muted-foreground block text-xs font-normal">
                         {new Date(r.kickoff_utc).toLocaleTimeString("pt-BR", {
@@ -173,16 +178,18 @@ export default function FrequenciesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold">
-          <Table2 className="text-primary size-5" aria-hidden="true" /> Frequências por mercado
-        </h1>
-        <p className="text-muted-foreground">
-          Em quantos dos últimos jogos de cada time o mercado saiu: os 10 últimos em casa do mandante e os 10 últimos
-          fora do visitante. Embaixo, a odd &quot;justa&quot; pela frequência e, quando há foto de odds, o mercado sem{" "}
-          <Term id="margem">margem</Term>.
-        </p>
-      </div>
+      <PageHeader
+        icon={BarChart3}
+        title="Frequências por mercado"
+        summary="Quantas vezes cada mercado saiu nos últimos jogos de cada time."
+        about={
+          <>
+            Em quantos dos últimos jogos de cada time o mercado saiu: os 10 últimos em casa do mandante e os 10 últimos
+            fora do visitante. Embaixo, a odd &quot;justa&quot; pela frequência e, quando há foto de odds, o mercado sem{" "}
+            <Term id="margem">margem</Term>.
+          </>
+        }
+      />
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">

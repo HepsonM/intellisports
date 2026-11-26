@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { useState } from "react";
 
+import { PageHeader } from "@/components/patterns/page-header";
 import { NOTIFICATIONS_KEY } from "@/components/notification-bell";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,15 +44,18 @@ export default function NotificationSettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold">
-          <Bell className="text-primary size-5" aria-hidden="true" /> Notificações
-        </h1>
-        <p className="text-muted-foreground">
-          O sininho no topo mostra o que aconteceu: alertas ao vivo, apostas no papel, vetos e pausas do Agente de
-          Risco, componentes desligados. Nenhuma notificação avisa de &quot;oportunidade&quot;: só do que já aconteceu.
-        </p>
-      </div>
+      <PageHeader
+        icon={Bell}
+        title="Notificações"
+        summary="O que o sininho avisa. Só do que já aconteceu."
+        about={
+          <>
+            O sininho no topo mostra o que aconteceu: alertas ao vivo, apostas no papel, vetos e pausas do Agente de
+            Risco, componentes desligados. Nenhuma notificação avisa de &quot;oportunidade&quot;: só do que já
+            aconteceu.
+          </>
+        }
+      />
       <Card>
         <CardHeader>
           <CardTitle>O que avisar</CardTitle>
