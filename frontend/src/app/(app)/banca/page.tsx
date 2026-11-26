@@ -17,21 +17,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { api, formatBrl, formatDateTime, formatOdd, formatPct } from "@/lib/api";
 import { BOOKMAKER_NAMES, LEAGUE_NAMES, MARKET_NAMES, selectionLabel } from "@/lib/football";
 import type { Bankroll, PaperBet, ProfessorNote, RiskEvent, RiskLimits } from "@/lib/types";
+import { MetricCard } from "@/components/patterns/metric-card";
 import { cn } from "@/lib/utils";
 
 function signedPct(value: number | null | undefined, digits = 1) {
   if (value === null || value === undefined) return "–";
   return `${value > 0 ? "+" : ""}${formatPct(value, digits)}`;
-}
-
-function Metric({ label, value, hint, tone }: { label: React.ReactNode; value: string; hint?: string; tone?: string }) {
-  return (
-    <div className="rounded-xl border p-3">
-      <p className="text-muted-foreground text-xs">{label}</p>
-      <p className={cn("font-heading text-2xl font-semibold tabular-nums", tone)}>{value}</p>
-      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </div>
-  );
 }
 
 function RiskCard({ bankroll }: { bankroll: Bankroll }) {
@@ -531,12 +522,12 @@ export default function BankrollPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric
+        <MetricCard
           label="Saldo"
           value={formatBrl(b.balance)}
           hint={`Inicial ${formatBrl(b.initial)} · pico ${formatBrl(b.peak)}`}
         />
-        <Metric
+        <MetricCard
           label={
             <>
               Lucro · <Term id="roi">ROI</Term>
@@ -544,14 +535,14 @@ export default function BankrollPage() {
           }
           value={formatBrl(b.profit)}
           hint={`${signedPct(b.roi)} sobre o apostado · ${b.settled_bets} liquidadas`}
-          tone={b.profit < 0 ? "text-down" : undefined}
+          tone={b.profit < 0 ? "down" : undefined}
         />
-        <Metric
+        <MetricCard
           label="Apostas abertas"
           value={formatBrl(b.open_stakes)}
           hint={`${b.open_bets} aberta(s), ${formatPct(b.balance > 0 ? b.open_stakes / b.balance : 0)} da banca`}
         />
-        <Metric
+        <MetricCard
           label={
             <>
               <Term id="clv">CLV</Term> médio (Pinnacle)
@@ -563,7 +554,7 @@ export default function BankrollPage() {
               ? `${pinnacle.n} aposta(s) com fechamento importado`
               : "Aparece quando o fechamento dos jogos for importado"
           }
-          tone={pinnacle && pinnacle.mean < 0 ? "text-down" : undefined}
+          tone={pinnacle && pinnacle.mean < 0 ? "down" : undefined}
         />
       </div>
 

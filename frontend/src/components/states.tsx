@@ -25,11 +25,23 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
-export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
+export function EmptyState({
+  title,
+  children,
+  icon: Icon,
+  action,
+}: {
+  title: string;
+  children?: React.ReactNode;
+  icon?: React.ComponentType<{ className?: string }>;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className="rounded-xl border border-dashed p-6 text-center">
+    <div className="flex flex-col items-center gap-1 rounded-xl border border-dashed p-6 text-center">
+      {Icon && <Icon className="text-muted-foreground mb-1 size-6" aria-hidden="true" />}
       <p className="font-medium">{title}</p>
-      {children && <div className="text-muted-foreground mt-1 text-sm">{children}</div>}
+      {children && <div className="text-muted-foreground text-sm">{children}</div>}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }

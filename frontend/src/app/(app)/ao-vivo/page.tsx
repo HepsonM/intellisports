@@ -5,6 +5,7 @@ import { Bell, Radio, Square } from "lucide-react";
 import { useState } from "react";
 
 import { LiveBoard } from "@/components/live/live-board";
+import { PageHeader } from "@/components/patterns/page-header";
 import { Pitch, WindowsCard } from "@/components/live/match-extras";
 import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -1112,15 +1113,18 @@ export default function LivePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold">
-          <Radio className="text-primary size-5" aria-hidden="true" /> Ao vivo
-        </h1>
-        <p className="text-muted-foreground">
-          Todos os jogos de 11 competições, coletados sozinhos pela API-Football Pro (uma foto por minuto, com xG).
-          Clique num jogo para ver o gráfico de pressão dos 90 minutos, as probabilidades, os eventos e os jogadores.
-        </p>
-      </div>
+      <PageHeader
+        icon={Radio}
+        title="Ao vivo"
+        summary="Todos os jogos de 11 competições, uma foto por minuto, com xG. Clique num jogo para ver os detalhes."
+        about={
+          <>
+            Coletado sozinho pela API-Football Pro (cerca de 1 minuto de atraso). Premier League e Bundesliga também têm
+            a Sportmonks grátis, com dados por jogador. A pressão é um índice próprio, ainda em teste (protocolos v1 e
+            v2): descreve o jogo, não é sinal de aposta.
+          </>
+        }
+      />
       <Card>
         <CardHeader>
           <CardTitle>Jogos agora</CardTitle>

@@ -7,6 +7,10 @@ import { useCallback, useMemo, useState } from "react";
 import { ChartGuide } from "@/components/chart-guide";
 import { type ChartColors, EChart } from "@/components/echart";
 import { LabCard } from "@/components/live/lab-card";
+import { Chips } from "@/components/patterns/chips";
+import { PageHeader } from "@/components/patterns/page-header";
+import { SampleBadge } from "@/components/patterns/sample-badge";
+import { StatusPill } from "@/components/patterns/status-pill";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
@@ -83,12 +87,6 @@ const MARKETS: Record<string, string> = {
   pre_under25: "Pré-jogo: menos de 2,5",
   pre_home: "Pré-jogo: vitória",
   pre_away: "Pré-jogo: vitória",
-};
-const STATUS_TONE: Record<string, string> = {
-  ganhou: "text-up",
-  "meio ganho": "text-up",
-  perdeu: "text-down",
-  "meia perda": "text-down",
 };
 const num = (v: number, digits = 2) =>
   v.toLocaleString("pt-BR", { maximumFractionDigits: digits, minimumFractionDigits: digits });
@@ -179,7 +177,9 @@ function RuleSummary({ rules }: { rules: AlertRuleView[] }) {
                 {!r.active && <span className="text-muted-foreground"> (desligada)</span>}
               </td>
               <td className="px-2 text-right tabular-nums">{r.alerts}</td>
-              <td className="px-2 text-right tabular-nums">{r.settled}</td>
+              <td className="px-2 text-right">
+                <SampleBadge n={r.settled} min={100} />
+              </td>
               <td className="px-2 text-right tabular-nums">{r.settled ? formatPct(r.wins / r.settled, 0) : "–"}</td>
               <td className="px-2 text-right tabular-nums">
                 {r.market_prob !== null ? formatPct(r.market_prob, 0) : "–"}
@@ -372,12 +372,6 @@ type PreliveBacktest = {
   } | null;
 };
 
-const VERDICT_TEXT = {
-  approved: { text: "Aprovada", tone: "text-up" },
-  rejected: { text: "Reprovada", tone: "text-down" },
-  insufficient: { text: "Amostra insuficiente", tone: "text-muted-foreground" },
-} as const;
-
 function PreliveBacktestCard() {
   const client = useQueryClient();
   const query = useQuery({
@@ -411,9 +405,7 @@ function PreliveBacktestCard() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-medium">{b.rule.replace("Modelo · ", "")}</p>
                 {r ? (
-                  <span className={cn("text-xs font-semibold", VERDICT_TEXT[r.verdict].tone)}>
-                    {VERDICT_TEXT[r.verdict].text}
-                  </span>
+                  <StatusPill status={r.verdict} />
                 ) : (
                   <Button
                     variant="outline"
@@ -479,21 +471,22 @@ export default function JournalPage() {
     refetchInterval: 60_000,
   });
   const data = query.data;
-  const rows = (data?.entries ?? []).filter(
-    (e) => (ruleId === "all" || e.rule_id === ruleId) && (status === "all" || e.status === status),
-  );
+  const byRule = (data?.entries ?? []).filter((e) => ruleId === "all" || e.rule_id === ruleId);
+  const rows = byRule.filter((e) => status === "all" || e.status === status);
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold">
-          <NotebookPen className="text-primary size-5" aria-hidden="true" /> Diário de entradas
-        </h1>
-        <p className="text-muted-foreground">
-          Cada alerta disparado vira uma entrada simulada de 1 unidade, à odd ao vivo daquele minuto (odds da
-          API-Football, provável bet365, só para estudo). Não é aposta: não passa pelo Agente de Risco nem mexe na
-          banca. Serve para medir cada regra contra o mercado.
-        </p>
-      </div>
+      <PageHeader
+        icon={NotebookPen}
+        title="Diário de entradas"
+        summary="Cada alerta disparado vira uma entrada simulada de 1 unidade, à odd do momento. Não é aposta."
+        about={
+          <>
+            A odd é a ao vivo da API-Football (provável bet365, só para estudo) ou, nas regras pré-live, a média das
+            casas antes do jogo. A entrada não passa pelo Agente de Risco nem mexe na banca: serve para medir cada regra
+            contra o mercado. Com poucas entradas, acerto e lucro são ruído.
+          </>
+        }
+      />
       {query.isPending && <LoadingState />}
       {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
       {data && (
@@ -545,20 +538,22 @@ export default function JournalPage() {
                     </option>
                   ))}
                 </select>
-                <select
+                <Chips
+                  label="Resultado"
+                  size="sm"
                   value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                  className="bg-background min-h-11 rounded-lg border px-3 text-sm"
-                  aria-label="Resultado"
-                >
-                  {["all", "pendente", "ganhou", "meio ganho", "devolvida", "meia perda", "perdeu", "sem odd"].map(
-                    (s) => (
-                      <option key={s} value={s}>
-                        {s === "all" ? "Todos os resultados" : s}
-                      </option>
-                    ),
-                  )}
-                </select>
+                  onChange={setStatus}
+                  options={[
+                    { value: "all", label: "Todos", count: byRule.length },
+                    ...["pendente", "ganhou", "perdeu", "meio ganho", "meia perda", "devolvida", "sem odd"]
+                      .map((s) => ({
+                        value: s,
+                        label: s[0].toUpperCase() + s.slice(1),
+                        count: byRule.filter((e) => e.status === s).length,
+                      }))
+                      .filter((o) => o.count > 0),
+                  ]}
+                />
               </div>
               {rows.length === 0 ? (
                 <EmptyState title="Nenhuma entrada ainda">
@@ -601,7 +596,9 @@ export default function JournalPage() {
                           <td className="px-2 text-right tabular-nums">
                             {e.fair !== null ? formatPct(e.fair, 0) : "–"}
                           </td>
-                          <td className={cn("px-2 text-xs", STATUS_TONE[e.status])}>{e.status}</td>
+                          <td className="px-2">
+                            <StatusPill status={e.status} />
+                          </td>
                           <td className="px-2 text-xs">
                             {e.decided_text ? (
                               <>

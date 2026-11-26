@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { api, formatBrl, formatDateTime, formatPct } from "@/lib/api";
 import { BOOKMAKER_NAMES } from "@/lib/football";
 import type { BetsBlock, ObservationView, PressureSection, PressureV2Section } from "@/lib/types";
+import { MetricCard } from "@/components/patterns/metric-card";
 import { cn } from "@/lib/utils";
 
 const KEY = ["observation"];
@@ -33,34 +34,24 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 }
 
-function Metric({ label, value, hint, tone }: { label: React.ReactNode; value: string; hint?: string; tone?: string }) {
-  return (
-    <div className="rounded-xl border p-3">
-      <p className="text-muted-foreground text-xs">{label}</p>
-      <p className={cn("font-heading text-xl font-semibold tabular-nums", tone)}>{value}</p>
-      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </div>
-  );
-}
-
 function BetsCard({ title, block }: { title: string; block: BetsBlock }) {
   const refs = Object.entries(block.clv);
   return (
     <div className="flex flex-col gap-3 rounded-xl border p-4">
       <p className="font-medium">{title}</p>
       <div className="grid gap-2 sm:grid-cols-4">
-        <Metric
+        <MetricCard
           label="Apostas"
           value={String(block.bets)}
           hint={`${block.open} aberta(s), ${block.settled} liquidada(s)`}
         />
-        <Metric
+        <MetricCard
           label="Lucro"
           value={formatBrl(block.profit)}
           hint={`de ${formatBrl(block.staked)} apostados`}
-          tone={block.profit > 0 ? "text-up" : block.profit < 0 ? "text-down" : undefined}
+          tone={block.profit > 0 ? "up" : block.profit < 0 ? "down" : undefined}
         />
-        <Metric
+        <MetricCard
           label={<Term id="roi">ROI</Term>}
           value={signedPct(block.roi)}
           hint={
@@ -69,7 +60,7 @@ function BetsCard({ title, block }: { title: string; block: BetsBlock }) {
               : "Intervalo com 10+ liquidadas"
           }
         />
-        <Metric
+        <MetricCard
           label="Acertos"
           value={block.settled ? formatPct(block.won / block.settled, 0) : "–"}
           hint="Acertar muito não é dar lucro"
@@ -147,9 +138,9 @@ function PressureCard({ section }: { section: PressureSection }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
         <div className="grid gap-2 sm:grid-cols-3">
-          <Metric label="Jogos acompanhados" value={String(section.games)} hint="Desde o início da observação" />
-          <Metric label="Gols medidos" value={String(section.goals)} hint="Com foto até 2 min antes" />
-          <Metric
+          <MetricCard label="Jogos acompanhados" value={String(section.games)} hint="Desde o início da observação" />
+          <MetricCard label="Gols medidos" value={String(section.goals)} hint="Com foto até 2 min antes" />
+          <MetricCard
             label="Gols qualificados"
             value={`${section.qualified} de ${section.min_goals}`}
             hint="Diferença de pressão de 10+ pontos"
@@ -170,15 +161,15 @@ function PressureCard({ section }: { section: PressureSection }) {
         ) : (
           <div className="flex flex-col gap-2">
             <div className="grid gap-2 sm:grid-cols-3">
-              <Metric
+              <MetricCard
                 label="Time pressionando marcou"
                 value={section.result.observed_rate === null ? "–" : formatPct(section.result.observed_rate)}
               />
-              <Metric
+              <MetricCard
                 label="Previsto pela força dos times"
                 value={section.result.expected_rate === null ? "–" : formatPct(section.result.expected_rate)}
               />
-              <Metric label="p (unilateral)" value={formatP(section.result.p_value)} hint="Aprovação: p < 0,05" />
+              <MetricCard label="p (unilateral)" value={formatP(section.result.p_value)} hint="Aprovação: p < 0,05" />
             </div>
             {section.verdict && (
               <p className={cn("font-medium", VERDICTS[section.verdict].tone)}>
@@ -228,14 +219,22 @@ function PressureV2Card({ section }: { section: PressureV2Section }) {
               Registrado em {formatDateTime(section.registered_at ?? "")} · código {section.protocol_hash?.slice(0, 8)}
             </p>
             <div className="grid gap-2 sm:grid-cols-4">
-              <Metric label="Jogos medidos" value={String(section.games ?? 0)} hint="Encerrados, com odds pré-jogo" />
-              <Metric
+              <MetricCard
+                label="Jogos medidos"
+                value={String(section.games ?? 0)}
+                hint="Encerrados, com odds pré-jogo"
+              />
+              <MetricCard
                 label="Jogos sem odds"
                 value={String(section.games_without_odds ?? 0)}
                 hint="Ficam de fora da amostra"
               />
-              <Metric label="Gols medidos" value={String(section.goals ?? 0)} hint="Com foto até 2 min antes" />
-              <Metric label="Gols qualificados" value={`${qualified} de ${target}`} hint="Diferença de 10+ pontos" />
+              <MetricCard label="Gols medidos" value={String(section.goals ?? 0)} hint="Com foto até 2 min antes" />
+              <MetricCard
+                label="Gols qualificados"
+                value={`${qualified} de ${target}`}
+                hint="Diferença de 10+ pontos"
+              />
             </div>
             <div className="bg-muted h-2 overflow-hidden rounded-full" aria-hidden="true">
               <div className="bg-primary h-full" style={{ width: `${Math.min(1, qualified / target) * 100}%` }} />
@@ -251,15 +250,19 @@ function PressureV2Card({ section }: { section: PressureV2Section }) {
             ) : (
               <div className="flex flex-col gap-2">
                 <div className="grid gap-2 sm:grid-cols-3">
-                  <Metric
+                  <MetricCard
                     label="Time pressionando marcou"
                     value={section.result.observed_rate === null ? "–" : formatPct(section.result.observed_rate)}
                   />
-                  <Metric
+                  <MetricCard
                     label="Previsto pela força dos times"
                     value={section.result.expected_rate === null ? "–" : formatPct(section.result.expected_rate)}
                   />
-                  <Metric label="p (unilateral)" value={formatP(section.result.p_value)} hint="Aprovação: p < 0,05" />
+                  <MetricCard
+                    label="p (unilateral)"
+                    value={formatP(section.result.p_value)}
+                    hint="Aprovação: p < 0,05"
+                  />
                 </div>
                 {section.verdict && (
                   <p className={cn("font-medium", VERDICTS[section.verdict].tone)}>

@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { api, formatDateTime, formatPct } from "@/lib/api";
 import { BOOKMAKER_NAMES, LEAGUE_NAMES, MARKET_NAMES } from "@/lib/football";
 import type { BettingReport, BreakdownRow, ForecastSection, RunView, TrialDetail, TrialReport } from "@/lib/types";
+import { MetricCard } from "@/components/patterns/metric-card";
 import { cn } from "@/lib/utils";
 
 const RUN_STATUS: Record<RunView["status"], string> = {
@@ -37,16 +38,6 @@ function signed(value: number | null | undefined, digits = 1) {
 function num(value: number | null | undefined, digits = 2) {
   if (value === null || value === undefined) return "–";
   return value.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
-
-function Metric({ label, value, hint, tone }: { label: React.ReactNode; value: string; hint?: string; tone?: "down" }) {
-  return (
-    <div className="rounded-xl border p-3">
-      <p className="text-muted-foreground text-xs">{label}</p>
-      <p className={cn("font-heading text-2xl font-semibold tabular-nums", tone === "down" && "text-down")}>{value}</p>
-      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-    </div>
-  );
 }
 
 function BankrollChart({ points }: { points: [string, number][] }) {
@@ -213,23 +204,23 @@ function BettingSection({ betting }: { betting: BettingReport }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric
+        <MetricCard
           label="Apostas"
           value={betting.bets.toLocaleString("pt-BR")}
           hint={`odd média ${num(betting.average_odd)}`}
         />
-        <Metric
+        <MetricCard
           label={<Term id="roi">ROI</Term>}
           value={signed(betting.roi)}
           tone={(betting.roi ?? 0) < 0 ? "down" : undefined}
           hint={betting.roi_ci ? `IC 95%: ${signed(betting.roi_ci[0])} a ${signed(betting.roi_ci[1])}` : undefined}
         />
-        <Metric
+        <MetricCard
           label={<Term id="sharpe-deflacionado">Sharpe deflacionado</Term>}
           value={num(betting.dsr)}
           hint={`N = ${betting.trials ?? "–"} · mínimo para aprovar 0,95`}
         />
-        <Metric
+        <MetricCard
           label={<Term id="drawdown">Queda máxima</Term>}
           value={formatPct(betting.max_drawdown ?? 0, 0)}
           tone={(betting.max_drawdown ?? 0) > 0.15 ? "down" : undefined}
