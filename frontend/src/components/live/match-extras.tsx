@@ -4,9 +4,11 @@ import { Crown, Flame } from "lucide-react";
 import { useState } from "react";
 
 import { ChartGuide } from "@/components/chart-guide";
+import { PHOTO_URL, PlayerPopover } from "@/components/live/player-card";
 import { Term } from "@/components/term";
 import { formatPct } from "@/lib/api";
 import type { LivePlayer, LiveWindow, MatchLive } from "@/lib/types";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 const num = (v: number, digits = 0) =>
@@ -148,57 +150,44 @@ function shortName(name: string) {
   return parts.length > 1 ? parts.slice(1).join(" ") : name;
 }
 
-function playerTitle(p: LivePlayer) {
-  const s = p.stats;
-  const bits = [
-    s.minutes_played !== undefined ? `${num(s.minutes_played)} min` : null,
-    s.goals ? `${num(s.goals)} gol(s)` : null,
-    s.assists ? `${num(s.assists)} assist.` : null,
-    s.shots_total ? `${num(s.shots_total)} chute(s), ${num(s.shots_on_target ?? 0)} no gol` : null,
-    s.key_passes ? `${num(s.key_passes)} passe(s) para chute` : null,
-    s.tackles ? `${num(s.tackles)} desarme(s)` : null,
-    s.fouls ? `${num(s.fouls)} falta(s) cometida(s)` : null,
-    s.fouls_drawn ? `${num(s.fouls_drawn)} falta(s) sofrida(s)` : null,
-    s.saves ? `${num(s.saves)} defesa(s)` : null,
-    s.rating ? `nota ${num(s.rating, 1)}` : null,
-  ].filter(Boolean);
-  return `${p.number ?? ""} ${p.name}${bits.length ? ` · ${bits.join(" · ")}` : ""}`;
-}
-
-// Fotos servidas pela própria API-Football (não gastam cota). Só para os ids dela.
-const PHOTO_URL = (id: number) => `https://media.api-sports.io/football/players/${id}.png`;
-
 function PitchPlayer({
   p,
-  side,
+  data,
   x,
   y,
-  photo,
+  compact,
 }: {
   p: LivePlayer;
-  side: "home" | "away";
+  data: MatchLive;
   x: number;
   y: number;
-  photo: boolean;
+  compact: boolean;
 }) {
   const s = p.stats;
+  const side = p.side;
+  const photo = data.source === "api_football";
   return (
-    <div
-      className="absolute flex w-20 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
+    <PlayerPopover
+      p={p}
+      data={data}
+      className={cn(
+        "absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center transition-transform hover:scale-110",
+        compact ? "w-16" : "w-20",
+      )}
       style={{ left: `${x}%`, top: `${y}%` }}
-      title={playerTitle(p)}
     >
-      <div className="relative">
-        <div
+      <span className="relative block">
+        <span
           className={cn(
-            "flex size-10 items-center justify-center overflow-hidden rounded-full border-2 bg-cover bg-top text-xs font-bold text-white shadow-md",
+            "flex items-center justify-center overflow-hidden rounded-full border-2 bg-cover bg-top text-xs font-bold text-white shadow-md",
+            compact ? "size-9" : "size-10",
             side === "home" ? "border-home bg-home" : "border-away bg-away",
           )}
           style={photo ? { backgroundImage: `url(${PHOTO_URL(p.player_id)})` } : undefined}
           aria-hidden="true"
         >
           {photo ? null : (p.number ?? "")}
-        </div>
+        </span>
         {photo && p.number !== null && (
           <span
             className={cn(
@@ -229,17 +218,21 @@ function PitchPlayer({
             {num(s.rating, 1)}
           </span>
         ) : null}
-      </div>
+      </span>
       <span className="max-w-full truncate rounded bg-black/35 px-1 text-[10px] leading-tight text-white">
         {shortName(p.name)}
       </span>
-    </div>
+    </PlayerPopover>
   );
 }
 
-/** Titulares no campo pela posição que a fonte informa ("linha:coluna"); mandante ataca para a direita. */
+/**
+ * Titulares no campo pela posição que a fonte informa ("linha:coluna"). Na horizontal, o mandante ataca para a
+ * direita; no celular o campo fica em pé e o mandante ataca para cima. Tocar num jogador abre o cartão do momento.
+ */
 export function Pitch({ data }: { data: MatchLive }) {
-  const placed: { p: LivePlayer; side: "home" | "away"; x: number; y: number }[] = [];
+  const vertical = useMediaQuery("(max-width: 639px)");
+  const placed: { p: LivePlayer; x: number; y: number }[] = [];
   for (const side of ["home", "away"] as const) {
     const xi = data.players.filter((p) => p.side === side && p.starter && p.formation_field?.includes(":"));
     const rows = Math.max(1, ...xi.map((p) => Number(p.formation_field!.split(":")[0])));
@@ -247,51 +240,83 @@ export function Pitch({ data }: { data: MatchLive }) {
       const [r, col] = p.formation_field!.split(":").map(Number);
       const inRow = xi.filter((q) => Number(q.formation_field!.split(":")[0]) === r).length;
       const depth = rows > 1 ? (r - 1) / (rows - 1) : 0; // 0 = goleiro, 1 = linha mais avançada
-      const x = side === "home" ? 5 + depth * 40 : 95 - depth * 40;
-      const y = ((col - 0.5) / inRow) * 100;
-      placed.push({ p, side, x, y: side === "home" ? y : 100 - y });
+      const along = side === "home" ? 5 + depth * 40 : 95 - depth * 40; // ao longo do campo
+      const across = Math.min(90, Math.max(10, ((col - 0.5) / inRow) * 100)); // de lado a lado
+      const spread = side === "home" ? across : 100 - across;
+      placed.push(vertical ? { p, x: spread, y: 100 - along } : { p, x: along, y: spread });
     }
   }
   if (!placed.length) return null;
   const subs = data.players.filter((p) => !p.starter && (p.stats.minutes_played ?? 0) > 0);
+  const line = "absolute border-white/40";
   return (
     <div className="flex flex-col gap-2">
       <div className="text-muted-foreground flex justify-between text-xs">
         <span>
+          {vertical ? "↑ " : ""}
           {data.home} {data.formation.home ? `· ${data.formation.home}` : ""}
         </span>
         <span>
           {data.formation.away ? `${data.formation.away} · ` : ""}
           {data.away}
+          {vertical ? " ↓" : ""}
         </span>
       </div>
       <div
-        className="relative aspect-[16/10] min-h-[320px] w-full overflow-hidden rounded-xl border border-white/10"
-        style={{ background: "repeating-linear-gradient(90deg, var(--pitch-a) 0 10%, var(--pitch-b) 10% 20%)" }}
-        role="img"
-        aria-label="Escalação em campo"
+        className={cn(
+          "relative w-full overflow-hidden rounded-xl border border-white/10",
+          vertical ? "mx-auto aspect-[10/15] max-w-md" : "aspect-[16/10] min-h-[320px]",
+        )}
+        style={{
+          background: `repeating-linear-gradient(${vertical ? "0deg" : "90deg"}, var(--pitch-a) 0 10%, var(--pitch-b) 10% 20%)`,
+        }}
+        role="group"
+        aria-label="Escalação em campo. Toque num jogador para ver o momento dele."
       >
-        <div className="absolute inset-[3%] rounded-sm border border-white/40" />
-        <div className="absolute inset-y-[3%] left-1/2 border-l border-white/40" />
-        <div className="absolute top-1/2 left-1/2 size-[18%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40" />
-        <div className="absolute top-[25%] left-[3%] h-[50%] w-[14%] border border-l-0 border-white/40" />
-        <div className="absolute top-[25%] right-[3%] h-[50%] w-[14%] border border-r-0 border-white/40" />
-        {placed.map(({ p, side, x, y }) => (
-          <PitchPlayer
-            key={`${side}-${p.player_id}`}
-            p={p}
-            side={side}
-            x={x}
-            y={Math.min(90, Math.max(10, y))}
-            photo={data.source === "api_football"}
-          />
+        <div className={cn(line, "inset-[3%] rounded-sm border")} />
+        {vertical ? (
+          <>
+            <div className={cn(line, "inset-x-[3%] top-1/2 border-t")} />
+            <div
+              className={cn(line, "top-1/2 left-1/2 size-[24%] -translate-x-1/2 -translate-y-1/2 rounded-full border")}
+            />
+            <div className={cn(line, "top-[3%] left-[25%] h-[14%] w-[50%] border border-t-0")} />
+            <div className={cn(line, "bottom-[3%] left-[25%] h-[14%] w-[50%] border border-b-0")} />
+          </>
+        ) : (
+          <>
+            <div className={cn(line, "inset-y-[3%] left-1/2 border-l")} />
+            <div
+              className={cn(line, "top-1/2 left-1/2 size-[18%] -translate-x-1/2 -translate-y-1/2 rounded-full border")}
+            />
+            <div className={cn(line, "top-[25%] left-[3%] h-[50%] w-[14%] border border-l-0")} />
+            <div className={cn(line, "top-[25%] right-[3%] h-[50%] w-[14%] border border-r-0")} />
+          </>
+        )}
+        {placed.map(({ p, x, y }) => (
+          <PitchPlayer key={`${p.side}-${p.player_id}`} p={p} data={data} x={x} y={y} compact={vertical} />
         ))}
       </div>
       {subs.length > 0 && (
-        <p className="text-muted-foreground text-xs">
-          Entraram: {subs.map((p) => `${p.name} (${p.side === "home" ? data.home : data.away})`).join(", ")}
-        </p>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">Entraram:</span>
+          {subs.map((p) => (
+            <PlayerPopover
+              key={`${p.side}-${p.player_id}`}
+              p={p}
+              data={data}
+              className="hover:bg-muted inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5"
+            >
+              <span
+                className={cn("size-2 rounded-full", p.side === "home" ? "bg-home" : "bg-away")}
+                aria-hidden="true"
+              />
+              {p.name}
+            </PlayerPopover>
+          ))}
+        </div>
       )}
+      <p className="text-muted-foreground text-xs">Toque num jogador para ver os números e os lances dele no jogo.</p>
     </div>
   );
 }

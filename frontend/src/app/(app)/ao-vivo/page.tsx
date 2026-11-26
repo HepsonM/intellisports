@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, Radio, Square } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Bell, MonitorPlay, Radio, Square } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 
 import { Dialog } from "@base-ui/react/dialog";
@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Pitch, WindowsCard } from "@/components/live/match-extras";
 import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
+import { PlayerPopover } from "@/components/live/player-card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
@@ -118,53 +119,159 @@ function StatsBars({ data }: { data: MatchLive }) {
 
 const EVENT_FILTERS = { all: "Todos", Goal: "Gols", Card: "Cartões", subst: "Substituições" } as const;
 
+type MatchEvent = MatchLive["events"][number];
+
+function eventLabel(e: MatchEvent) {
+  if (e.type === "Goal") {
+    if (e.detail === "Own Goal") return "Gol contra";
+    if (e.detail === "Missed Penalty") return "Pênalti perdido";
+    return e.detail === "Penalty" ? "Gol de pênalti" : "Gol";
+  }
+  if (e.type === "Card") return e.detail.includes("Red") ? "Cartão vermelho" : "Cartão amarelo";
+  if (e.type === "subst") return "Substituição";
+  if (e.type === "Var") return `VAR${e.detail ? ` · ${e.detail}` : ""}`;
+  return e.type;
+}
+
+/** Ícone do lance: bola, cartão na cor certa, troca e VAR. */
+function EventIcon({ e }: { e: MatchEvent }) {
+  const base = "flex size-7 shrink-0 items-center justify-center rounded-full border bg-card";
+  if (e.type === "Goal")
+    return (
+      <span
+        className={cn(
+          base,
+          e.detail === "Missed Penalty" && "opacity-50 grayscale",
+          e.detail === "Own Goal" && "border-down",
+        )}
+        aria-hidden="true"
+      >
+        ⚽
+      </span>
+    );
+  if (e.type === "Card")
+    return (
+      <span className={base} aria-hidden="true">
+        <span className={cn("h-3.5 w-2.5 rounded-[2px]", e.detail.includes("Red") ? "bg-down" : "bg-warning")} />
+      </span>
+    );
+  if (e.type === "subst")
+    return (
+      <span className={base} aria-hidden="true">
+        <ArrowLeftRight className="text-primary size-3.5" />
+      </span>
+    );
+  return (
+    <span className={base} aria-hidden="true">
+      <MonitorPlay className="text-muted-foreground size-3.5" />
+    </span>
+  );
+}
+
+/**
+ * Linha do tempo: o mais recente em cima, mandante à esquerda e visitante à direita da linha central (no celular,
+ * tudo de um lado só, com a cor do time). Tocar no nome do jogador abre o cartão do momento dele.
+ */
 function EventsList({ data }: { data: MatchLive }) {
   const [filter, setFilter] = useState<keyof typeof EVENT_FILTERS>("all");
   const events = data.events
     .filter((e) => filter === "all" || e.type === filter)
     .slice()
     .reverse();
-  const label = (e: MatchLive["events"][number]) => {
-    if (e.type === "Goal")
-      return e.detail === "Own Goal" ? "Gol contra" : e.detail === "Missed Penalty" ? "Pênalti perdido" : "Gol";
-    if (e.type === "Card") return e.detail.includes("Red") ? "Cartão vermelho" : "Cartão amarelo";
-    if (e.type === "subst") return "Substituição";
-    if (e.type === "Var") return "VAR";
-    return e.type;
-  };
+  const byName = new Map(data.players.map((p) => [`${p.side}:${p.name}`, p]));
+  const counts = Object.fromEntries(
+    Object.keys(EVENT_FILTERS).map((k) => [
+      k,
+      k === "all" ? data.events.length : data.events.filter((e) => e.type === k).length,
+    ]),
+  );
+  const minuteText = (e: MatchEvent) => `${e.minute}${e.extra ? `+${e.extra}` : ""}'`;
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filtrar eventos">
-        {Object.entries(EVENT_FILTERS).map(([id, name]) => (
-          <Button
-            key={id}
-            role="tab"
-            aria-selected={filter === id}
-            variant={filter === id ? "default" : "outline"}
-            className="h-11"
-            onClick={() => setFilter(id as keyof typeof EVENT_FILTERS)}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
+    <div className="flex flex-col gap-3">
+      <Chips
+        label="Filtrar eventos"
+        size="sm"
+        options={Object.entries(EVENT_FILTERS).map(([value, label]) => ({
+          value: value as keyof typeof EVENT_FILTERS,
+          label,
+          count: counts[value],
+        }))}
+        value={filter}
+        onChange={setFilter}
+      />
       {events.length === 0 ? (
         <p className="text-muted-foreground text-sm">Nenhum evento ainda.</p>
       ) : (
-        <ul className="divide-y text-sm">
-          {events.map((e, i) => (
-            <li key={i} className={cn("flex gap-3 py-1.5", e.side === "away" && "flex-row-reverse text-right")}>
-              <span className="text-muted-foreground w-10 shrink-0 tabular-nums">
-                {e.minute}
-                {e.extra ? `+${e.extra}` : ""}&apos;
-              </span>
-              <span>
-                <strong>{label(e)}</strong> · {e.side === "home" ? data.home : data.away}
-                {e.player ? ` · ${e.player}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <ol className="relative flex flex-col gap-1 text-sm">
+          <span className="bg-border absolute inset-y-0 left-[3.35rem] w-px sm:left-1/2" aria-hidden="true" />
+          {events.map((e, i) => {
+            const player = byName.get(`${e.side}:${e.player}`);
+            const halftime = i > 0 && events[i - 1].minute > 45 && e.minute <= 45;
+            const home = e.side === "home";
+            const who = e.player ? (
+              player ? (
+                <PlayerPopover p={player} data={data} className="font-medium underline-offset-2 hover:underline">
+                  {e.player}
+                </PlayerPopover>
+              ) : (
+                <span className="font-medium">{e.player}</span>
+              )
+            ) : null;
+            return (
+              <li key={i} className="contents">
+                {halftime && (
+                  <div className="text-muted-foreground bg-card relative z-10 my-1 self-center rounded-full border px-3 py-0.5 text-[11px]">
+                    Intervalo
+                  </div>
+                )}
+                <div
+                  className={cn(
+                    "relative grid grid-cols-[2.5rem_1.75rem_1fr] items-center gap-2 py-1",
+                    "sm:grid-cols-[1fr_2.5rem_1.75rem_2.5rem_1fr]",
+                  )}
+                >
+                  <span className="text-muted-foreground text-right tabular-nums sm:hidden">{minuteText(e)}</span>
+                  {/* Lado do mandante (só no sm+) */}
+                  <span className={cn("hidden text-right sm:block", !home && "invisible")}>
+                    <span className="block">{who}</span>
+                    <span className="text-muted-foreground text-xs">{eventLabel(e)}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "text-muted-foreground hidden text-right tabular-nums sm:block",
+                      !home && "invisible",
+                    )}
+                  >
+                    {minuteText(e)}
+                  </span>
+                  <span className="relative z-10 flex justify-center">
+                    <EventIcon e={e} />
+                  </span>
+                  <span className={cn("text-muted-foreground hidden tabular-nums sm:block", home && "invisible")}>
+                    {minuteText(e)}
+                  </span>
+                  <span className={cn("hidden sm:block", home && "invisible")}>
+                    <span className="block">{who}</span>
+                    <span className="text-muted-foreground text-xs">{eventLabel(e)}</span>
+                  </span>
+                  {/* Celular: um lado só, com a cor do time */}
+                  <span className="min-w-0 sm:hidden">
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className={cn("size-2 shrink-0 rounded-full", home ? "bg-home" : "bg-away")}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{who ?? eventLabel(e)}</span>
+                    </span>
+                    <span className="text-muted-foreground block truncate text-xs">
+                      {eventLabel(e)} · {home ? data.home : data.away}
+                    </span>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       )}
     </div>
   );
@@ -278,7 +385,9 @@ function PlayersTable({
   players,
   team,
   columns,
+  data,
 }: {
+  data: MatchLive;
   players: LivePlayer[];
   team: string;
   columns: typeof PLAYER_COLUMNS;
@@ -309,7 +418,9 @@ function PlayersTable({
             <tr key={p.player_id} className="border-t">
               <td className="py-1 pr-2">
                 {p.number !== null && <span className="text-muted-foreground mr-1 tabular-nums">{p.number}</span>}
-                {p.name}
+                <PlayerPopover p={p} data={data} className="text-left underline-offset-2 hover:underline">
+                  {p.name}
+                </PlayerPopover>
                 {!p.starter && <span className="text-muted-foreground ml-1">(entrou)</span>}
               </td>
               {columns.map((c) => (
@@ -569,6 +680,7 @@ function MatchPanel({ matchId }: { matchId: number }) {
             {(["home", "away"] as const).map((side) => (
               <PlayersTable
                 key={side}
+                data={d}
                 players={d.players.filter((p) => p.side === side)}
                 team={side === "home" ? d.home : d.away}
                 columns={PLAYER_COLUMNS.filter(
