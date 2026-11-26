@@ -46,6 +46,8 @@ services:
     command:
       - |
         while true; do
+          # Na volta do computador, o banco pode ainda estar subindo: espera até 5 minutos por ele.
+          for i in $$(seq 1 60); do pg_isready -h db -U "$$POSTGRES_USER" -q && break; sleep 5; done
           f="/backups/intellisports-$$(date -u +%Y%m%d-%H%M).dump"
           if pg_dump -h db -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc -f "$$f.tmp" 2>/backups/ultimo-erro.txt; then
             mv "$$f.tmp" "$$f" && rm -f /backups/ultimo-erro.txt
@@ -134,6 +136,7 @@ services:
     deploy:
       resources:
         limits: { cpus: "2.0", memory: 2g }
+    restart: unless-stopped  # volta sozinho depois de reiniciar o computador, como os outros serviços
 
   api:
     profiles: [prod]
