@@ -320,6 +320,7 @@ def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: date
 # --- Odds ao vivo (só estudo; casa não informada pela fonte, provável bet365) ---------------------------------------
 
 NEXT_GOAL = re.compile(r"^Which team will score the (\d+)\w* goal\?$")
+RACE_CORNER = re.compile(r"^Race to the (\d+)\w* corner\?$")
 NEXT_CORNER = re.compile(r"^Which team will score the (\d+)\w* corner\? \(2 Way\)$")
 
 
@@ -366,6 +367,16 @@ def parse_live_odds(item: dict[str, Any], match_id: int, now: datetime) -> LiveO
             )
             if prices:
                 markets["cards"] = {"line": api_football._number(card_values[0].get("handicap")), **prices}
+        elif (found := RACE_CORNER.match(name)) is not None:
+            prices = _prices(values, {"1": "home", "2": "away", "Neither": "neither"})
+            if prices:
+                markets.setdefault("corner_race", {})[found.group(1)] = prices
+        elif name in ("Total Corners (1st Half)", "Corners Asian Handicap (1st Half)") and "corners_ht" not in markets:
+            ht_values = [v for v in values if v.get("handicap") is not None]
+            if len({str(v.get("handicap")) for v in ht_values}) == 1:
+                prices = _prices(ht_values, {"Over": "over", "Under": "under"})
+                if prices:
+                    markets["corners_ht"] = {"line": api_football._number(ht_values[0].get("handicap")), **prices}
         elif name in ("Asian Corners", "Total Corners") and "corners" not in markets:
             line_values = [v for v in values if v.get("handicap") is not None]
             corner_lines = {str(v.get("handicap")) for v in line_values}

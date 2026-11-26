@@ -282,3 +282,42 @@ def test_card_defaults_are_registered_too(game):
         created = alerts.register_defaults(db, user_id, KICKOFF)
         cards = [r for r in created if alerts.RuleConfig.model_validate(r.config).target == "cards_over_main"]
         assert len(cards) == 3 and all("não testada" in r.hypothesis for r in cards)
+
+
+def test_parse_corner_race_and_first_half_corner_line():
+    from intellisports.services import live_feed
+
+    item = {
+        "fixture": {"id": 1, "status": {"elapsed": 30}},
+        "teams": {"home": {"goals": 0}, "away": {"goals": 0}},
+        "status": {},
+        "odds": [
+            {
+                "name": "Race to the 5th corner?",
+                "values": [
+                    {"value": "1", "odd": "2.875"},
+                    {"value": "2", "odd": "4.333"},
+                    {"value": "Neither", "odd": "1.909"},
+                ],
+            },
+            {
+                "name": "Race to the 7th corner?",
+                "values": [
+                    {"value": "1", "odd": "7.5"},
+                    {"value": "2", "odd": "15"},
+                    {"value": "Neither", "odd": "1.1"},
+                ],
+            },
+            {
+                "name": "Corners Asian Handicap (1st Half)",
+                "values": [
+                    {"value": "Over", "odd": "1.725", "handicap": "3.5"},
+                    {"value": "Under", "odd": "2.075", "handicap": "3.5"},
+                ],
+            },
+        ],
+    }
+    markets = live_feed.parse_live_odds(item, 1, KICKOFF).markets
+    assert markets["corner_race"]["5"] == {"home": 2.875, "away": 4.333, "neither": 1.909}
+    assert set(markets["corner_race"]) == {"5", "7"}
+    assert markets["corners_ht"] == {"line": 3.5, "over": 1.725, "under": 2.075}
