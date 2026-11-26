@@ -205,7 +205,9 @@ function EventsList({ data }: { data: MatchLive }) {
         <ol className="relative flex flex-col gap-1 text-sm">
           <span className="bg-border absolute inset-y-0 left-[3.35rem] w-px sm:left-1/2" aria-hidden="true" />
           {events.map((e, i) => {
-            const player = byName.get(`${e.side}:${e.player}`);
+            // Gol contra: a fonte põe o lance do lado do time beneficiado; o jogador é do outro time.
+            const ownGoal = e.type === "Goal" && e.detail === "Own Goal";
+            const player = byName.get(`${ownGoal ? (e.side === "home" ? "away" : "home") : e.side}:${e.player}`);
             const halftime = i > 0 && events[i - 1].minute > 45 && e.minute <= 45;
             const home = e.side === "home";
             const who = e.player ? (

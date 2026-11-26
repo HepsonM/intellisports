@@ -31,7 +31,9 @@ type Moment = { minute: number; extra?: number; text: string; tone?: "up" | "dow
 function moments(p: LivePlayer, data: MatchLive): Moment[] {
   const out: Moment[] = [];
   for (const e of data.events) {
-    if (e.side !== p.side || e.player !== p.name) continue;
+    // Na API-Football, o gol contra fica do lado do time beneficiado: o jogador é do outro time.
+    const own = e.type === "Goal" && e.detail === "Own Goal";
+    if (e.player !== p.name || (own ? e.side === p.side : e.side !== p.side)) continue;
     if (e.type === "Goal") {
       const own = e.detail === "Own Goal";
       const missed = e.detail === "Missed Penalty";
