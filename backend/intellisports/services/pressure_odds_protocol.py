@@ -6,8 +6,9 @@ paga, apostar nele dá lucro depois da margem.
 
 Regra congelada (motor de alertas, rodada pelo replay em cada jogo encerrado depois do registro, só com o que se sabia
 em cada minuto): pressão de 50+ por 5 minutos seguidos de qualquer um dos times, entre os minutos 15 e 85, qualquer
-placar; uma entrada por jogo (a primeira vez que a condição acontece); mercado "próximo gol" do time que pressiona, à
-odd ao vivo do minuto (travada ou velha não vale: sem odd, a entrada fica de fora).
+placar; uma entrada por jogo (o primeiro minuto em que a condição vale e há preço); mercado "próximo gol" do time que
+pressiona, à odd ao vivo do minuto (travada ou velha não vale: sem preço, a regra não dispara e espera o minuto
+seguinte).
 
 Amostra fixa: as primeiras 300 entradas com odd e resultado, em ordem de horário do apito, nas 11 competições.
 Aprovação: lucro médio por entrada > 0, teste t unilateral, p < 0,05. Resultado escondido até 300 e congelado depois.
@@ -52,7 +53,10 @@ PROTOCOL: dict[str, Any] = {
         "vivo desse mercado paga: apostar nele no primeiro momento em que isso acontece dá lucro depois da margem."
     ),
     "rule": RULE,
-    "market": "Próximo gol do time que pressiona, à odd ao vivo do minuto (API-Football; provavelmente a bet365)",
+    "market": (
+        "Próximo gol do time que pressiona, à odd ao vivo do minuto (API-Football; provavelmente a bet365). Sem preço "
+        "(travada ou foto velha), a regra não dispara e espera o minuto seguinte."
+    ),
     "competitions": sorted(api_football.FEED_LEAGUE_IDS),
     "sample": (
         f"As primeiras {TARGET_ENTRIES} entradas com odd e resultado, em ordem de horário do apito, nos jogos "

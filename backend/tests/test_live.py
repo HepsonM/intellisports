@@ -247,8 +247,10 @@ def test_one_track_at_a_time_and_only_live_games(setup):
         assert error.value.code == "limit"
 
 
-def test_alert_fires_once_per_cooldown_and_rules_count_in_n(setup):
+def test_alert_fires_once_per_cooldown_and_rules_count_in_n(setup, monkeypatch):
     factory, settings, user_id, match_id = setup
+    # Este cenário não tem odds ao vivo; sem preço a regra não dispararia (alerts.evaluate).
+    monkeypatch.setattr(alerts, "market_at", lambda *a, **k: (None, 2.0, 0.45))
     with factory() as db:
         db.add(
             AlertRule(

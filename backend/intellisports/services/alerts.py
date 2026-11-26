@@ -640,7 +640,11 @@ def evaluate(
             continue
         who = f" Pressão de {names[result.side]}." if result.side else ""
         line, odd, fair = market_at(live_odds, config.target, result.side, last, config.race_n)
-        price = f" Mercado agora: odd {odd:.2f} ({fair:.0%} sem a margem)." if odd is not None and fair else ""
+        if odd is None:
+            # Sem preço do mercado-alvo (casa travou, foto velha ou mercado inexistente no jogo): não dispara. Uma
+            # entrada sem odd não mede nada e só enchia o Diário; a regra pode disparar no minuto seguinte com preço.
+            continue
+        price = f" Mercado agora: odd {odd:.2f} ({fair:.0%} sem a margem)." if fair else ""
         event = AlertEvent(
             side=result.side,
             market=config.target,

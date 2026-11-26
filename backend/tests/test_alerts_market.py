@@ -120,16 +120,21 @@ def test_settle_next_goal_and_over_line(game):
         assert stats.settled == 1 and stats.wins == 0.5 and stats.avg_odd == 1.9
 
 
-def test_alert_without_fresh_market_still_fires_without_odd(game):
+def test_alert_without_price_does_not_fire(game):
+    """Sem preço do mercado-alvo (casa travou, foto velha, mercado inexistente) a regra não dispara: entrada sem odd
+    não mede nada. Com o preço de volta, a regra pode disparar."""
     factory, user_id, match_id = game
     with factory() as db:
         db.query(LiveOdds).update({LiveOdds.blocked: True})  # casa travou as apostas naquele minuto
         db.commit()
         r = rule(db, user_id, pressure_side="home", pressure_min=30)
         fired = alerts.evaluate(db, user_id, db.get(Match, match_id), KICKOFF + timedelta(minutes=70))
-        assert len(fired) == 1 and fired[0].odd is None and alerts.settle(db, fired[0]) is None
-        assert alerts.rule_stats(db, r.id).with_odds == 0
-        assert db.query(AlertEvent).count() == 1
+        assert fired == [] and db.query(AlertEvent).count() == 0
+        assert alerts.rule_stats(db, r.id).alerts == 0
+        db.query(LiveOdds).update({LiveOdds.blocked: False})
+        db.commit()
+        fired = alerts.evaluate(db, user_id, db.get(Match, match_id), KICKOFF + timedelta(minutes=70))
+        assert len(fired) == 1 and fired[0].odd is not None
 
 
 def test_parse_corner_markets():

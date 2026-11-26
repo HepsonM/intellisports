@@ -647,6 +647,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
     Observação), **aguardando o clique do usuário** (soma 1 no N): regra congelada (pressão 50+ por 5 min, minutos
     15–85, uma entrada por jogo, próximo gol do time que pressiona à odd ao vivo do minuto) rodada pelo replay nos
     jogos depois do registro; 300 entradas com odd; lucro médio > 0 com p < 0,05; não é independente da pressão v2.
+  - **Regras não disparam sem preço** (pedido do usuário): sem odd do mercado-alvo (casa travou, foto velha ou
+    mercado inexistente no jogo), a regra espera o minuto seguinte, ao vivo e no replay. Antes, 11 de 61 entradas do
+    Diário não tinham odd (quase todas das regras de escanteio limite). As antigas ficam no histórico.
+  - **Diário em 26/11:** 39 entradas decididas em 16 regras, acerto 41% contra 56% do mercado sem margem, −13,6
+    unidades. Amostra pequena demais; ajustes de valor (variações, +N) e desligamento por 100 entradas ficam para
+    quando houver dados.
   - 501 testes no backend.
   - **Catálogo de regras** a partir de pesquisa pública sobre CornerPro, InPlayGuru, Bet Angel, FootyStats e a
     comunidade de traders. **Nenhum publica desempenho verificável.**

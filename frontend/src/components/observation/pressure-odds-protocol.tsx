@@ -60,7 +60,8 @@ export function PressureOddsProtocolCard({ section }: { section: PressureOddsSec
             <dt className="text-muted-foreground">Regra congelada</dt>
             <dd>
               Pressão de {rule.pressure_min}+ por {rule.pressure_minutes} minutos seguidos de qualquer time, entre os
-              minutos {rule.minute_from} e {rule.minute_to}, qualquer placar; uma entrada por jogo (a primeira vez).
+              minutos {rule.minute_from} e {rule.minute_to}, qualquer placar; uma entrada por jogo (o primeiro minuto em
+              que isso acontece com odd disponível).
             </dd>
           </div>
           {ROWS.filter(([key]) => p[key]).map(([key, label]) => (

@@ -147,8 +147,10 @@ def replay_steps(db: Session, config: alerts.RuleConfig, match: Match, steps: li
             continue
         if last_fired is not None and snap.minute - last_fired < config.cooldown_minutes:
             continue
-        last_fired = snap.minute
         line, odd, fair = alerts.market_at(step.market, config.target, check.side, snap, config.race_n)
+        if odd is None:
+            continue  # sem preço não dispara, como ao vivo (alerts.evaluate)
+        last_fired = snap.minute
         alert = AlertEvent(
             rule_id=0,
             match_id=match.id,
