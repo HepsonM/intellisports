@@ -122,17 +122,43 @@ def store_state(
         stats=state.stats,
     )
     db.add(snapshot)
-    known = {
-        (e.minute, e.extra, e.side, e.type, e.detail, e.player)
-        for e in db.scalars(select(LiveEvent).where(LiveEvent.match_id == match.id, LiveEvent.source == source))
-    }
-    for e in state.events:
+    sync_events(db, match.id, state.events, now, source)
+    match.home_goals, match.away_goals = state.home_goals, state.away_goals
+    if state.status in api_football.FINISHED:
+        match.status = "finished"
+    elif state.status not in api_football.CANCELLED and state.status not in ("NS", "TBD"):
+        match.status = "live"
+    db.flush()
+    return snapshot
+
+
+def sync_events(
+    db: Session, match_id: int, events: list[api_football.FixtureEvent], now: datetime, source: str
+) -> tuple[int, int]:
+    """Deixa os eventos gravados iguais à lista atual da fonte: (novos, retirados). Sem commit.
+
+    A fonte corrige lances (gol anulado pelo VAR, substituição renumerada) trocando o evento na lista. Guardar só os
+    novos deixava o evento antigo para sempre (ex.: dois gols do Celta num jogo que terminou 1 a 2), e os gols
+    gravados alimentam o teste da pressão e a medição das regras de gol. Lista vazia não apaga nada: pode ser uma
+    resposta incompleta.
+    """
+    stored = list(db.scalars(select(LiveEvent).where(LiveEvent.match_id == match_id, LiveEvent.source == source)))
+    current = {(e.minute, e.extra, e.side, e.type, e.detail, e.player) for e in events}
+    removed = 0
+    if events:
+        for row in stored:
+            if (row.minute, row.extra, row.side, row.type, row.detail, row.player) not in current:
+                db.delete(row)
+                removed += 1
+    known = {(e.minute, e.extra, e.side, e.type, e.detail, e.player) for e in stored}
+    added = 0
+    for e in events:
         key = (e.minute, e.extra, e.side, e.type, e.detail, e.player)
         if key not in known:
             db.add(
                 LiveEvent(
                     source=source,
-                    match_id=match.id,
+                    match_id=match_id,
                     minute=e.minute,
                     extra=e.extra,
                     side=e.side,
@@ -143,13 +169,8 @@ def store_state(
                 )
             )
             known.add(key)
-    match.home_goals, match.away_goals = state.home_goals, state.away_goals
-    if state.status in api_football.FINISHED:
-        match.status = "finished"
-    elif state.status not in api_football.CANCELLED and state.status not in ("NS", "TBD"):
-        match.status = "live"
-    db.flush()
-    return snapshot
+            added += 1
+    return added, removed
 
 
 def poll(

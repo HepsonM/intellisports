@@ -70,7 +70,9 @@ BACKOFF_START = timedelta(minutes=2)
 BACKOFF_MAX = timedelta(minutes=16)
 TEAM_MATCH_MIN = 0.8
 TEAM_MATCH_MARGIN = 0.1
-DOMESTIC_POOLS = ("England", "Italy", "Spain", "Germany", "Brazil")
+# Países onde procurar o par de um time de copa: os das 5 ligas e os das ligas só de pesquisa (sem isso, Benfica ou
+# Beşiktaş viravam um time "World" duplicado).
+DOMESTIC_POOLS = ("England", "Italy", "Spain", "Germany", "Brazil", "France", "Netherlands", "Portugal", "Turkey")
 FEED_JOB = "live_feed"
 FEED_LEAGUES: dict[str, League] = {**LEAGUES, **LIVE_ONLY_LEAGUES}
 CODE_BY_API_ID = {api_id: code for code, api_id in api_football.FEED_LEAGUE_IDS.items()}

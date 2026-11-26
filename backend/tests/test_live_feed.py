@@ -533,3 +533,32 @@ def test_interrupted_match_keeps_being_polled(session_factory):
             ids.append(m.id)
         db.flush()
         assert [m.id for m in live_feed.window_matches(db, now)] == ids[:2]
+
+
+def test_events_follow_the_source_when_it_corrects_a_goal(session_factory):
+    """Gol anulado ou trocado pela fonte sai do banco; lista vazia (resposta incompleta) não apaga nada."""
+    from intellisports.models import LiveEvent, Match, Team
+
+    now = datetime(2026, 11, 26, 18, 0, tzinfo=UTC)
+    goal = api_football.FixtureEvent(minute=11, extra=0, side="home", type="Goal", detail="Normal Goal", player="")
+    named = api_football.FixtureEvent(
+        minute=19, extra=0, side="home", type="Goal", detail="Normal Goal", player="Iago Aspas"
+    )
+    with session_factory() as db:
+        home, away = Team(country="Spain", name="Celta"), Team(country="England", name="Bournemouth")
+        db.add_all([home, away])
+        db.flush()
+        m = Match(
+            league="UEL", season="2026/27", kickoff_utc=now, home_team_id=home.id, away_team_id=away.id,
+            status="live", api_football_id=1, source="api_football",
+        )  # fmt: skip
+        db.add(m)
+        db.flush()
+        assert live.sync_events(db, m.id, [goal], now, "api_football") == (1, 0)
+        db.flush()
+        assert live.sync_events(db, m.id, [named], now, "api_football") == (1, 1)  # a fonte corrigiu o lance
+        db.flush()
+        assert live.sync_events(db, m.id, [], now, "api_football") == (0, 0)
+        db.flush()
+        rows = db.query(LiveEvent).filter(LiveEvent.match_id == m.id).all()
+        assert [(r.minute, r.player) for r in rows] == [(19, "Iago Aspas")]
