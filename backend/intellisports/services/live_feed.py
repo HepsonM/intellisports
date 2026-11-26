@@ -568,7 +568,7 @@ def poll_due(
             for item in api_football.call(db, key, f"/fixtures?ids={ids}", now, fetch):
                 state = api_football.parse_fixture(item)
                 match = by_fixture.get(state.fixture_id)
-                if match is None or state.status in ("NS", "TBD"):
+                if match is None or state.status in ("NS", "TBD") or state.status in api_football.PAUSED:
                     continue
                 _drop_unchanged_players(match.id, state)
                 live.store_state(db, match, state, now, SOURCE)

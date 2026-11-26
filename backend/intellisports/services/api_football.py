@@ -42,7 +42,9 @@ QUOTA_RESERVE = 10  # nunca gastar as últimas 10 requisições do dia (plano gr
 QUOTA_RESERVE_SHARE = 0.05  # nos planos pagos, 5% do dia (375 no Pro)
 LINK_WINDOW = timedelta(hours=3)
 FINISHED = {"FT", "AET", "PEN", "AWD", "WO"}
-CANCELLED = {"PST", "CANC", "ABD", "SUSP", "INT"}
+CANCELLED = {"PST", "CANC", "ABD"}
+# Pausas temporárias (interrompido, suspenso): o jogo pode voltar; o coletor continua perguntando, sem gravar foto.
+PAUSED = {"SUSP", "INT"}
 
 # Estatísticas guardadas, com o nome que a fonte usa.
 STAT_KEYS = {

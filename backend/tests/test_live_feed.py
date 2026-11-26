@@ -504,3 +504,32 @@ def test_match_view_shows_live_market_without_margin_next_to_model(client, auth_
     assert abs(sum(fair) - 1) < 1e-9 and rows["1x2"]["overround"] > 0
     assert all(s["model"] is not None for s in rows["next_goal"]["selections"])
     assert all(s["model"] is None for s in rows["ou"]["selections"])  # o modelo não tem linhas quebradas
+
+
+def test_interrupted_match_keeps_being_polled(session_factory):
+    """Jogo interrompido (INT) ou suspenso (SUSP) pode voltar: continua na janela; encerrado (FT) ou abandonado sai."""
+    from intellisports.models import LiveSnapshot, Match, Team
+
+    now = datetime(2026, 11, 26, 18, 30, tzinfo=UTC)
+    with session_factory() as db:
+        home, away = Team(country="Turkey", name="Besiktas"), Team(country="Israel", name="Hapoel")
+        db.add_all([home, away])
+        db.flush()
+        ids = []
+        for i, last in enumerate(("INT", "SUSP", "FT", "ABD")):
+            m = Match(
+                league="UEL", season=f"20{10 + i}/{11 + i}", kickoff_utc=now - timedelta(minutes=45),
+                home_team_id=home.id, away_team_id=away.id, status="live", api_football_id=100 + i,
+                source="api_football",
+            )  # fmt: skip
+            db.add(m)
+            db.flush()
+            db.add(
+                LiveSnapshot(
+                    match_id=m.id, captured_at=now, status=last, minute=0, home_goals=0, away_goals=0,
+                    stats={}, source="api_football",
+                )
+            )  # fmt: skip
+            ids.append(m.id)
+        db.flush()
+        assert [m.id for m in live_feed.window_matches(db, now)] == ids[:2]
