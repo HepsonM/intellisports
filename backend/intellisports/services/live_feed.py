@@ -47,7 +47,7 @@ from intellisports.models import (
     TeamAlias,
     as_utc,
 )
-from intellisports.services import alerts, api_football, live, notifications, odds_math
+from intellisports.services import alerts, api_football, live, notifications, odds_math, prelive
 from intellisports.services.connections import API_FOOTBALL
 from intellisports.services.credentials import MissingCredentialError, load_secret
 from intellisports.services.http import HttpResponse, get_json
@@ -542,6 +542,7 @@ def poll_due(
             items = api_football.call(db, key, f"/odds?fixture={match.api_football_id}", now, fetch)
             odds_stored += int(store_odds(db, match, items, now) > 0)
             db.commit()
+            prelive.evaluate_match(db, match, now)
         in_play = {m.api_football_id: m for m in stored if m.status == "live"}
         live_odds_stored = 0
         if in_play:  # uma requisição traz as odds ao vivo de todos os jogos do mundo

@@ -123,9 +123,13 @@ def start_cycle(db: Session, user_id: uuid.UUID, now: datetime) -> LabCycle | No
     games = games_with_live_odds(db, now)
     if games < PROTOCOL["min_training_games"]:
         return None
-    bases = list(
-        db.scalars(select(AlertRule).where(AlertRule.user_id == user_id, AlertRule.active).order_by(AlertRule.id))
-    )
+    bases = [
+        r
+        for r in db.scalars(
+            select(AlertRule).where(AlertRule.user_id == user_id, AlertRule.active).order_by(AlertRule.id)
+        )
+        if not alerts.is_prelive(r.config)
+    ]
     configs: list[tuple[AlertRule, alerts.RuleConfig]] = []
     seen: set[str] = set()
     for rule in bases:

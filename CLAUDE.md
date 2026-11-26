@@ -564,3 +564,20 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - No laboratório, o sinal principal das regras de cartão é o número de faltas.
   - **25/11, 20:02:** primeiro jogo do protocolo v1 da pressão acompanhado (Atlético-MG × Corinthians).
   - 470 testes no backend.
+- **26/11/2026, notebook reiniciado; regras pré-live** (`services/prelive.py`):
+  - **Depois do reinício:**
+    - o painel ganhou `restart: unless-stopped`;
+    - o backup espera o banco subir (o primeiro falhou com "connection refused");
+    - o Docker Desktop precisa abrir no login (configuração do usuário);
+    - disco C: com 19 GB livres depois da limpeza feita pelo usuário.
+  - **Regras pré-live:** avaliadas uma vez por jogo, quando as odds pré-jogo são gravadas (~1 h antes do apito).
+    - **condições:** frequências da tabela (+2,5, +1,5, ambos marcam, vitórias em casa e fora), faixa de odd,
+      jogos mínimos e vantagem da frequência sobre o mercado sem margem;
+    - **mercados:** mais/menos 2,5, mandante, visitante;
+    - **preço:** média das casas; chance de referência pela Pinnacle sem margem;
+    - **registro:** mesma tabela das regras, com `kind: prelive`; o motor ao vivo, o replay e o laboratório
+      ignoram essas regras.
+  - **4 regras-modelo pré-live** registradas a pedido do usuário. **N de tentativas: 22.**
+  - **Possível depois:** backtest das regras pré-live nos 10 anos de histórico com odds (o Avaliador já tem os
+    dados), em vez de esperar jogos novos.
+  - 474 testes no backend.

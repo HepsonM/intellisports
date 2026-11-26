@@ -75,6 +75,10 @@ const MARKETS: Record<string, string> = {
   next_corner_side: "Próximo escanteio",
   corners_over_main: "Mais escanteios",
   cards_over_main: "Mais cartões",
+  pre_over25: "Pré-jogo: mais de 2,5",
+  pre_under25: "Pré-jogo: menos de 2,5",
+  pre_home: "Pré-jogo: vitória",
+  pre_away: "Pré-jogo: vitória",
 };
 const STATUS_TONE: Record<string, string> = {
   ganhou: "text-up",
@@ -92,6 +96,7 @@ function marketLabel(
 ) {
   if (!e.market) return "–";
   const who = e.side === "home" ? home : e.side === "away" ? away : "";
+  if (e.market === "pre_over25" || e.market === "pre_under25") return MARKETS[e.market];
   if (e.market === "over_main" || e.market === "corners_over_main" || e.market === "cards_over_main")
     return `${MARKETS[e.market]} (+${(e.line ?? 0).toLocaleString("pt-BR")})`;
   return `${MARKETS[e.market]}: ${who}`;
@@ -215,7 +220,8 @@ const REPLAY_FIELDS: { key: keyof AlertRuleConfig; label: string; step?: number 
   { key: "min_possession_5", label: "Posse 5' (%)" },
 ];
 
-function ReplayCard({ rules }: { rules: AlertRuleView[] }) {
+function ReplayCard({ rules: all }: { rules: AlertRuleView[] }) {
+  const rules = all.filter((r) => r.config.kind !== "prelive"); // o replay é minuto a minuto: só regras ao vivo
   const client = useQueryClient();
   const [base, setBase] = useState<number | null>(rules[0]?.id ?? null);
   const baseRule = rules.find((r) => r.id === base);

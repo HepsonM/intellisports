@@ -23,6 +23,7 @@ import type {
   LivePlayer,
   LiveStat,
   MatchLive,
+  PreliveRuleConfig,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -532,7 +533,161 @@ const TARGETS: Record<AlertRuleConfig["target"], string> = {
   next_corner_side: "Próximo escanteio do time em foco",
   corners_over_main: "Mais escanteios na linha asiática",
   cards_over_main: "Mais cartões na linha",
+  pre_over25: "Mais de 2,5 gols (pré-jogo)",
+  pre_under25: "Menos de 2,5 gols (pré-jogo)",
+  pre_home: "Vitória do mandante (pré-jogo)",
+  pre_away: "Vitória do visitante (pré-jogo)",
 };
+
+function preliveSummary(c: Partial<PreliveRuleConfig>) {
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const parts = ["antes do apito"];
+  if (c.min_over25) parts.push(`+2,5 em ${pct(c.min_over25)}+`);
+  if (c.max_over25 !== undefined && c.max_over25 < 1) parts.push(`+2,5 em até ${pct(c.max_over25)}`);
+  if (c.min_over15) parts.push(`+1,5 em ${pct(c.min_over15)}+`);
+  if (c.min_btts) parts.push(`ambos marcam em ${pct(c.min_btts)}+`);
+  if (c.min_home_win) parts.push(`mandante vence em casa ${pct(c.min_home_win)}+`);
+  if (c.min_away_win) parts.push(`visitante vence fora ${pct(c.min_away_win)}+`);
+  if (c.min_edge !== null && c.min_edge !== undefined) parts.push(`frequência ${pct(c.min_edge)} acima do mercado`);
+  if (c.odd_min && c.odd_min > 1.01) parts.push(`odd ≥ ${c.odd_min}`);
+  if (c.odd_max && c.odd_max < 100) parts.push(`odd ≤ ${c.odd_max}`);
+  return parts.join(" · ");
+}
+
+const PRELIVE_TARGETS = ["pre_over25", "pre_under25", "pre_home", "pre_away"] as const;
+
+function PreliveRuleForm({ onDone }: { onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [hypothesis, setHypothesis] = useState("");
+  const [c, setC] = useState<PreliveRuleConfig>({
+    kind: "prelive",
+    leagues: [],
+    target: "pre_over25",
+    min_games: 16,
+    min_over25: 0.7,
+    max_over25: 1,
+    min_over15: 0,
+    min_btts: 0,
+    min_home_win: 0,
+    min_away_win: 0,
+    min_edge: null,
+    odd_min: 1.5,
+    odd_max: 2.5,
+  });
+  const [error, setError] = useState<string | null>(null);
+  const create = useMutation({
+    mutationFn: () => api("/api/live/rules", { method: "POST", body: { name, hypothesis, config: c } }),
+    onSuccess: onDone,
+    onError: (e) => setError(e.message),
+  });
+  const set = <K extends keyof PreliveRuleConfig>(key: K, value: PreliveRuleConfig[K]) => setC({ ...c, [key]: value });
+  const pctField = (
+    key: "min_over25" | "max_over25" | "min_over15" | "min_btts" | "min_home_win" | "min_away_win",
+    label: string,
+    help: string,
+  ) => <NumberField label={label} value={Math.round(c[key] * 100)} onChange={(v) => set(key, v / 100)} help={help} />;
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        create.mutate();
+      }}
+    >
+      <p className="text-muted-foreground text-sm">
+        Regra pré-live: avaliada uma vez por jogo, cerca de 1 hora antes do apito, quando as odds pré-jogo são gravadas.
+        As frequências vêm dos últimos 10 jogos em casa do mandante e 10 fora do visitante (a tabela de Frequências).
+        Também é <Term id="pre-registro">pré-registro</Term> e soma 1 no <Term id="n-tentativas">N</Term>.
+      </p>
+      <label className="flex flex-col gap-1 text-sm">
+        Nome
+        <input
+          required
+          minLength={3}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="bg-background min-h-11 rounded-lg border px-3"
+          placeholder="Ex.: Mais de 2,5 entre times de muitos gols"
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Hipótese
+        <textarea
+          required
+          minLength={10}
+          value={hypothesis}
+          onChange={(e) => setHypothesis(e.target.value)}
+          className="bg-background min-h-16 rounded-lg border px-3 py-2"
+          placeholder="Ex.: Quando os dois times têm muitos gols nos últimos jogos, o mercado subestima o mais de 2,5."
+        />
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-sm">
+          Mercado
+          <select
+            value={c.target}
+            onChange={(e) => set("target", e.target.value as PreliveRuleConfig["target"])}
+            className="bg-background min-h-11 rounded-lg border px-3"
+          >
+            {PRELIVE_TARGETS.map((t) => (
+              <option key={t} value={t}>
+                {TARGETS[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <NumberField
+          label="Mín. jogos na amostra (8–20)"
+          value={c.min_games}
+          onChange={(v) => set("min_games", v)}
+          help="Somando os dois times. Menos jogos: frequência mais incerta."
+        />
+        {pctField("min_over25", "Mín. % de jogos com +2,5", "0 = não exige.")}
+        {pctField("max_over25", "Máx. % de jogos com +2,5", "100 = não exige. Use para regras de menos gols.")}
+        {pctField("min_over15", "Mín. % de jogos com +1,5", "0 = não exige.")}
+        {pctField("min_btts", "Mín. % de ambos marcam", "0 = não exige.")}
+        {pctField("min_home_win", "Mín. % de vitórias do mandante em casa", "0 = não exige.")}
+        {pctField("min_away_win", "Mín. % de vitórias do visitante fora", "0 = não exige.")}
+        <label className="flex flex-col gap-1 text-sm">
+          Vantagem mínima sobre o mercado (pontos %)
+          <input
+            type="number"
+            value={c.min_edge === null ? "" : Math.round(c.min_edge * 100)}
+            placeholder="sem exigência"
+            onChange={(e) => set("min_edge", e.target.value === "" ? null : Number(e.target.value) / 100)}
+            className="bg-background min-h-11 w-28 rounded-lg border px-3 tabular-nums"
+          />
+          <span className="text-muted-foreground text-xs">
+            Frequência do mercado escolhido menos a chance do mercado sem a <Term id="margem">margem</Term>.
+          </span>
+        </label>
+        <NumberField
+          label="Odd mínima"
+          value={c.odd_min}
+          onChange={(v) => set("odd_min", v)}
+          help="Odd média das casas."
+        />
+        <NumberField
+          label="Odd máxima"
+          value={c.odd_max}
+          onChange={(v) => set("odd_max", v)}
+          help="Odd média das casas."
+        />
+      </div>
+      {error && (
+        <p role="alert" className="text-down text-sm">
+          {error}
+        </p>
+      )}
+      <div>
+        <Button type="submit" className="h-11" disabled={create.isPending}>
+          Registrar regra pré-live
+        </Button>
+      </div>
+    </form>
+  );
+}
 const RED_CARDS: Record<AlertRuleConfig["red_card"], string> = {
   any: "Tanto faz",
   opponent_down: "Adversário com um a menos",
@@ -781,7 +936,7 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
 
 function RulesCard() {
   const client = useQueryClient();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"live" | "prelive" | null>(null);
   const query = useQuery({ queryKey: ["alert-rules"], queryFn: () => api<AlertRules>("/api/live/rules") });
   const toggle = useMutation({
     mutationFn: (id: number) => api(`/api/live/rules/${id}/toggle`, { method: "POST" }),
@@ -811,16 +966,21 @@ function RulesCard() {
                     {r.name} {!r.active && <span className="text-muted-foreground">(desligada)</span>}
                   </p>
                   <p className="text-muted-foreground text-xs">
-                    {r.config.minute_from}&apos;–{r.config.minute_to}&apos; · {SCORE_STATES[r.config.score_state]} ·{" "}
-                    {r.config.pressure_side === "none"
-                      ? "sem pressão"
-                      : `pressão de ${PRESSURE_SIDES[r.config.pressure_side].toLowerCase()} ≥ ${r.config.pressure_min} por ${r.config.pressure_minutes} min`}
+                    {r.config.kind === "prelive"
+                      ? preliveSummary(r.config as unknown as Partial<PreliveRuleConfig>)
+                      : `${r.config.minute_from}'–${r.config.minute_to}' · ${SCORE_STATES[r.config.score_state]} · ${
+                          r.config.pressure_side === "none"
+                            ? "sem pressão"
+                            : `pressão de ${PRESSURE_SIDES[r.config.pressure_side].toLowerCase()} ≥ ${r.config.pressure_min} por ${r.config.pressure_minutes} min`
+                        }`}
                   </p>
                   <p className="text-muted-foreground text-xs">
                     {r.alerts} alerta(s).{" "}
-                    {r.evaluated > 0
-                      ? `Gol nos ${d.follow_up_minutes} min seguintes em ${r.goal_after} de ${r.evaluated} (${formatPct(r.goal_after / r.evaluated, 0)}).`
-                      : "Sem jogos encerrados com alerta ainda."}
+                    {r.config.kind === "prelive"
+                      ? ""
+                      : r.evaluated > 0
+                        ? `Gol nos ${d.follow_up_minutes} min seguintes em ${r.goal_after} de ${r.evaluated} (${formatPct(r.goal_after / r.evaluated, 0)}).`
+                        : "Sem jogos encerrados com alerta ainda."}
                   </p>
                   <p className="text-xs">
                     <span className="text-muted-foreground">Mercado: {TARGETS[r.target]}.</span>{" "}
@@ -860,8 +1020,8 @@ function RulesCard() {
         {d.defaults_missing > 0 && (
           <div className="flex flex-col items-start gap-1 rounded-xl border p-3 text-sm">
             <p>
-              <strong>Regras-modelo:</strong> {d.defaults_missing} ainda não registrada(s) (gols, escanteios e cartões),
-              a partir de leituras comuns de analistas de ao vivo. Nenhuma foi testada: cada uma soma 1 no N, e o
+              <strong>Regras-modelo:</strong> {d.defaults_missing} ainda não registrada(s) (gols, escanteios, cartões e
+              pré-live), a partir de leituras comuns de analistas. Nenhuma foi testada: cada uma soma 1 no N, e o
               resultado contra o mercado ao vivo é que vai dizer se vale algo.
             </p>
             <Button variant="outline" className="h-11" onClick={() => defaults.mutate()} disabled={defaults.isPending}>
@@ -869,18 +1029,28 @@ function RulesCard() {
             </Button>
           </div>
         )}
-        {creating ? (
+        {creating === "live" ? (
           <RuleForm
             defaults={d.defaults}
             onDone={() => {
-              setCreating(false);
+              setCreating(null);
+              client.invalidateQueries({ queryKey: ["alert-rules"] });
+            }}
+          />
+        ) : creating === "prelive" ? (
+          <PreliveRuleForm
+            onDone={() => {
+              setCreating(null);
               client.invalidateQueries({ queryKey: ["alert-rules"] });
             }}
           />
         ) : (
-          <div>
-            <Button variant="outline" className="h-11" onClick={() => setCreating(true)}>
-              Nova regra
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="h-11" onClick={() => setCreating("live")}>
+              Nova regra ao vivo
+            </Button>
+            <Button variant="outline" className="h-11" onClick={() => setCreating("prelive")}>
+              Nova regra pré-live
             </Button>
           </div>
         )}

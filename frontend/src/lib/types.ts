@@ -655,8 +655,35 @@ export type AlertRuleConfig = {
   min_fouls_10: number;
   min_cards: number;
   max_cards: number | null;
-  target: "next_goal_side" | "over_main" | "next_corner_side" | "corners_over_main" | "cards_over_main";
+  target:
+    | "next_goal_side"
+    | "over_main"
+    | "next_corner_side"
+    | "corners_over_main"
+    | "cards_over_main"
+    | "pre_over25"
+    | "pre_under25"
+    | "pre_home"
+    | "pre_away";
+  // Regras pré-live (avaliadas antes do apito) usam a mesma tabela: `kind` as separa.
+  kind?: "prelive";
   cooldown_minutes: number;
+};
+
+export type PreliveRuleConfig = {
+  kind: "prelive";
+  leagues: string[];
+  target: "pre_over25" | "pre_under25" | "pre_home" | "pre_away";
+  min_games: number;
+  min_over25: number;
+  max_over25: number;
+  min_over15: number;
+  min_btts: number;
+  min_home_win: number;
+  min_away_win: number;
+  min_edge: number | null;
+  odd_min: number;
+  odd_max: number;
 };
 
 export type AlertRuleView = {

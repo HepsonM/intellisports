@@ -91,6 +91,7 @@ def trial_count(db: Session, user_id: uuid.UUID) -> int:
     rule_hashes = {
         config_hash(RuleConfig.model_validate(config))
         for config in db.scalars(select(AlertRule.config).where(AlertRule.user_id == user_id))
+        if (config or {}).get("kind") != "prelive"
     }
     explored = sum(
         1

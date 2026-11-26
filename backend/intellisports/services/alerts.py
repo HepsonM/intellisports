@@ -291,6 +291,11 @@ def card_total(snap: LiveSnapshot) -> int:
     return sum(int(snap.stats.get(side, {}).get(key, 0) or 0) for side in ("home", "away") for key in ("yellow", "red"))
 
 
+def is_prelive(config: dict[str, object] | None) -> bool:
+    """Regra pré-live (avaliada antes do apito), guardada na mesma tabela das regras ao vivo."""
+    return bool(config) and (config or {}).get("kind") == "prelive"
+
+
 def _reds(events: list[LiveEvent], side: str) -> int:
     return sum(1 for e in events if e.type == "Card" and "Red" in e.detail and e.side == side)
 
@@ -400,6 +405,8 @@ def evaluate(
     }
     created = []
     for rule in rules:
+        if is_prelive(rule.config):
+            continue  # avaliada antes do apito (services/prelive.py)
         config = RuleConfig.model_validate(rule.config)
         result = check(config, snapshots, points, events)
         if not result.ok:
@@ -523,6 +530,10 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
     match = db.get(Match, alert.match_id)
     if match is None:
         return None
+    if (alert.market or "").startswith("pre_"):
+        from intellisports.services import prelive
+
+        return prelive.settle(match, alert)
     finished = match.status == "finished"
     if alert.market == "next_goal_side":
         goals = _goals_after(db, alert)

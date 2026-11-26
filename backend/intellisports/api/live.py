@@ -18,6 +18,7 @@ from intellisports.services import (
     live_insights,
     live_model,
     odds_math,
+    prelive,
     pressure,
     sportmonks,
 )
@@ -743,7 +744,11 @@ def _rule_view(db: Any, rule: AlertRule) -> RuleView:
         alerts=s.alerts,
         evaluated=s.evaluated,
         goal_after=s.goal_after,
-        target=alerts.RuleConfig.model_validate(rule.config).target,
+        target=(
+            prelive.PreliveConfig.model_validate(rule.config).target
+            if alerts.is_prelive(rule.config)
+            else alerts.RuleConfig.model_validate(rule.config).target
+        ),
         with_odds=s.with_odds,
         settled=s.settled,
         wins=s.wins,
@@ -762,7 +767,9 @@ def list_rules(user: UserDep, db: DbDep) -> RulesView:
     )
     names = {r.name for r in rules}
     return RulesView(
-        defaults_missing=sum(1 for item in alerts.DEFAULT_RULES if item["name"] not in names),
+        defaults_missing=sum(
+            1 for item in [*alerts.DEFAULT_RULES, *prelive.PRELIVE_DEFAULT_RULES] if item["name"] not in names
+        ),
         rules=[_rule_view(db, r) for r in rules],
         trials_in_n=trial_count(db, user.id),
         defaults=alerts.RuleConfig().model_dump(),
@@ -772,8 +779,13 @@ def list_rules(user: UserDep, db: DbDep) -> RulesView:
 @router.post("/rules", status_code=status.HTTP_201_CREATED)
 def create_rule(body: RuleBody, user: UserDep, db: DbDep) -> RuleView:
     """Registra a regra (pré-registro: nome, hipótese e condições). Soma no N; não dá para editar, só desligar."""
+    config: BaseModel
     try:
-        config = alerts.RuleConfig.model_validate(body.config)
+        config = (
+            prelive.PreliveConfig.model_validate(body.config)
+            if alerts.is_prelive(body.config)
+            else alerts.RuleConfig.model_validate(body.config)
+        )
     except ValidationError as error:
         message = error.errors()[0].get("msg", "Condições inválidas.").removeprefix("Value error, ")
         fail(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_rule", message)
@@ -793,7 +805,8 @@ def create_rule(body: RuleBody, user: UserDep, db: DbDep) -> RuleView:
 @router.post("/rules/defaults", status_code=status.HTTP_201_CREATED)
 def create_default_rules(user: UserDep, db: DbDep) -> list[RuleView]:
     """Registra as regras-modelo que ainda faltam. Cada uma soma 1 no N (regra 7)."""
-    return [_rule_view(db, r) for r in alerts.register_defaults(db, user.id, _now())]
+    created = alerts.register_defaults(db, user.id, _now()) + prelive.register_defaults(db, user.id, _now())
+    return [_rule_view(db, r) for r in created]
 
 
 @router.post("/rules/{rule_id}/toggle")
@@ -876,6 +889,7 @@ def replay_rule(body: ReplayBody, user: UserDep, db: DbDep) -> ReplayView:
     registered = {
         replay_service.config_hash(alerts.RuleConfig.model_validate(r.config))
         for r in db.scalars(select(AlertRule).where(AlertRule.user_id == user.id))
+        if not alerts.is_prelive(r.config)
     }
     new_trial = False
     if replay_service.config_hash(config) not in registered:
