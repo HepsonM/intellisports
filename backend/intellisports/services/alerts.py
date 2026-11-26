@@ -628,3 +628,105 @@ def rule_stats(db: Session, rule_id: int) -> RuleStats:
         avg_odd=sum(odds) / len(odds) if odds else None,
         market_prob=sum(probs) / len(probs) if probs else None,
     )
+
+
+# --- Quando e como cada entrada foi decidida (Diário) --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Resolution:
+    minute: int | None  # minuto do jogo em que ficou decidida
+    at: datetime | None  # hora (UTC) em que a fonte mostrou o lance que decidiu
+    text: str  # em português, com {home} e {away} para os nomes dos times
+
+
+def _count(snap: LiveSnapshot, keys: tuple[str, ...]) -> int:
+    return sum(int(snap.stats.get(side, {}).get(k, 0) or 0) for side in ("home", "away") for k in keys)
+
+
+def _crossing(snaps: list[LiveSnapshot], keys: tuple[str, ...], line: float, after: datetime) -> LiveSnapshot | None:
+    """Primeira foto depois do disparo em que o total passou da linha (com folga de quarto: vitória já garantida)."""
+    for snap in snaps:
+        if as_utc(snap.captured_at) > after and _count(snap, keys) > line + 0.25:
+            return snap
+    return None
+
+
+def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
+    """Quando a entrada ficou decidida e por quê. None enquanto ainda não está decidida."""
+    match = db.get(Match, alert.match_id)
+    if match is None or alert.market is None:
+        return None
+    snaps = _corner_snapshots(db, alert.match_id)
+    final = next((s for s in reversed(snaps) if s.status in ("FT", "AET", "PEN")), None)
+    finished = match.status == "finished"
+    end_at = as_utc(final.captured_at) if final is not None else None
+    team = {"home": "{home}", "away": "{away}"}
+    if alert.market.startswith("pre_"):
+        if not finished:
+            return None
+        return Resolution(90, end_at, f"Fim do jogo: {match.home_goals} × {match.away_goals}.")
+    if alert.market == "next_goal_side":
+        goals = _goals_after(db, alert)
+        if goals:
+            g = goals[0]
+            who = team.get(g.side, "?")
+            return Resolution(
+                g.minute, as_utc(g.seen_at), f"Gol de {who} aos {g.minute}'" + (f" ({g.player})." if g.player else ".")
+            )
+        return Resolution(90, end_at, "Fim do jogo sem mais gols.") if finished else None
+    if alert.market == "next_corner_side":
+        at = as_utc(alert.at)
+        before = [s for s in snaps if as_utc(s.captured_at) <= at]
+        if before:
+            base = {side: int(before[-1].stats.get(side, {}).get("corners", 0) or 0) for side in ("home", "away")}
+            for snap in snaps:
+                if as_utc(snap.captured_at) <= at:
+                    continue
+                grew = [s for s in ("home", "away") if int(snap.stats.get(s, {}).get("corners", 0) or 0) > base[s]]
+                if len(grew) == 2:
+                    return Resolution(
+                        snap.minute,
+                        as_utc(snap.captured_at),
+                        f"Escanteio dos dois times até os {snap.minute}' (devolvida).",
+                    )
+                if grew:
+                    return Resolution(
+                        snap.minute, as_utc(snap.captured_at), f"Escanteio de {team[grew[0]]} aos {snap.minute}'."
+                    )
+        return Resolution(90, end_at, "Fim do jogo sem mais escanteios (devolvida).") if finished else None
+    keys_by_market = {
+        "over_main": (("goals",), "gols"),
+        "corners_over_main": (("corners",), "escanteios"),
+        "cards_over_main": (("yellow", "red"), "cartões"),
+    }
+    if alert.market in keys_by_market and alert.line is not None:
+        keys, label = keys_by_market[alert.market]
+        if alert.market == "over_main":
+            # Gols vêm do placar da foto, não das estatísticas.
+            for snap in snaps:
+                if (
+                    as_utc(snap.captured_at) > as_utc(alert.at)
+                    and snap.home_goals + snap.away_goals > alert.line + 0.25
+                ):
+                    total = snap.home_goals + snap.away_goals
+                    return Resolution(
+                        snap.minute,
+                        as_utc(snap.captured_at),
+                        f"{total}º gol aos {snap.minute}': passou da linha {alert.line:g}.",
+                    )
+            if finished:
+                return Resolution(
+                    90, end_at, f"Fim do jogo: {match.home_goals} × {match.away_goals}, linha {alert.line:g}."
+                )
+            return None
+        crossed = _crossing(snaps, keys, alert.line, as_utc(alert.at))
+        if crossed is not None:
+            return Resolution(
+                crossed.minute,
+                as_utc(crossed.captured_at),
+                f"{_count(crossed, keys)} {label} aos {crossed.minute}': passou da linha {alert.line:g}.",
+            )
+        if finished and snaps:
+            return Resolution(90, end_at, f"Fim do jogo: {_count(snaps[-1], keys)} {label}, linha {alert.line:g}.")
+    return None

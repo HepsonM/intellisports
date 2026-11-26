@@ -36,6 +36,9 @@ class Entry:
     fair: float | None
     status: str  # pendente | ganhou | meio ganho | devolvida | meia perda | perdeu | sem odd
     profit: float | None
+    decided_minute: int | None = None  # minuto do jogo em que a entrada ficou decidida
+    decided_at: datetime | None = None
+    decided_text: str | None = None  # como foi decidida, com os nomes dos times
 
 
 def status_of(result: float | None, odd: float | None) -> str:
@@ -67,6 +70,7 @@ def entries(db: Session, user_id: uuid.UUID, rule_id: int | None = None, limit: 
     out = []
     for event, rule_name, match, home_name, away_name in db.execute(query):
         result = alerts.settle(db, event)
+        how = alerts.resolution(db, event) if result is not None or event.odd is None else None
         out.append(
             Entry(
                 id=event.id,
@@ -86,6 +90,9 @@ def entries(db: Session, user_id: uuid.UUID, rule_id: int | None = None, limit: 
                 fair=event.fair,
                 status=status_of(result, event.odd),
                 profit=result,
+                decided_minute=how.minute if how else None,
+                decided_at=how.at if how else None,
+                decided_text=how.text.format(home=home_name, away=away_name) if how else None,
             )
         )
     return out

@@ -18,6 +18,9 @@ type PrefsState = {
   colorblind: boolean;
   toggleTheme: () => void;
   toggleColorblind: () => void;
+  // Diário: valor de cada entrada simulada só para exibir o lucro em reais (null = em unidades).
+  entryStake: number | null;
+  setEntryStake: (value: number | null) => void;
 };
 
 export const usePrefs = create<PrefsState>()(
@@ -27,6 +30,8 @@ export const usePrefs = create<PrefsState>()(
       colorblind: false,
       toggleTheme: () => set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),
       toggleColorblind: () => set((s) => ({ colorblind: !s.colorblind })),
+      entryStake: null,
+      setEntryStake: (entryStake) => set({ entryStake }),
     }),
     { name: "is-prefs" },
   ),

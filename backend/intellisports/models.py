@@ -587,6 +587,20 @@ class RuleExploration(Base):
     first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class PreliveBacktest(Base):
+    """Backtest de uma regra pré-live nos jogos históricos. O oficial é a primeira execução de cada configuração;
+    as seguintes ficam registradas, mas não o substituem. Nada é apagado."""
+
+    __tablename__ = "prelive_backtests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("alert_rules.id", ondelete="CASCADE"), index=True)
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    config_hash: Mapped[str] = mapped_column(String(64))
+    official: Mapped[bool] = mapped_column(Boolean)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 class LabCycle(Base):
     """Um ciclo do laboratório adaptativo das regras de alerta: treino nos jogos anteriores, candidatas congeladas e
     validação só nos jogos depois do início do ciclo. Protocolo congelado com hash; nada é apagado."""

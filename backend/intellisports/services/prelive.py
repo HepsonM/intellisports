@@ -164,9 +164,9 @@ def evaluate_match(db: Session, match: Match, now: datetime) -> list[AlertEvent]
     return created
 
 
-def settle(match: Match, alert: AlertEvent) -> float | None:
-    """Lucro de 1 unidade à odd do disparo, pelo placar final."""
-    if alert.odd is None or match.status != "finished" or match.home_goals is None or match.away_goals is None:
+def profit_for(match: Match, market: str, odd: float) -> float | None:
+    """Lucro de 1 unidade à odd, pelo placar final; None se o jogo não terminou."""
+    if match.status != "finished" or match.home_goals is None or match.away_goals is None:
         return None
     hg, ag = match.home_goals, match.away_goals
     won = {
@@ -174,10 +174,17 @@ def settle(match: Match, alert: AlertEvent) -> float | None:
         "pre_under25": hg + ag < 2.5,
         "pre_home": hg > ag,
         "pre_away": ag > hg,
-    }.get(alert.market or "")
+    }.get(market)
     if won is None:
         return None
-    return alert.odd - 1.0 if won else -1.0
+    return odd - 1.0 if won else -1.0
+
+
+def settle(match: Match, alert: AlertEvent) -> float | None:
+    """Lucro de 1 unidade à odd do disparo, pelo placar final."""
+    if alert.odd is None or alert.market is None:
+        return None
+    return profit_for(match, alert.market, alert.odd)
 
 
 # Regras-modelo pré-live (leituras comuns de analistas; não testadas: cada uma soma 1 no N).

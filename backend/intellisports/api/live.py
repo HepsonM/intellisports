@@ -19,6 +19,7 @@ from intellisports.services import (
     live_model,
     odds_math,
     prelive,
+    prelive_backtest,
     pressure,
     sportmonks,
 )
@@ -809,6 +810,47 @@ def create_default_rules(user: UserDep, db: DbDep) -> list[RuleView]:
     return [_rule_view(db, r) for r in created]
 
 
+class PreliveBacktestView(BaseModel):
+    rule_id: int
+    rule: str
+    target: str
+    official: dict[str, Any] | None
+    runs: int
+
+
+@router.get("/prelive/backtests")
+def prelive_backtests(user: UserDep, db: DbDep) -> list[PreliveBacktestView]:
+    """Resultado oficial do backtest de cada regra pré-live (vazio se ainda não rodou)."""
+    from intellisports.models import PreliveBacktest
+
+    out = []
+    for rule in db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.id)):
+        if not alerts.is_prelive(rule.config):
+            continue
+        row = prelive_backtest.official(db, rule.id)
+        runs = len(list(db.scalars(select(PreliveBacktest.id).where(PreliveBacktest.rule_id == rule.id))))
+        out.append(
+            PreliveBacktestView(
+                rule_id=rule.id,
+                rule=rule.name,
+                target=prelive.PreliveConfig.model_validate(rule.config).target,
+                official=row.result if row else None,
+                runs=runs,
+            )
+        )
+    return out
+
+
+@router.post("/prelive/backtests/{rule_id}")
+def run_prelive_backtest(rule_id: int, user: UserDep, db: DbDep) -> PreliveBacktestView:
+    """Roda o backtest da regra pré-live. A primeira execução é a oficial; não soma no N (a regra já soma)."""
+    rule = db.get(AlertRule, rule_id)
+    if rule is None or rule.user_id != user.id or not alerts.is_prelive(rule.config):
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Regra pré-live não encontrada.")
+    prelive_backtest.run_rule(db, rule, _now())
+    return next(v for v in prelive_backtests(user, db) if v.rule_id == rule_id)
+
+
 @router.post("/rules/{rule_id}/toggle")
 def toggle_rule(rule_id: int, user: UserDep, db: DbDep) -> RuleView:
     rule = db.get(AlertRule, rule_id)
@@ -840,6 +882,9 @@ class EntryView(BaseModel):
     fair: float | None
     status: str
     profit: float | None
+    decided_minute: int | None = None
+    decided_at: datetime | None = None
+    decided_text: str | None = None
 
 
 class JournalView(BaseModel):

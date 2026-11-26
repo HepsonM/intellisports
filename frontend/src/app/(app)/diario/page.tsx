@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { api, formatDateTime, formatPct } from "@/lib/api";
 import { LEAGUE_NAMES } from "@/lib/football";
 import type { AlertRuleConfig, AlertRuleView } from "@/lib/types";
+import { usePrefs } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
 type Entry = {
@@ -34,6 +35,9 @@ type Entry = {
   fair: number | null;
   status: string;
   profit: number | null;
+  decided_minute: number | null;
+  decided_at: string | null;
+  decided_text: string | null;
 };
 
 type Journal = {
@@ -345,7 +349,128 @@ function ReplayCard({ rules: all }: { rules: AlertRuleView[] }) {
   );
 }
 
+type PreliveBacktest = {
+  rule_id: number;
+  rule: string;
+  target: string;
+  runs: number;
+  official: {
+    games_evaluated: number;
+    bets: number;
+    hit_rate: number | null;
+    market_prob: number | null;
+    avg_odd: number | null;
+    roi: number | null;
+    roi_ci: [number, number] | null;
+    clv: Record<string, { n: number; mean: number; p: number | null }>;
+    clv_reference: string;
+    seasons: { season: string; bets: number; roi: number }[];
+    seasons_positive: number;
+    checks: { bets: boolean; clv: boolean; seasons: boolean };
+    verdict: "approved" | "rejected" | "insufficient";
+    run_at: string;
+  } | null;
+};
+
+const VERDICT_TEXT = {
+  approved: { text: "Aprovada", tone: "text-up" },
+  rejected: { text: "Reprovada", tone: "text-down" },
+  insufficient: { text: "Amostra insuficiente", tone: "text-muted-foreground" },
+} as const;
+
+function PreliveBacktestCard() {
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: ["prelive-backtests"],
+    queryFn: () => api<PreliveBacktest[]>("/api/live/prelive/backtests"),
+  });
+  const run = useMutation({
+    mutationFn: (ruleId: number) => api(`/api/live/prelive/backtests/${ruleId}`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["prelive-backtests"] }),
+  });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Backtest das regras pré-live (10 temporadas)</CardTitle>
+        <CardDescription>
+          Cada regra pré-live testada nos jogos históricos das 4 ligas europeias (desde 2016/17): frequências só com
+          jogos anteriores, decisão com a odd de sexta ou terça (média das casas) e <Term id="clv">CLV</Term> contra o
+          fechamento. Aprovação: 300+ apostas, CLV &gt; 0 com p &lt; 0,05 e ROI positivo em 60%+ das temporadas. O
+          resultado oficial é a primeira execução; rodar de novo não o troca.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {query.isPending && <LoadingState />}
+        {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
+        {query.data?.length === 0 && <EmptyState title="Nenhuma regra pré-live registrada" />}
+        {query.data?.map((b) => {
+          const r = b.official;
+          const clv = r ? r.clv[r.clv_reference] : undefined;
+          return (
+            <div key={b.rule_id} className="flex flex-col gap-1 rounded-xl border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium">{b.rule.replace("Modelo · ", "")}</p>
+                {r ? (
+                  <span className={cn("text-xs font-semibold", VERDICT_TEXT[r.verdict].tone)}>
+                    {VERDICT_TEXT[r.verdict].text}
+                  </span>
+                ) : (
+                  <Button
+                    variant="outline"
+                    className="h-9"
+                    onClick={() => run.mutate(b.rule_id)}
+                    disabled={run.isPending}
+                  >
+                    Rodar backtest
+                  </Button>
+                )}
+              </div>
+              {r && (
+                <>
+                  <p className="tabular-nums">
+                    {r.bets} apostas em {r.games_evaluated.toLocaleString("pt-BR")} jogos · acerto{" "}
+                    {r.hit_rate !== null ? formatPct(r.hit_rate, 0) : "–"} × mercado{" "}
+                    {r.market_prob !== null ? formatPct(r.market_prob, 0) : "–"} ·{" "}
+                    <span className={cn((r.roi ?? 0) > 0 ? "text-up" : "text-down")}>
+                      ROI {r.roi !== null ? formatPct(r.roi, 1) : "–"}
+                    </span>
+                    {r.roi_ci && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        (IC {formatPct(r.roi_ci[0], 1)} a {formatPct(r.roi_ci[1], 1)})
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-muted-foreground text-xs tabular-nums">
+                    CLV {r.clv_reference === "pinnacle" ? "Pinnacle" : "média"}:{" "}
+                    {clv ? `${formatPct(clv.mean, 1)}${clv.p !== null ? ` (p ${clv.p.toFixed(3)})` : ""}` : "–"} ·
+                    temporadas com lucro: {formatPct(r.seasons_positive, 0)} ·{" "}
+                    {[
+                      r.checks.bets ? "✓ 300+ apostas" : "✗ menos de 300 apostas",
+                      r.checks.clv ? "✓ CLV" : "✗ CLV",
+                      r.checks.seasons ? "✓ temporadas" : "✗ temporadas",
+                    ].join(" · ")}
+                  </p>
+                </>
+              )}
+            </div>
+          );
+        })}
+        <p className="text-muted-foreground text-xs">
+          CLV negativo quer dizer que a odd de sexta era pior que o fechamento: o mercado andou contra a regra antes do
+          jogo. Acerto parecido com o &quot;mercado dava&quot; quer dizer que a regra não sabe nada que a odd já não
+          soubesse.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function JournalPage() {
+  const stake = usePrefs((s) => s.entryStake);
+  const setStake = usePrefs((s) => s.setEntryStake);
+  const money = (units: number) =>
+    stake ? (units * stake).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : num(units);
   const [ruleId, setRuleId] = useState<number | "all">("all");
   const [status, setStatus] = useState<string>("all");
   const query = useQuery({
@@ -386,11 +511,27 @@ export default function JournalPage() {
             <CardHeader>
               <CardTitle>Entradas</CardTitle>
               <CardDescription>
-                As mais recentes primeiro. Pendente: o jogo ainda não decidiu a entrada.
+                As mais recentes primeiro. Cada entrada vale 1 unidade: lucro de +0,91 quer dizer 0,91 unidade (odd 1,91
+                menos a unidade). Para ver em reais, escolha o valor por entrada (só exibição; nada é apostado).
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-sm">
+                  Valor por entrada
+                  <select
+                    value={stake ?? ""}
+                    onChange={(e) => setStake(e.target.value === "" ? null : Number(e.target.value))}
+                    className="bg-background min-h-11 rounded-lg border px-3 text-sm"
+                  >
+                    <option value="">em unidades</option>
+                    {[1, 5, 10, 20, 50, 100].map((v) => (
+                      <option key={v} value={v}>
+                        R$ {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <select
                   value={ruleId}
                   onChange={(e) => setRuleId(e.target.value === "all" ? "all" : Number(e.target.value))}
@@ -428,14 +569,15 @@ export default function JournalPage() {
                   <table className="w-full text-sm">
                     <thead className="text-muted-foreground text-left text-xs">
                       <tr>
-                        <th className="py-1 pr-2 font-normal">Quando</th>
+                        <th className="py-1 pr-2 font-normal">Alerta</th>
                         <th className="px-2 font-normal">Jogo</th>
                         <th className="px-2 font-normal">Regra</th>
                         <th className="px-2 font-normal">Entrada</th>
                         <th className="px-2 text-right font-normal">Odd</th>
                         <th className="px-2 text-right font-normal">Mercado dava</th>
                         <th className="px-2 font-normal">Resultado</th>
-                        <th className="px-2 text-right font-normal">Lucro</th>
+                        <th className="px-2 font-normal">Decidida</th>
+                        <th className="px-2 text-right font-normal">Lucro{stake ? " (R$)" : " (unid.)"}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -444,7 +586,7 @@ export default function JournalPage() {
                           <td className="py-1.5 pr-2 text-xs whitespace-nowrap">
                             {formatDateTime(e.at)}
                             <span className="text-muted-foreground block">
-                              {e.minute}&apos; · {e.score}
+                              {e.minute > 0 ? `${e.minute}' · ${e.score}` : "antes do apito"}
                             </span>
                           </td>
                           <td className="px-2">
@@ -460,13 +602,30 @@ export default function JournalPage() {
                             {e.fair !== null ? formatPct(e.fair, 0) : "–"}
                           </td>
                           <td className={cn("px-2 text-xs", STATUS_TONE[e.status])}>{e.status}</td>
+                          <td className="px-2 text-xs">
+                            {e.decided_text ? (
+                              <>
+                                {e.decided_text}
+                                {e.decided_at && (
+                                  <span className="text-muted-foreground block">
+                                    {formatDateTime(e.decided_at)}
+                                    {e.decided_minute !== null && e.minute > 0 && e.decided_minute >= e.minute
+                                      ? ` · ${e.decided_minute - e.minute} min depois do alerta`
+                                      : ""}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-muted-foreground">aguardando o jogo</span>
+                            )}
+                          </td>
                           <td
                             className={cn(
                               "px-2 text-right tabular-nums",
                               (e.profit ?? 0) > 0 ? "text-up" : (e.profit ?? 0) < 0 ? "text-down" : "",
                             )}
                           >
-                            {e.profit !== null ? num(e.profit) : "–"}
+                            {e.profit !== null ? money(e.profit) : "–"}
                           </td>
                         </tr>
                       ))}
@@ -476,6 +635,7 @@ export default function JournalPage() {
               )}
             </CardContent>
           </Card>
+          <PreliveBacktestCard />
           <LabCard />
           <Card>
             <CardHeader>

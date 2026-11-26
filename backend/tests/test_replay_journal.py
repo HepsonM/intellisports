@@ -141,6 +141,10 @@ def test_journal_lists_entries_with_status_and_cumulative(played):
         db.commit()
         rows = journal.entries(db, user_id)
         assert [r.status for r in sorted(rows, key=lambda r: r.minute)] == ["ganhou", "sem odd"]
+        won = next(r for r in rows if r.status == "ganhou")
+        # Quando e como ficou decidida: o gol do mandante aos 72', com a hora em que a fonte mostrou o lance.
+        assert won.decided_minute == 72 and won.decided_text == "Gol de Casa aos 72' (X)."
+        assert won.decided_at == KICKOFF + timedelta(minutes=88)
         series = journal.cumulative(rows)
         assert series[rule.id][-1]["profit"] == pytest.approx(1.2)
 
