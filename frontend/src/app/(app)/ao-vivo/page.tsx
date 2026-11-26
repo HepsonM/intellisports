@@ -1,11 +1,20 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Radio, Square } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, Bell, Radio, Square } from "lucide-react";
+import { Suspense, useState } from "react";
+
+import { Dialog } from "@base-ui/react/dialog";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { LiveBoard } from "@/components/live/live-board";
 import { PageHeader } from "@/components/patterns/page-header";
+import { Chips } from "@/components/patterns/chips";
+import { Callout } from "@/components/patterns/callout";
+import { StatusPill } from "@/components/patterns/status-pill";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+
 import { toast } from "sonner";
 import { Pitch, WindowsCard } from "@/components/live/match-extras";
 import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
@@ -27,6 +36,7 @@ import type {
   MatchLive,
   PreliveRuleConfig,
 } from "@/lib/types";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 const STAT_LABELS: Record<string, string> = {
@@ -323,96 +333,183 @@ function PlayersTable({
 
 // --- Painel do jogo ------------------------------------------------------------------------------------------------
 
+function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => void }) {
+  const now = d.pressure.at(-1);
+  const xg = d.stats.find((s) => s.key === "xg");
+  const possession = d.possession_recent.at(-1)?.[1];
+  const status =
+    d.status === "FT" || d.status === "AET" || d.status === "PEN"
+      ? "finished"
+      : d.status === "HT"
+        ? "halftime"
+        : d.minute !== null
+          ? "live"
+          : "scheduled";
+  const progress = d.minute !== null ? Math.min(1, d.minute / 90) : 0;
+  return (
+    <div className="bg-card flex flex-col gap-3 rounded-xl border p-4">
+      <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span>
+          {LEAGUE_NAMES[d.league] ?? d.league} · {formatDateTime(d.kickoff_utc)}
+        </span>
+        <StatusPill status={status} label={status === "live" ? `Ao vivo · ${d.minute}'` : undefined} />
+      </div>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3" aria-live="polite">
+        <div className="flex min-w-0 items-center justify-end gap-2 text-right">
+          <span className="font-heading truncate text-base font-semibold sm:text-lg">{d.home}</span>
+          <span className="bg-home size-2.5 shrink-0 rounded-full" aria-hidden="true" />
+        </div>
+        <div className="font-heading flex items-center gap-2 text-4xl font-bold tabular-nums sm:text-5xl">
+          <span key={`h${d.home_goals}`} className="flash px-1">
+            {d.home_goals ?? "–"}
+          </span>
+          <span className="text-muted-foreground text-2xl">–</span>
+          <span key={`a${d.away_goals}`} className="flash px-1">
+            {d.away_goals ?? "–"}
+          </span>
+        </div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="bg-away size-2.5 shrink-0 rounded-full" aria-hidden="true" />
+          <span className="font-heading truncate text-base font-semibold sm:text-lg">{d.away}</span>
+        </div>
+      </div>
+      <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-hidden="true">
+        <div className="bg-primary h-full transition-[width] duration-700" style={{ width: `${progress * 100}%` }} />
+      </div>
+      <div className="grid grid-cols-3 gap-2 text-center text-sm">
+        <div>
+          <p className="text-muted-foreground text-[11px] uppercase">
+            <Term id="pressao">Pressão</Term> agora
+          </p>
+          <p className="font-semibold tabular-nums">
+            <span key={`ph${now?.home}`} className="text-home flash px-0.5">
+              {now ? now.home.toFixed(0) : "–"}
+            </span>{" "}
+            ·{" "}
+            <span key={`pa${now?.away}`} className="text-away flash px-0.5">
+              {now ? now.away.toFixed(0) : "–"}
+            </span>
+          </p>
+        </div>
+        <div>
+          <p className="text-muted-foreground text-[11px] uppercase">
+            <Term id="xg">xG</Term>
+          </p>
+          <p className="font-semibold tabular-nums">
+            {xg ? `${fmt(xg.home_total, 2)} · ${fmt(xg.away_total, 2)}` : "–"}
+          </p>
+        </div>
+        <div>
+          <p className="text-muted-foreground text-[11px] uppercase">Posse 5&apos;</p>
+          <p className="font-semibold tabular-nums">
+            {possession !== undefined ? `${fmt(possession, 0)}% · ${fmt(100 - possession, 0)}%` : "–"}
+          </p>
+        </div>
+      </div>
+      {now && Math.min(now.home, now.away) < 1 && Math.max(now.home, now.away) >= 20 && (
+        <p className="text-muted-foreground text-center text-xs">
+          Pressão 0: o time não chutou nem teve escanteio nos últimos 10 minutos. Pode ter a bola (veja a posse) sem
+          criar chance: o índice mede chances, não território.
+        </p>
+      )}
+      <div className="text-muted-foreground flex flex-wrap items-center justify-center gap-2 text-xs">
+        <span>
+          {SOURCE_NAMES[d.source] ?? d.source}
+          {d.last_update && ` · atualizado ${formatDateTime(d.last_update)}`}
+        </span>
+        {d.sources.length > 1 && (
+          <Chips
+            size="sm"
+            label="Fonte dos dados"
+            value={d.source}
+            onChange={onSource}
+            options={d.sources.map((s) => ({ value: s, label: SOURCE_NAMES[s] ?? s }))}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ProbabilityBars({ d }: { d: MatchLive }) {
+  const p = d.probabilities.at(-1);
+  if (!p) return null;
+  const parts = [
+    { label: d.home, value: p.home, className: "bg-home" },
+    { label: "Empate", value: p.draw, className: "bg-muted-foreground/40" },
+    { label: d.away, value: p.away, className: "bg-away" },
+  ];
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <p className="text-muted-foreground text-xs">Resultado pelo modelo ao vivo (placar, tempo, força e expulsões)</p>
+      <div className="flex h-3 overflow-hidden rounded-full" aria-hidden="true">
+        {parts.map((x) => (
+          <div
+            key={x.label}
+            className={cn(x.className, "transition-[width] duration-500")}
+            style={{ width: `${x.value * 100}%` }}
+          />
+        ))}
+      </div>
+      <div className="flex justify-between text-xs tabular-nums">
+        {parts.map((x) => (
+          <span key={x.label}>
+            {x.label} {formatPct(x.value, 0)}
+          </span>
+        ))}
+      </div>
+      <p className="text-muted-foreground text-xs tabular-nums">
+        Próximo gol: {d.home} {formatPct(p.next_goal_home, 0)} · {d.away} {formatPct(p.next_goal_away, 0)} · nenhum{" "}
+        {formatPct(p.no_more_goals, 0)}
+      </p>
+    </div>
+  );
+}
+
+const MATCH_TABS = [
+  { value: "resumo", label: "Resumo" },
+  { value: "pressao", label: "Pressão" },
+  { value: "estatisticas", label: "Estatísticas" },
+  { value: "eventos", label: "Eventos" },
+  { value: "escalacao", label: "Escalação" },
+  { value: "mercado", label: "Mercado" },
+  { value: "jogadores", label: "Jogadores" },
+] as const;
+
 function MatchPanel({ matchId }: { matchId: number }) {
   const [source, setSource] = useState<string | null>(null);
+  const [tab, setTab] = useState<string>("resumo");
   const query = useQuery({
     queryKey: ["live-match", matchId, source],
     queryFn: () => api<MatchLive>(`/api/live/matches/${matchId}${source ? `?source=${source}` : ""}`),
     refetchInterval: 30_000,
     placeholderData: keepPreviousData, // trocar a fonte não esvazia a tela
   });
-  if (query.isPending) return <LoadingState />;
+  if (query.isPending)
+    return (
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-52 w-full rounded-xl" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-72 w-full rounded-xl" />
+      </div>
+    );
   if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
   const d = query.data;
-  const p = d.probabilities.at(-1);
-  const now = d.pressure.at(-1);
-  const xg = d.stats.find((s) => s.key === "xg");
+  const hasPitch = d.players.some((p) => p.starter && p.formation_field);
+  const available = MATCH_TABS.filter(
+    (t) =>
+      (t.value !== "escalacao" || hasPitch) &&
+      (t.value !== "mercado" || d.market) &&
+      (t.value !== "jogadores" || d.players.length),
+  );
+  const current = available.some((t) => t.value === tab) ? tab : "resumo";
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
-          <p className="text-muted-foreground text-xs">
-            {LEAGUE_NAMES[d.league] ?? d.league} · {formatDateTime(d.kickoff_utc)}
-          </p>
-          <p className="font-heading text-2xl font-semibold">
-            {d.home} <span className="tabular-nums">{d.home_goals ?? "–"}</span> ×{" "}
-            <span className="tabular-nums">{d.away_goals ?? "–"}</span> {d.away}
-          </p>
-          <p className="text-sm">
-            {d.minute !== null ? (
-              <span className="text-primary font-semibold">
-                {d.status === "FT" ? "Encerrado" : d.status === "HT" ? "Intervalo" : `${d.minute}'`}
-              </span>
-            ) : (
-              "Aguardando a primeira foto do coletor"
-            )}
-            {d.last_update && (
-              <span className="text-muted-foreground"> · atualizado {formatDateTime(d.last_update)}</span>
-            )}
-          </p>
-          <p className="text-muted-foreground text-xs">
-            Fonte: {SOURCE_NAMES[d.source] ?? d.source}. {d.delay_note}
-          </p>
-          {d.sources.length > 1 && (
-            <div className="mt-1 flex gap-2" role="group" aria-label="Fonte dos dados">
-              {d.sources.map((s) => (
-                <Button
-                  key={s}
-                  variant={s === d.source ? "default" : "outline"}
-                  className="h-9"
-                  onClick={() => setSource(s)}
-                >
-                  {SOURCE_NAMES[s] ?? s}
-                </Button>
-              ))}
-            </div>
-          )}
-          {(now || xg) && (
-            <p className="mt-1 text-sm tabular-nums">
-              {now && (
-                <>
-                  Pressão agora: <strong className="text-home">{now.home.toFixed(0)}</strong> ·{" "}
-                  <strong className="text-away">{now.away.toFixed(0)}</strong>
-                </>
-              )}
-              {xg && (
-                <>
-                  {" "}
-                  · <Term id="xg">xG</Term> {fmt(xg.home_total, 2)} · {fmt(xg.away_total, 2)}
-                  {xg.home_last10 !== null && ` (últimos 10': ${fmt(xg.home_last10, 2)} · ${fmt(xg.away_last10, 2)})`}
-                </>
-              )}
-              {d.possession_recent.length > 0 && (
-                <>
-                  {" "}
-                  · posse nos últimos 5&apos;: {fmt(d.possession_recent[d.possession_recent.length - 1][1], 0)}% ·{" "}
-                  {fmt(100 - d.possession_recent[d.possession_recent.length - 1][1], 0)}%
-                </>
-              )}
-            </p>
-          )}
-          {now && Math.min(now.home, now.away) < 1 && Math.max(now.home, now.away) >= 20 && (
-            <p className="text-muted-foreground mt-1 text-xs">
-              Pressão 0 quer dizer que o time não chutou nem teve escanteio nos últimos 10 minutos. Ele pode ter a bola
-              (veja a posse) sem criar chance: o índice mede chances, não território.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+    <div className="flex flex-col gap-3">
+      <Scoreboard d={d} onSource={setSource} />
       {d.alerts.length > 0 && (
         <div
           role="status"
-          className="border-primary bg-accent-soft/40 flex flex-col gap-1 rounded-xl border p-3 text-sm"
+          className="border-primary/40 bg-accent-soft/40 flex flex-col gap-1 rounded-xl border p-3 text-sm"
         >
           {d.alerts.slice(0, 3).map((a) => (
             <p key={a.id} className="flex items-start gap-2">
@@ -421,80 +518,44 @@ function MatchPanel({ matchId }: { matchId: number }) {
           ))}
         </div>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Gráfico de pressão</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {d.pressure.length ? <PressureChart data={d} /> : <EmptyState title="Sem fotos suficientes ainda" />}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Probabilidades ao vivo</CardTitle>
-            {p && (
-              <CardDescription>
-                Agora: {d.home} {formatPct(p.home)} · empate {formatPct(p.draw)} · {d.away} {formatPct(p.away)} ·
-                próximo gol: {d.home} {formatPct(p.next_goal_home)}, {d.away} {formatPct(p.next_goal_away)}, nenhum{" "}
-                {formatPct(p.no_more_goals)}
-              </CardDescription>
-            )}
-          </CardHeader>
-          <CardContent>
-            {d.probabilities.length ? <ProbabilityChart data={d} /> : <EmptyState title="Sem fotos ainda" />}
-          </CardContent>
-        </Card>
-        {d.windows.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Resumo por período</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <WindowsCard data={d} />
-            </CardContent>
-          </Card>
-        )}
-        {d.market && <MarketCard data={d} market={d.market} />}
-        <Card>
-          <CardHeader>
-            <CardTitle>Estatísticas</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <StatsBars data={d} />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Eventos</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <EventsList data={d} />
-          </CardContent>
-        </Card>
-      </div>
-      {d.players.some((p) => p.starter && p.formation_field) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Escalação em campo</CardTitle>
-            <CardDescription>
-              Titulares na posição informada pela fonte. Passe o mouse num jogador para ver os números dele no jogo.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+      <Tabs value={current} onValueChange={(v) => setTab(String(v))}>
+        <TabsList className="bg-rail/95 supports-[backdrop-filter]:bg-rail/80 sticky top-[5.5rem] z-10 backdrop-blur">
+          {available.map((t) => (
+            <TabsTab key={t.value} value={t.value}>
+              {t.label}
+            </TabsTab>
+          ))}
+        </TabsList>
+        <TabsPanel value="resumo" className="flex flex-col gap-4">
+          <ProbabilityBars d={d} />
+          {d.windows.length > 0 && <WindowsCard data={d} />}
+          {d.probabilities.length > 0 && <ProbabilityChart data={d} />}
+          <Callout tone="honest">
+            Descrição, não sinal: a pressão ainda está em teste (protocolos v1 e v2) e o modelo ao vivo não gera
+            apostas.
+          </Callout>
+        </TabsPanel>
+        <TabsPanel value="pressao">
+          {d.pressure.length ? <PressureChart data={d} /> : <EmptyState title="Sem fotos suficientes ainda" />}
+        </TabsPanel>
+        <TabsPanel value="estatisticas">
+          <StatsBars data={d} />
+        </TabsPanel>
+        <TabsPanel value="eventos">
+          <EventsList data={d} />
+        </TabsPanel>
+        {hasPitch && (
+          <TabsPanel value="escalacao">
             <Pitch data={d} />
-          </CardContent>
-        </Card>
-      )}
-      {d.players.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Jogadores</CardTitle>
-            <CardDescription>
-              Números de cada jogador no jogo até agora ({SOURCE_NAMES[d.source] ?? d.source}), ordenados por chutes.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 xl:grid-cols-2">
+          </TabsPanel>
+        )}
+        {d.market && (
+          <TabsPanel value="mercado">
+            <MarketCard data={d} market={d.market} />
+          </TabsPanel>
+        )}
+        {d.players.length > 0 && (
+          <TabsPanel value="jogadores" className="grid gap-4 xl:grid-cols-2">
             {(["home", "away"] as const).map((side) => (
               <PlayersTable
                 key={side}
@@ -507,9 +568,9 @@ function MatchPanel({ matchId }: { matchId: number }) {
                 )}
               />
             ))}
-          </CardContent>
-        </Card>
-      )}
+          </TabsPanel>
+        )}
+      </Tabs>
     </div>
   );
 }
@@ -1094,6 +1155,15 @@ function RulesCard() {
 // --- Página --------------------------------------------------------------------------------------------------------
 
 export default function LivePage() {
+  // useSearchParams pede um Suspense em volta (o jogo aberto fica na URL).
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <LivePageContent />
+    </Suspense>
+  );
+}
+
+function LivePageContent() {
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const overview = useQuery({
@@ -1119,18 +1189,23 @@ export default function LivePage() {
     refetchInterval: 30_000,
     placeholderData: keepPreviousData,
   });
-  const [selected, setSelected] = useState<number | null>(null);
+  const router = useRouter();
+  const params = useSearchParams();
+  const wide = useMediaQuery("(min-width: 1280px)");
+  const param = params.get("jogo");
+  const chosen = param !== null && /^\d+$/.test(param) ? Number(param) : null;
   const data = overview.data;
   const apiTracks = data?.tracks.filter((t) => t.source === "api_football") ?? [];
   const current = apiTracks.find((t) => t.status === "active") ?? apiTracks[0];
   const firstLive = board.data?.rows.find((r) => r.status === "live");
-  const shown = selected ?? (current?.status === "active" ? current.match_id : null) ?? firstLive?.match_id ?? null;
+  // Tela larga: lista e jogo lado a lado (sem escolha, abre o primeiro ao vivo). Celular e tablet: o jogo abre num
+  // painel em tela cheia só quando escolhido.
+  const shown =
+    chosen ?? (wide ? ((current?.status === "active" ? current.match_id : null) ?? firstLive?.match_id ?? null) : null);
   // Plano grátis: jogos sem coleta automática ainda precisam do botão "Acompanhar" (um por vez).
   const manual = data?.matches.filter((m) => !m.auto_source) ?? [];
-  const select = (matchId: number) => {
-    setSelected(matchId);
-    document.getElementById("painel-jogo")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const select = (matchId: number) => router.replace(`/ao-vivo?jogo=${matchId}`, { scroll: false });
+  const close = () => router.replace("/ao-vivo", { scroll: false });
 
   return (
     <div className="flex flex-col gap-4">
@@ -1146,17 +1221,56 @@ export default function LivePage() {
           </>
         }
       />
-      <Card>
-        <CardHeader>
-          <CardTitle>Jogos agora</CardTitle>
-          <CardDescription>Atualiza sozinho a cada 30 segundos.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {board.isPending && <LoadingState />}
-          {board.isError && <ErrorState message={board.error.message} onRetry={() => board.refetch()} />}
-          {board.data && <LiveBoard data={board.data} selected={shown} onSelect={select} />}
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 xl:grid-cols-[minmax(380px,520px)_minmax(0,1fr)] xl:items-start">
+        <Card className="xl:sticky xl:top-[6.5rem] xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
+          <CardHeader>
+            <CardTitle>Jogos agora</CardTitle>
+            <CardDescription>Atualiza sozinho a cada 30 segundos.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {board.isPending && (
+              <div className="flex flex-col gap-2">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Skeleton key={i} className="h-14 w-full" />
+                ))}
+              </div>
+            )}
+            {board.isError && <ErrorState message={board.error.message} onRetry={() => board.refetch()} />}
+            {board.data && <LiveBoard data={board.data} selected={shown} onSelect={select} />}
+          </CardContent>
+        </Card>
+        {wide && (
+          <section aria-label="Jogo escolhido" className="min-w-0">
+            {shown !== null ? (
+              <MatchPanel key={shown} matchId={shown} />
+            ) : (
+              <EmptyState icon={Radio} title="Nenhum jogo escolhido">
+                Escolha um jogo na lista para ver placar, pressão, estatísticas, eventos e escalação.
+              </EmptyState>
+            )}
+          </section>
+        )}
+      </div>
+      {!wide && (
+        <Dialog.Root open={shown !== null} onOpenChange={(open) => !open && close()}>
+          <Dialog.Portal>
+            <Dialog.Popup className="bg-background fixed inset-0 z-50 overflow-y-auto transition-[opacity,translate] data-[ending-style]:translate-y-4 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-4 data-[starting-style]:opacity-0">
+              <div className="bg-rail/95 sticky top-0 z-20 flex h-14 items-center gap-2 border-b px-3 backdrop-blur">
+                <Dialog.Close
+                  aria-label="Voltar para a lista de jogos"
+                  className="hover:bg-muted inline-flex size-10 items-center justify-center rounded-full"
+                >
+                  <ArrowLeft className="size-5" aria-hidden="true" />
+                </Dialog.Close>
+                <Dialog.Title className="text-sm font-medium">Jogo</Dialog.Title>
+              </div>
+              <div className="mx-auto max-w-3xl p-3 pb-10">
+                {shown !== null && <MatchPanel key={shown} matchId={shown} />}
+              </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
       {(manual.length > 0 || current?.status === "active") && (
         <Card>
           <CardHeader>
@@ -1196,12 +1310,12 @@ export default function LivePage() {
                       <Button
                         variant={shown === m.match_id ? "default" : "outline"}
                         className="h-11"
-                        onClick={() => setSelected(m.match_id)}
+                        onClick={() => select(m.match_id)}
                       >
                         Ver (automático)
                       </Button>
                     ) : m.tracked ? (
-                      <Button variant="ghost" className="h-11" onClick={() => setSelected(m.match_id)}>
+                      <Button variant="ghost" className="h-11" onClick={() => select(m.match_id)}>
                         Acompanhando · ver
                       </Button>
                     ) : (
@@ -1248,9 +1362,6 @@ export default function LivePage() {
           </CardContent>
         </Card>
       )}
-      <div id="painel-jogo" className="scroll-mt-4">
-        {shown !== null && <MatchPanel key={shown} matchId={shown} />}
-      </div>
       <RulesCard />
     </div>
   );

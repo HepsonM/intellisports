@@ -34,29 +34,30 @@ function maxPressure(row: BoardRow) {
 }
 
 /** Barras do momento: mandante para cima, visitante para baixo, um minuto por barra (últimos 20). */
-function Momentum({ points }: { points: BoardRow["momentum"] }) {
+function Momentum({ points, fluid = false }: { points: BoardRow["momentum"]; fluid?: boolean }) {
   const width = 140;
-  const height = 40;
+  const height = fluid ? 18 : 40;
   const mid = height / 2;
   const slot = width / 20;
-  if (!points.length) return <div className="text-muted-foreground w-[140px] text-center text-xs">–</div>;
+  if (!points.length)
+    return fluid ? null : <div className="text-muted-foreground w-[140px] text-center text-xs">–</div>;
   return (
     <svg
-      width={width}
-      height={height}
       viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      className={fluid ? "h-[18px] w-full" : "h-10 w-[140px]"}
       role="img"
-      aria-label="Momento dos últimos minutos"
+      aria-label="Momento dos últimos 20 minutos"
     >
-      <line x1={0} x2={width} y1={mid} y2={mid} className="stroke-border" strokeWidth={1} />
+      <line x1={0} x2={width} y1={mid} y2={mid} className="stroke-border" strokeWidth={fluid ? 0.5 : 1} />
       {points.map((p, i) => {
-        const x = (20 - points.length + i) * slot + 1;
-        const h = (Math.min(100, p.home) / 100) * (mid - 2);
-        const a = (Math.min(100, p.away) / 100) * (mid - 2);
+        const x = (20 - points.length + i) * slot + 0.5;
+        const h = (Math.min(100, p.home) / 100) * (mid - 1);
+        const a = (Math.min(100, p.away) / 100) * (mid - 1);
         return (
           <g key={p.minute}>
-            {h > 0.5 && <rect x={x} y={mid - h} width={slot - 2} height={h} rx={1} className="fill-home" />}
-            {a > 0.5 && <rect x={x} y={mid} width={slot - 2} height={a} rx={1} className="fill-away" />}
+            {h > 0.3 && <rect x={x} y={mid - h} width={slot - 1} height={h} rx={0.5} className="fill-home" />}
+            {a > 0.3 && <rect x={x} y={mid} width={slot - 1} height={a} rx={0.5} className="fill-away" />}
           </g>
         );
       })}
@@ -71,7 +72,7 @@ function PressureNow({ value }: { value: BoardRow["pressure_now"] }) {
       {(["up", "down"] as const).map((tone, i) => (
         <div key={tone} className="bg-muted h-1.5 overflow-hidden rounded-full">
           <div
-            className={cn("h-full rounded-full", tone === "up" ? "bg-home" : "bg-away")}
+            className={cn("h-full rounded-full transition-[width] duration-500", tone === "up" ? "bg-home" : "bg-away")}
             style={{ width: `${Math.min(100, value[i])}%` }}
           />
         </div>
@@ -140,7 +141,7 @@ function Row({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "hover:bg-muted/60 grid w-full grid-cols-[3.25rem_1fr_auto_auto] items-center gap-x-3 border-l-2 border-transparent px-2 py-2 text-left sm:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto] lg:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto_auto]",
+        "hover:bg-muted/60 grid w-full grid-cols-[3.25rem_1fr_auto_auto] items-center gap-x-3 border-l-2 border-transparent px-2 py-2 text-left @xl:grid-cols-[3.25rem_1fr_auto_auto_auto] @3xl:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto] @4xl:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto_auto]",
         selected && "bg-muted",
         row.hot === "home" && "border-l-home",
         row.hot === "away" && "border-l-away",
@@ -197,24 +198,31 @@ function Row({
                 />
               )}
             </span>
-            <span className="font-semibold tabular-nums">{row.status === "scheduled" ? "" : (t.goals ?? "–")}</span>
+            <span key={`${t.goals}`} className="flash px-0.5 font-semibold tabular-nums">
+              {row.status === "scheduled" ? "" : (t.goals ?? "–")}
+            </span>
           </div>
         ))}
+        {row.momentum.length > 0 && (
+          <div className="mt-1 @xl:hidden">
+            <Momentum points={row.momentum} fluid />
+          </div>
+        )}
       </div>
       <Pair value={row.stats.xg} digits={2} label="xG" />
-      <div className="hidden sm:block">
+      <div className="hidden @3xl:block">
         <Pair value={shots} label="Chutes" />
       </div>
-      <div className="hidden sm:block">
+      <div className="hidden @3xl:block">
         <Pair value={onTarget} label="Chutes no gol" />
       </div>
-      <div className="hidden sm:block">
+      <div className="hidden @3xl:block">
         <Pair value={row.stats.corners} label="Escanteios" />
       </div>
-      <div className="hidden lg:block">
+      <div className="hidden @4xl:block">
         <Pair value={row.stats.possession} label="Posse" />
       </div>
-      <div className="hidden md:block">
+      <div className="hidden @xl:block">
         <Momentum points={row.momentum} />
       </div>
       <div className="flex items-center gap-2">
@@ -237,17 +245,17 @@ function Row({
 
 function Header() {
   return (
-    <div className="text-muted-foreground grid grid-cols-[3.25rem_1fr_auto_auto] items-end gap-x-3 px-2 pb-1 text-[11px] uppercase sm:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto] lg:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto_auto]">
+    <div className="text-muted-foreground grid grid-cols-[3.25rem_1fr_auto_auto] items-end gap-x-3 px-2 pb-1 text-[11px] uppercase @xl:grid-cols-[3.25rem_1fr_auto_auto_auto] @3xl:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto] @4xl:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto_auto]">
       <span>Min</span>
       <span>Jogo</span>
       <span className="w-12 text-right">
         <Term id="xg">xG</Term>
       </span>
-      <span className="hidden w-12 text-right sm:block">Chutes</span>
-      <span className="hidden w-12 text-right sm:block">No gol</span>
-      <span className="hidden w-12 text-right sm:block">Esc.</span>
-      <span className="hidden w-12 text-right lg:block">Posse %</span>
-      <span className="hidden w-[140px] text-center md:block">Momento (20 min)</span>
+      <span className="hidden w-12 text-right @3xl:block">Chutes</span>
+      <span className="hidden w-12 text-right @3xl:block">No gol</span>
+      <span className="hidden w-12 text-right @3xl:block">Esc.</span>
+      <span className="hidden w-12 text-right @4xl:block">Posse %</span>
+      <span className="hidden w-[140px] text-center @xl:block">Momento (20 min)</span>
       <span className="w-[5.5rem]">
         <Term id="pressao">Pressão</Term>
       </span>
@@ -293,7 +301,7 @@ export function LiveBoard({
     );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Competição">
           <button type="button" className={chip(league === "all")} onClick={() => setLeague("all")}>

@@ -141,6 +141,22 @@
   }
 }
 
+/* Número ao vivo que acabou de mudar: o elemento é redesenhado com key = valor e pisca o fundo por um instante. */
+@keyframes value-flash {
+  from {
+    background-color: var(--flash);
+    box-shadow: 0 0 0 3px var(--flash);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+@utility flash {
+  border-radius: 0.25rem;
+  animation: value-flash 1.2s ease-out;
+}
+
 /* Quem pede menos movimento no sistema não vê animações nem transições (o destaque de mudança vira contorno). */
 @media (prefers-reduced-motion: reduce) {
   *,
