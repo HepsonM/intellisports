@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { PageHeader } from "@/components/patterns/page-header";
 import { ChartGuide } from "@/components/chart-guide";
+import { EarlyCornersCard } from "@/components/early-corners-card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
@@ -247,6 +248,7 @@ export default function FrequenciesPage() {
           </ChartGuide>
         </CardContent>
       </Card>
+      <EarlyCornersCard />
     </div>
   );
 }

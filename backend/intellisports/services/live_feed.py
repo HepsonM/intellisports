@@ -269,17 +269,24 @@ def run_schedule(db: Session, settings: Settings, now: datetime, fetch: Callable
 def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
     """(casas, preços): Pinnacle e média das casas em 1X2 e mais/menos 2,5, só com mercados completos e plausíveis."""
     books = (items[0].get("bookmakers") if items else None) or []
-    collected: dict[str, list[dict[str, float]]] = {"1x2": [], "ou2.5": []}
-    pinnacle: dict[str, dict[str, float]] = {}
+    collected: dict[str, list[dict[str, float]]] = {"1x2": [], "ou2.5": [], "c10": []}
+    pinnacle: dict[str, Any] = {}
     for book in books:
         bets = {str(b.get("name")): b.get("values") or [] for b in book.get("bets") or []}
         winner = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get("Match Winner", [])}
         totals = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get("Goals Over/Under", [])}
+        early = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get(EARLY_CORNERS_BET, [])}
         markets = {
             "1x2": {"home": winner.get("Home"), "draw": winner.get("Draw"), "away": winner.get("Away")},
             "ou2.5": {"over": totals.get("Over 2.5"), "under": totals.get("Under 2.5")},
+            "c10": {"over": early.get("Over 0.5"), "under": early.get("Under 0.5")},
         }
         name = str(book.get("name") or "").lower()
+        if name == "pinnacle":  # linhas de escanteios da casa afiada: referência para estimar o ritmo de escanteios
+            for key, bet in (("corners_lines", "Corners Over Under"), ("corners_ht_lines", "Total Corners (1st Half)")):
+                lines = _over_under_lines(bets.get(bet, []))
+                if lines:
+                    pinnacle[key] = lines
         for market, raw in markets.items():
             if not all(p is not None and p > 1.0 for p in raw.values()):
                 continue
@@ -297,7 +304,23 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
         prices_out["pinnacle"] = pinnacle
     if average:
         prices_out["market_avg"] = average
+    if collected["c10"]:
+        prices_out["c10_books"] = len(collected["c10"])
     return (len(collected["1x2"]) if average else 0), prices_out
+
+
+EARLY_CORNERS_BET = "Corners. total between 0 and 10m"  # mais/menos 0,5 escanteio nos 10 primeiros minutos
+
+
+def _over_under_lines(values: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """{"9.5": {"over", "under"}} só com as linhas que têm os dois lados (sem "Exactly")."""
+    lines: dict[str, dict[str, float]] = {}
+    for v in values:
+        side, _, line = str(v.get("value") or "").partition(" ")
+        odd = api_football._number(v.get("odd"))
+        if side in ("Over", "Under") and odd and odd > 1 and line:
+            lines.setdefault(line, {})[side.lower()] = float(odd)
+    return {k: v for k, v in lines.items() if len(v) == 2}
 
 
 def _odds_due(db: Session, match: Match, now: datetime) -> bool:

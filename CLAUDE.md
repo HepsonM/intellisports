@@ -626,7 +626,19 @@ Wizard com barra de progresso, progresso salvo por usuário:
       elenco 7 dias, jogador 12 h, busca 7 dias). Sem cota, mostra o último cache.
     - **Pendente (decisão do usuário):** times das ligas só de pesquisa (ex.: "Besiktas" da Süper Lig) e os criados
       pelo ao vivo nas copas ("Beşiktaş") são registros separados; juntá-los mexe em dados.
-  - 489 testes no backend.
+  - **Correções da coleta ao vivo (26/11, noite):**
+    - jogo interrompido (INT) ou suspenso (SUSP) continua acompanhado (o do Beşiktaş parou no minuto 39);
+    - eventos seguem a lista da fonte: 23 jogos ressincronizados (125 eventos retirados, gols batem com o placar);
+      gol que a fonte retira vira "gol anulado" (tipo VAR, não conta como gol) e aparece na linha do tempo;
+    - gol contra: a fonte põe o lance do lado do time beneficiado;
+    - 11 times de copa duplicados juntados (`scripts/merge_cup_teams.py`, autorizado pelo usuário); o par passa a
+      ser procurado também nos países das ligas de pesquisa.
+  - **Escanteio nos 10 primeiros minutos** (`services/early_corners.py`, cartão na tela Frequências): coleta da
+    odd pré-jogo "Corners. total between 0 and 10m" (quase só Bet365, margem ~7%) e das linhas de escanteios da
+    Pinnacle (jogo e 1º tempo); resultado pelas fotos (campo omitido pela fonte = 0; virada do minuto 10 =
+    indefinido). Só descrição; nos 23 jogos já gravados, saiu escanteio até os 10' em 10 de 21. Regra de aposta
+    precisa de pré-registro.
+  - 494 testes no backend.
   - **Catálogo de regras** a partir de pesquisa pública sobre CornerPro, InPlayGuru, Bet Angel, FootyStats e a
     comunidade de traders. **Nenhum publica desempenho verificável.**
     - **Mercados limite:** total do momento + 0,5, pelas escadas de linhas (gols e escanteios, jogo e 1º tempo).

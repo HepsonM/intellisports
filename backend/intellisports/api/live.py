@@ -971,3 +971,12 @@ def recent_alerts(user: UserDep, db: DbDep) -> list[AlertView]:
             .limit(30)
         )
     ]
+
+
+@router.get("/early-corners")
+def early_corners_view(db: DbDep, _: UserDep) -> dict[str, Any]:
+    """Escanteio nos 10 primeiros minutos: odd da casa, estimativa pela Pinnacle e o que aconteceu (descrição)."""
+    from intellisports.services import early_corners
+
+    items = early_corners.rows(db)
+    return {"summary": early_corners.summary(items), "rows": [r.__dict__ for r in items]}
