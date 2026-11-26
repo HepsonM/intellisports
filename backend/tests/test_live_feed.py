@@ -556,9 +556,23 @@ def test_events_follow_the_source_when_it_corrects_a_goal(session_factory):
         db.flush()
         assert live.sync_events(db, m.id, [goal], now, "api_football") == (1, 0)
         db.flush()
-        assert live.sync_events(db, m.id, [named], now, "api_football") == (1, 1)  # a fonte corrigiu o lance
+        # A fonte tirou o gol dos 11' e não pôs outro perto: vira gol anulado (VAR), não conta como gol.
+        assert live.sync_events(db, m.id, [named], now, "api_football") == (1, 0)
         db.flush()
         assert live.sync_events(db, m.id, [], now, "api_football") == (0, 0)
         db.flush()
-        rows = db.query(LiveEvent).filter(LiveEvent.match_id == m.id).all()
-        assert [(r.minute, r.player) for r in rows] == [(19, "Iago Aspas")]
+        assert live.sync_events(db, m.id, [named], now, "api_football") == (0, 0)  # o anulado fica
+        db.flush()
+        rows = db.query(LiveEvent).filter(LiveEvent.match_id == m.id).order_by(LiveEvent.minute).all()
+        assert [(r.minute, r.type, r.detail, r.player) for r in rows] == [
+            (11, "Var", live.RETRACTED_GOAL, ""),
+            (19, "Goal", "Normal Goal", "Iago Aspas"),
+        ]
+        # Correção (mesmo time, minuto vizinho, autor preenchido): o antigo sai.
+        fixed = api_football.FixtureEvent(
+            minute=20, extra=0, side="home", type="Goal", detail="Normal Goal", player="I. Aspas"
+        )
+        assert live.sync_events(db, m.id, [fixed], now, "api_football") == (1, 1)
+        db.flush()
+        goals = db.query(LiveEvent).filter(LiveEvent.match_id == m.id, LiveEvent.type == "Goal").all()
+        assert [(g.minute, g.player) for g in goals] == [(20, "I. Aspas")]

@@ -132,6 +132,10 @@ def store_state(
     return snapshot
 
 
+RETRACTED_GOAL = "Goal retracted"  # gol que a fonte tirou da lista (anulado depois de registrado)
+GOAL_FIX_MINUTES = 3  # gol novo do mesmo time até 3 minutos de distância: é correção (minuto ou autor), não anulação
+
+
 def sync_events(
     db: Session, match_id: int, events: list[api_football.FixtureEvent], now: datetime, source: str
 ) -> tuple[int, int]:
@@ -140,16 +144,32 @@ def sync_events(
     A fonte corrige lances (gol anulado pelo VAR, substituição renumerada) trocando o evento na lista. Guardar só os
     novos deixava o evento antigo para sempre (ex.: dois gols do Celta num jogo que terminou 1 a 2), e os gols
     gravados alimentam o teste da pressão e a medição das regras de gol. Lista vazia não apaga nada: pode ser uma
-    resposta incompleta.
+    resposta incompleta. Um gol que some sem outro do mesmo time por perto vira "gol anulado" (tipo VAR), em vez de
+    sair do banco.
     """
     stored = list(db.scalars(select(LiveEvent).where(LiveEvent.match_id == match_id, LiveEvent.source == source)))
     current = {(e.minute, e.extra, e.side, e.type, e.detail, e.player) for e in events}
+    stored_keys = {(r.minute, r.extra, r.side, r.type, r.detail, r.player) for r in stored}
+    new_goals = [
+        e
+        for e in events
+        if e.type == "Goal" and (e.minute, e.extra, e.side, e.type, e.detail, e.player) not in stored_keys
+    ]
     removed = 0
     if events:
         for row in stored:
-            if (row.minute, row.extra, row.side, row.type, row.detail, row.player) not in current:
-                db.delete(row)
-                removed += 1
+            if row.detail == RETRACTED_GOAL:
+                continue  # gol anulado já registrado: fica
+            if (row.minute, row.extra, row.side, row.type, row.detail, row.player) in current:
+                continue
+            corrected = any(g.side == row.side and abs(g.minute - row.minute) <= GOAL_FIX_MINUTES for g in new_goals)
+            if row.type == "Goal" and row.detail != "Missed Penalty" and not corrected:
+                # A fonte tirou o gol da lista sem pôr outro perto: gol anulado. Fica registrado como lance de VAR,
+                # que não conta como gol em nenhuma conta (todas filtram o tipo "Goal").
+                row.type, row.detail = "Var", RETRACTED_GOAL
+                continue
+            db.delete(row)
+            removed += 1
     known = {(e.minute, e.extra, e.side, e.type, e.detail, e.player) for e in stored}
     added = 0
     for e in events:

@@ -121,6 +121,10 @@ const EVENT_FILTERS = { all: "Todos", Goal: "Gols", Card: "Cartões", subst: "Su
 
 type MatchEvent = MatchLive["events"][number];
 
+/** Gol anulado: o VAR da fonte ("Goal cancelled") ou um gol que a fonte tirou da lista ("Goal retracted"). */
+const isCancelledGoal = (e: MatchEvent) =>
+  e.type === "Var" && (e.detail === "Goal cancelled" || e.detail === "Goal retracted");
+
 function eventLabel(e: MatchEvent) {
   if (e.type === "Goal") {
     if (e.detail === "Own Goal") return "Gol contra";
@@ -129,6 +133,8 @@ function eventLabel(e: MatchEvent) {
   }
   if (e.type === "Card") return e.detail.includes("Red") ? "Cartão vermelho" : "Cartão amarelo";
   if (e.type === "subst") return "Substituição";
+  if (isCancelledGoal(e))
+    return e.detail === "Goal retracted" ? "Gol anulado (retirado pela fonte)" : "Gol anulado (VAR)";
   if (e.type === "Var") return `VAR${e.detail ? ` · ${e.detail}` : ""}`;
   return e.type;
 }
@@ -147,6 +153,13 @@ function EventIcon({ e }: { e: MatchEvent }) {
         aria-hidden="true"
       >
         ⚽
+      </span>
+    );
+  if (isCancelledGoal(e))
+    return (
+      <span className={cn(base, "relative border-dashed")} aria-hidden="true">
+        <span className="opacity-40 grayscale">⚽</span>
+        <span className="bg-down absolute h-0.5 w-5 rotate-45 rounded-full" />
       </span>
     );
   if (e.type === "Card")
@@ -175,14 +188,16 @@ function EventIcon({ e }: { e: MatchEvent }) {
 function EventsList({ data }: { data: MatchLive }) {
   const [filter, setFilter] = useState<keyof typeof EVENT_FILTERS>("all");
   const events = data.events
-    .filter((e) => filter === "all" || e.type === filter)
+    .filter((e) => filter === "all" || e.type === filter || (filter === "Goal" && isCancelledGoal(e)))
     .slice()
     .reverse();
   const byName = new Map(data.players.map((p) => [`${p.side}:${p.name}`, p]));
   const counts = Object.fromEntries(
     Object.keys(EVENT_FILTERS).map((k) => [
       k,
-      k === "all" ? data.events.length : data.events.filter((e) => e.type === k).length,
+      k === "all"
+        ? data.events.length
+        : data.events.filter((e) => e.type === k || (k === "Goal" && isCancelledGoal(e))).length,
     ]),
   );
   const minuteText = (e: MatchEvent) => `${e.minute}${e.extra ? `+${e.extra}` : ""}'`;

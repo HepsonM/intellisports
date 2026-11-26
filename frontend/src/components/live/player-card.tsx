@@ -51,6 +51,8 @@ function moments(p: LivePlayer, data: MatchLive): Moment[] {
         text: red ? "Cartão vermelho" : "Cartão amarelo",
         tone: red ? "down" : "warning",
       });
+    } else if (e.type === "Var" && (e.detail === "Goal cancelled" || e.detail === "Goal retracted")) {
+      out.push({ minute: e.minute, extra: e.extra, text: "Gol anulado", tone: "down" });
     } else if (e.type === "subst") {
       out.push({ minute: e.minute, extra: e.extra, text: "Substituição" });
     }
