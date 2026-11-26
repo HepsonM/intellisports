@@ -860,6 +860,29 @@ export type AlertRuleReport = {
   expected_rate: number | null;
 };
 
+export type EarlyCornersSection = {
+  registered: boolean;
+  registered_at?: string;
+  protocol_hash?: string;
+  protocol: Record<string, unknown>;
+  calibration_target?: number;
+  test_target?: number;
+  calibration_games?: number;
+  test_games?: number;
+  skipped?: number;
+  calibration?: { m: number; rate: number; frozen_at: string } | null;
+  ready?: boolean;
+  result?: {
+    bets: number;
+    over_bets: number;
+    won: number;
+    roi: number | null;
+    roi_ci: [number, number] | null;
+    p_value: number | null;
+    verdict: "approved" | "rejected" | "inconclusive";
+  } | null;
+};
+
 export type ObservationReport = {
   generated_at: string;
   final: boolean;
@@ -868,6 +891,7 @@ export type ObservationReport = {
   bets: { all: BetsBlock; by_origin: Record<string, BetsBlock>; signals: number };
   pressure: PressureSection;
   pressure_v2?: PressureV2Section;
+  early_corners?: EarlyCornersSection;
   alerts: AlertRuleReport[];
 };
 

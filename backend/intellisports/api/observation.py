@@ -100,6 +100,18 @@ def register_pressure_v2(user: UserDep, db: DbDep) -> ObservationView:
     return _view(db, obs_service.get(db, user.id))
 
 
+@router.post("/early-corners")
+def register_early_corners(user: UserDep, db: DbDep) -> ObservationView:
+    """Registra o protocolo do escanteio nos 10 primeiros minutos (congelado, soma 1 no N)."""
+    from intellisports.services import early_corners_protocol
+
+    try:
+        early_corners_protocol.register(db, user, datetime.now(UTC))
+    except obs_service.ObservationError as error:
+        fail(status.HTTP_409_CONFLICT, error.code, error.message)
+    return _view(db, obs_service.get(db, user.id))
+
+
 @router.post("/finish")
 def finish(user: UserDep, db: DbDep) -> ObservationView:
     obs = _required(db, user)

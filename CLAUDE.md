@@ -638,7 +638,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
     Pinnacle (jogo e 1º tempo); resultado pelas fotos (campo omitido pela fonte = 0; virada do minuto 10 =
     indefinido). Só descrição; nos 23 jogos já gravados, saiu escanteio até os 10' em 10 de 21. Regra de aposta
     precisa de pré-registro.
-  - 494 testes no backend.
+  - **Pré-registro do escanteio nos 10 minutos preparado** (`services/early_corners_protocol.py`, aba "Escanteio
+    10'" da Observação), **aguardando o clique do usuário para registrar** (soma 1 no N; hoje N = 32):
+    - calibração em 100 jogos, sem apostas: fator de ritmo m que iguala a estimativa da Pinnacle à frequência real;
+    - teste nos 300 jogos seguintes: 1 unidade no lado em que a estimativa difere da casa sem margem em 5+ pontos;
+    - aprovação: lucro médio > 0, teste t unilateral p < 0,05, 100+ apostas; prazo 31/05/2027; sem CLV.
+  - 498 testes no backend.
   - **Catálogo de regras** a partir de pesquisa pública sobre CornerPro, InPlayGuru, Bet Angel, FootyStats e a
     comunidade de traders. **Nenhum publica desempenho verificável.**
     - **Mercados limite:** total do momento + 0,5, pelas escadas de linhas (gols e escanteios, jogo e 1º tempo).

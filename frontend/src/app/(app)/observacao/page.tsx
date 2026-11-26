@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, CircleAlert, Clock, Eye, Lock } from "lucide-react";
 import { Suspense, useState } from "react";
 
+import { EarlyCornersProtocolCard } from "@/components/observation/early-corners-protocol";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -387,7 +388,7 @@ function CollectionCard({ view }: { view: ObservationView }) {
   );
 }
 
-const TABS = ["apostas", "pressao", "regras", "coleta"] as const;
+const TABS = ["apostas", "pressao", "escanteios", "regras", "coleta"] as const;
 
 export default function ObservationPage() {
   return (
@@ -493,6 +494,7 @@ function ObservationContent() {
               <TabsTab value="apostas">Apostas</TabsTab>
               <TabsTab value="pressao">Pressão</TabsTab>
               <TabsTab value="regras">Regras de alerta</TabsTab>
+              <TabsTab value="escanteios">Escanteio 10&apos;</TabsTab>
               <TabsTab value="coleta">Coleta</TabsTab>
             </TabsList>
             <TabsPanel value="apostas">
@@ -572,6 +574,9 @@ function ObservationContent() {
                   )}
                 </CardContent>
               </Card>
+            </TabsPanel>
+            <TabsPanel value="escanteios">
+              {report.early_corners && <EarlyCornersProtocolCard section={report.early_corners} />}
             </TabsPanel>
             <TabsPanel value="coleta">
               <CollectionCard view={view} />
