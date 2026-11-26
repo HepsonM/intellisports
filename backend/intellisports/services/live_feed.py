@@ -357,6 +357,15 @@ def parse_live_odds(item: dict[str, Any], match_id: int, now: datetime) -> LiveO
             prices = _prices(values, {"1": "home", "2": "away"})
             if prices:
                 markets["next_corner"] = {"n": int(found.group(1)), **prices}
+        elif name == "Total Cards":
+            card_values = [v for v in values if v.get("handicap") is not None]
+            prices = (
+                _prices(card_values, {"Over": "over", "Under": "under"})
+                if len({str(v.get("handicap")) for v in card_values}) == 1
+                else None
+            )
+            if prices:
+                markets["cards"] = {"line": api_football._number(card_values[0].get("handicap")), **prices}
         elif name in ("Asian Corners", "Total Corners") and "corners" not in markets:
             line_values = [v for v in values if v.get("handicap") is not None]
             corner_lines = {str(v.get("handicap")) for v in line_values}

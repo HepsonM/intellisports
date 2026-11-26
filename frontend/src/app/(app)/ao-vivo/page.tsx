@@ -531,6 +531,7 @@ const TARGETS: Record<AlertRuleConfig["target"], string> = {
   over_main: "Mais gols na linha principal",
   next_corner_side: "Próximo escanteio do time em foco",
   corners_over_main: "Mais escanteios na linha asiática",
+  cards_over_main: "Mais cartões na linha",
 };
 const RED_CARDS: Record<AlertRuleConfig["red_card"], string> = {
   any: "Tanto faz",
@@ -693,6 +694,29 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
           onChange={(v) => set("min_possession_5", v)}
           help="Território: o time em foco com a bola. 0 = não exige."
         />
+        <NumberField
+          label="Mín. faltas no jogo (10 min)"
+          value={c.min_fouls_10}
+          onChange={(v) => set("min_fouls_10", v)}
+          help="Somando os dois times. Jogo pegado costuma ter 5+ faltas em 10 minutos."
+        />
+        <NumberField
+          label="Mín. cartões já mostrados"
+          value={c.min_cards}
+          onChange={(v) => set("min_cards", v)}
+          help="Amarelos + vermelhos dos dois times até agora. 0 = não exige."
+        />
+        <label className="flex flex-col gap-1 text-sm">
+          Máx. cartões já mostrados
+          <input
+            type="number"
+            value={c.max_cards ?? ""}
+            placeholder="sem limite"
+            onChange={(e) => set("max_cards", e.target.value === "" ? null : Number(e.target.value))}
+            className="bg-background min-h-11 w-28 rounded-lg border px-3 tabular-nums"
+          />
+          <span className="text-muted-foreground text-xs">Vazio = sem limite.</span>
+        </label>
         <label className="flex flex-col gap-1 text-sm">
           Cartão vermelho
           <select
@@ -833,12 +857,12 @@ function RulesCard() {
             ))}
           </ul>
         )}
-        {!d.rules.some((r) => r.name.startsWith("Modelo ·")) && (
+        {d.defaults_missing > 0 && (
           <div className="flex flex-col items-start gap-1 rounded-xl border p-3 text-sm">
             <p>
-              <strong>Regras-modelo:</strong> 4 de gols e 3 de escanteios, a partir de leituras comuns de analistas de
-              ao vivo. Nenhuma foi testada: cada uma soma 1 no N, e o resultado contra o mercado ao vivo é que vai dizer
-              se vale algo.
+              <strong>Regras-modelo:</strong> {d.defaults_missing} ainda não registrada(s) (gols, escanteios e cartões),
+              a partir de leituras comuns de analistas de ao vivo. Nenhuma foi testada: cada uma soma 1 no N, e o
+              resultado contra o mercado ao vivo é que vai dizer se vale algo.
             </p>
             <Button variant="outline" className="h-11" onClick={() => defaults.mutate()} disabled={defaults.isPending}>
               Registrar as regras-modelo

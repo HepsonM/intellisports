@@ -555,3 +555,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - Roda 1×/dia entre 07 e 10 UTC. Replay otimizado: 4 ms por variação por jogo.
   - Em 25/11, 11 de 150 jogos prontos para o primeiro treino.
   - 468 testes no backend.
+- **25/11/2026, regras de cartões:**
+  - **Mercado:** "Total Cards" (mais/menos cartões) gravado nas odds ao vivo. Aparece em poucos jogos, então muitos
+    alertas de cartão ficam sem odd.
+  - **Condições:** faltas dos dois times em 10 min e cartões já mostrados (mínimo e máximo).
+  - **Liquidação:** amarelos + vermelhos no fim. A casa pode contar o segundo amarelo de outro jeito.
+  - **3 regras-modelo de cartões** registradas a pedido do usuário. **N de tentativas: 18.**
+  - No laboratório, o sinal principal das regras de cartão é o número de faltas.
+  - **25/11, 20:02:** primeiro jogo do protocolo v1 da pressão acompanhado (Atlético-MG × Corinthians).
+  - 470 testes no backend.

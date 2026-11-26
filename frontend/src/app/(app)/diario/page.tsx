@@ -74,6 +74,7 @@ const MARKETS: Record<string, string> = {
   over_main: "Mais gols",
   next_corner_side: "Próximo escanteio",
   corners_over_main: "Mais escanteios",
+  cards_over_main: "Mais cartões",
 };
 const STATUS_TONE: Record<string, string> = {
   ganhou: "text-up",
@@ -91,7 +92,7 @@ function marketLabel(
 ) {
   if (!e.market) return "–";
   const who = e.side === "home" ? home : e.side === "away" ? away : "";
-  if (e.market === "over_main" || e.market === "corners_over_main")
+  if (e.market === "over_main" || e.market === "corners_over_main" || e.market === "cards_over_main")
     return `${MARKETS[e.market]} (+${(e.line ?? 0).toLocaleString("pt-BR")})`;
   return `${MARKETS[e.market]}: ${who}`;
 }

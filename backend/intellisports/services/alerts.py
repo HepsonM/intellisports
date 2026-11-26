@@ -36,6 +36,7 @@ TARGETS = {
     "over_main": "Mais gols na linha principal",
     "next_corner_side": "Próximo escanteio do time em foco",
     "corners_over_main": "Mais escanteios na linha asiática",
+    "cards_over_main": "Mais cartões na linha",
 }
 SIDE_TARGETS = ("next_goal_side", "next_corner_side")
 
@@ -56,7 +57,13 @@ class RuleConfig(BaseModel):
     min_possession_5: float = Field(default=0.0, ge=0, le=100)  # posse do time em foco nos últimos 5 minutos, %
     red_card: Literal["any", "opponent_down", "no_red"] = "any"
     require_strong_pressure: bool = False
-    target: Literal["next_goal_side", "over_main", "next_corner_side", "corners_over_main"] = "next_goal_side"
+    # Jogo todo (os dois times): faltas nos últimos 10 minutos e cartões já mostrados (amarelos + vermelhos).
+    min_fouls_10: int = Field(default=0, ge=0, le=40)
+    min_cards: int = Field(default=0, ge=0, le=20)
+    max_cards: int | None = Field(default=None, ge=0, le=20)
+    target: Literal["next_goal_side", "over_main", "next_corner_side", "corners_over_main", "cards_over_main"] = (
+        "next_goal_side"
+    )
     cooldown_minutes: int = Field(default=15, ge=1, le=120)
 
     @model_validator(mode="after")
@@ -190,6 +197,52 @@ DEFAULT_RULES: list[dict[str, object]] = [
 ]
 
 
+CARD_DEFAULT_RULES: list[dict[str, object]] = [
+    {
+        "name": "Modelo · Cartões: jogo pegado (30–75')",
+        "hypothesis": UNTESTED
+        + "Com muitas faltas nos últimos 10 minutos, o jogo esquenta e saem mais cartões do que a "
+        "linha de cartões ao vivo prevê.",
+        "config": {
+            "minute_from": 30,
+            "minute_to": 75,
+            "pressure_side": "none",
+            "min_fouls_10": 6,
+            "target": "cards_over_main",
+            "cooldown_minutes": 30,
+        },
+    },
+    {
+        "name": "Modelo · Cartões: placar apertado no fim (70–88')",
+        "hypothesis": UNTESTED + "Com placar de um gol de diferença ou empate na reta final, quem está atrás faz falta "
+        "para parar o jogo e saem mais cartões do que a linha prevê.",
+        "config": {
+            "minute_from": 70,
+            "minute_to": 88,
+            "pressure_side": "none",
+            "min_fouls_10": 4,
+            "target": "cards_over_main",
+            "cooldown_minutes": 30,
+        },
+    },
+    {
+        "name": "Modelo · Cartões: árbitro rigoroso cedo (20–45')",
+        "hypothesis": UNTESTED
+        + "Quando já saíram 2 ou mais cartões até o fim do 1º tempo, o árbitro está rigoroso e o "
+        "mercado subestima os cartões do resto do jogo.",
+        "config": {
+            "minute_from": 20,
+            "minute_to": 45,
+            "pressure_side": "none",
+            "min_cards": 2,
+            "target": "cards_over_main",
+            "cooldown_minutes": 60,
+        },
+    },
+]
+DEFAULT_RULES.extend(CARD_DEFAULT_RULES)
+
+
 def register_defaults(db: Session, user_id: uuid.UUID, now: datetime) -> list[AlertRule]:
     """Registra as regras-modelo que o usuário ainda não tem (pelo nome). Cada uma soma 1 no N."""
     existing = set(db.scalars(select(AlertRule.name).where(AlertRule.user_id == user_id)))
@@ -232,6 +285,12 @@ class Check:
     reason: str
 
 
+def card_total(snap: LiveSnapshot) -> int:
+    """Cartões mostrados no jogo até a foto: amarelos + vermelhos dos dois times. (A casa pode contar o segundo
+    amarelo de outro jeito; a liquidação usa esta mesma conta e isso fica documentado.)"""
+    return sum(int(snap.stats.get(side, {}).get(key, 0) or 0) for side in ("home", "away") for key in ("yellow", "red"))
+
+
 def _reds(events: list[LiveEvent], side: str) -> int:
     return sum(1 for e in events if e.type == "Card" and "Red" in e.detail and e.side == side)
 
@@ -260,6 +319,13 @@ def check(
         return Check(False, None, "placar diferente do pedido")
     if config.max_total_goals is not None and hg + ag > config.max_total_goals:
         return Check(False, None, "gols demais")
+    shown = card_total(last)
+    if shown < config.min_cards or (config.max_cards is not None and shown > config.max_cards):
+        return Check(False, None, "cartões fora da faixa")
+    if config.min_fouls_10 and sum(_window_sum(snapshots, side, "fouls", minute) for side in ("home", "away")) < (
+        config.min_fouls_10
+    ):
+        return Check(False, None, "poucas faltas recentes")
     if config.pressure_side == "none":
         return Check(True, None, "condições de minuto e placar")
     if config.pressure_side == "losing":
@@ -393,8 +459,8 @@ def market_at(row: LiveOdds | None, target: str, side: str | None) -> tuple[floa
             return None, None, None
         fair = odds_math.fair_probabilities([q["home"], q["away"]])
         return None, float(q[side]), fair[0] if side == "home" else fair[1]
-    if target in ("over_main", "corners_over_main"):
-        q = markets.get("ou" if target == "over_main" else "corners")
+    if target in ("over_main", "corners_over_main", "cards_over_main"):
+        q = markets.get({"over_main": "ou", "corners_over_main": "corners", "cards_over_main": "cards"}[target])
         if not q or q.get("line") is None:
             return None, None, None
         fair = odds_math.fair_probabilities([q["over"], q["under"]])
@@ -474,6 +540,11 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
         if first is not None:
             return alert.odd - 1.0 if first == alert.side else -1.0
         return 0.0 if finished else None  # sem mais escanteios: a casa devolve a aposta
+    if alert.market == "cards_over_main" and finished and alert.line is not None:
+        snaps = _corner_snapshots(db, alert.match_id)
+        if not snaps:
+            return None
+        return settlement.profit("ou", alert.line, "over", alert.odd, card_total(snaps[-1]), 0)
     if alert.market == "corners_over_main" and finished and alert.line is not None:
         snaps = _corner_snapshots(db, alert.match_id)
         if not snaps:

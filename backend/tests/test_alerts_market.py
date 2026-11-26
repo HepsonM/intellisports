@@ -216,3 +216,69 @@ def test_default_rules_register_once_and_count_in_n(game):
         assert all("não testada" in r.hypothesis for r in created)
         assert {alerts.RuleConfig.model_validate(r.config).target for r in created} == set(alerts.TARGETS)
         assert alerts.register_defaults(db, user_id, KICKOFF) == []  # não duplica
+
+
+def test_card_rules_use_fouls_and_cards_and_settle_by_total_cards(game):
+    from intellisports.services import live_feed
+
+    item = {
+        "fixture": {"id": 1, "status": {"elapsed": 40}},
+        "teams": {"home": {"goals": 0}, "away": {"goals": 0}},
+        "status": {},
+        "odds": [
+            {
+                "name": "Total Cards",
+                "values": [
+                    {"value": "Over", "odd": "1.909", "handicap": "4.5"},
+                    {"value": "Under", "odd": "1.8", "handicap": "4.5"},
+                ],
+            }
+        ],
+    }
+    assert live_feed.parse_live_odds(item, 1, KICKOFF).markets["cards"] == {"line": 4.5, "over": 1.909, "under": 1.8}
+
+    factory, user_id, match_id = game
+    with factory() as db:
+        # Faltas: 2 por minuto no total nos últimos minutos; 2 amarelos já mostrados.
+        for snap in db.query(LiveSnapshot):
+            fouls = snap.minute  # cresce 1 por minuto para cada time
+            snap.stats = {
+                **snap.stats,
+                "home": {**snap.stats["home"], "fouls": fouls, "yellow": 1},
+                "away": {**snap.stats["away"], "fouls": fouls, "yellow": 1},
+            }
+        odds = db.query(LiveOdds).one()
+        odds.markets = {**odds.markets, "cards": {"line": 4.5, "over": 1.9, "under": 1.9}}
+        db.commit()
+        hot = rule(db, user_id, pressure_side="none", min_fouls_10=15, min_cards=2, target="cards_over_main")
+        calm = rule(db, user_id, pressure_side="none", min_fouls_10=30, target="cards_over_main")
+        capped = rule(db, user_id, pressure_side="none", max_cards=1, target="cards_over_main")
+        fired = {
+            e.rule_id: e for e in alerts.evaluate(db, user_id, db.get(Match, match_id), KICKOFF + timedelta(minutes=70))
+        }
+        assert set(fired) == {hot.id} and fired[hot.id].line == 4.5 and calm.id and capped.id
+        # Fim do jogo com 3 amarelos e 3 vermelhos... (6 cartões) > 4,5: ganhou.
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match_id,
+                captured_at=KICKOFF + timedelta(minutes=110),
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=0,
+                away_goals=0,
+                stats={"home": {"yellow": 2, "red": 1}, "away": {"yellow": 1, "red": 2}},
+            )
+        )
+        db.get(Match, match_id).status = "finished"
+        db.commit()
+        assert alerts.settle(db, fired[hot.id]) == pytest.approx(0.9)
+
+
+def test_card_defaults_are_registered_too(game):
+    factory, user_id, _ = game
+    with factory() as db:
+        created = alerts.register_defaults(db, user_id, KICKOFF)
+        cards = [r for r in created if alerts.RuleConfig.model_validate(r.config).target == "cards_over_main"]
+        assert len(cards) == 3 and all("não testada" in r.hypothesis for r in cards)

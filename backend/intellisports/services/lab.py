@@ -43,6 +43,7 @@ PROTOCOL: dict[str, Any] = {
         "over_main": "min_shots_on_10",
         "next_corner_side": "min_corners_10",
         "corners_over_main": "min_corners_10",
+        "cards_over_main": "min_fouls_10",
     },
     "min_training_games": 150,
     "min_training_entries": 30,
@@ -214,7 +215,7 @@ def validate_cycle(db: Session, cycle: LabCycle, now: datetime) -> dict[str, Any
 def describe(config: alerts.RuleConfig) -> str:
     """O que a variação fixa, em poucas palavras: pressão e o sinal principal."""
     signal = PROTOCOL["signal_by_target"][config.target]
-    label = "chutes no gol" if signal == "min_shots_on_10" else "escanteios"
+    label = {"min_shots_on_10": "chutes no gol", "min_corners_10": "escanteios", "min_fouls_10": "faltas"}[signal]
     pressure = "" if config.pressure_side == "none" else f"pressão {config.pressure_min:g}, "
     return f"{pressure}{label} {getattr(config, signal)}+"
 

@@ -726,6 +726,7 @@ class RuleView(BaseModel):
 class RulesView(BaseModel):
     rules: list[RuleView]
     trials_in_n: int
+    defaults_missing: int = 0  # regras-modelo ainda não registradas
     follow_up_minutes: int = alerts.FOLLOW_UP_MINUTES
     defaults: dict[str, Any]
 
@@ -756,8 +757,12 @@ def _rule_view(db: Any, rule: AlertRule) -> RuleView:
 def list_rules(user: UserDep, db: DbDep) -> RulesView:
     from intellisports.evaluation.trials import trial_count
 
-    rules = db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.created_at.desc()))
+    rules = list(
+        db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.created_at.desc()))
+    )
+    names = {r.name for r in rules}
     return RulesView(
+        defaults_missing=sum(1 for item in alerts.DEFAULT_RULES if item["name"] not in names),
         rules=[_rule_view(db, r) for r in rules],
         trials_in_n=trial_count(db, user.id),
         defaults=alerts.RuleConfig().model_dump(),

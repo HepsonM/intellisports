@@ -652,7 +652,10 @@ export type AlertRuleConfig = {
   min_possession_5: number;
   red_card: "any" | "opponent_down" | "no_red";
   require_strong_pressure: boolean;
-  target: "next_goal_side" | "over_main" | "next_corner_side" | "corners_over_main";
+  min_fouls_10: number;
+  min_cards: number;
+  max_cards: number | null;
+  target: "next_goal_side" | "over_main" | "next_corner_side" | "corners_over_main" | "cards_over_main";
   cooldown_minutes: number;
 };
 
@@ -678,6 +681,7 @@ export type AlertRuleView = {
 export type AlertRules = {
   rules: AlertRuleView[];
   trials_in_n: number;
+  defaults_missing: number;
   follow_up_minutes: number;
   defaults: AlertRuleConfig;
 };
