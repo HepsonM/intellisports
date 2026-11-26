@@ -51,8 +51,8 @@ export function PressureChart({ data }: { data: MatchLive }) {
       const barItem = (m: number, side: "home" | "away") => ({
         value: value(m, side),
         itemStyle: peaks.has(`${m}:${side}`)
-          ? { color: side === "home" ? c.up : c.down, borderColor: c.foreground, borderWidth: 1 }
-          : { color: side === "home" ? c.up : c.down, opacity: 0.8 },
+          ? { color: side === "home" ? c.home : c.away, borderColor: c.foreground, borderWidth: 1 }
+          : { color: side === "home" ? c.home : c.away, opacity: 0.8 },
       });
       const pressureSeries =
         mode === "bars"
@@ -68,8 +68,8 @@ export function PressureChart({ data }: { data: MatchLive }) {
               type: "line",
               smooth: 0.4,
               symbol: "none",
-              lineStyle: { color: side === "home" ? c.up : c.down, width: 1.5 },
-              areaStyle: { color: side === "home" ? c.up : c.down, opacity: 0.35 },
+              lineStyle: { color: side === "home" ? c.home : c.away, width: 1.5 },
+              areaStyle: { color: side === "home" ? c.home : c.away, opacity: 0.35 },
               data: minutes.map((m) => (byMinute.has(m) ? value(m, side) : null)),
             }));
       const actionSeries = (["shot_on", "shot_off", "corner"] as const).map((kind) => ({
@@ -84,8 +84,8 @@ export function PressureChart({ data }: { data: MatchLive }) {
             value: [a.minute - 1, (a.side === "home" ? 1 : -1) * (kind === "corner" ? 92 : 104)],
             itemStyle:
               kind === "shot_off"
-                ? { color: "transparent", borderColor: a.side === "home" ? c.up : c.down, borderWidth: 1.5 }
-                : { color: a.side === "home" ? c.up : c.down, borderColor: c.card, borderWidth: 1 },
+                ? { color: "transparent", borderColor: a.side === "home" ? c.home : c.away, borderWidth: 1.5 }
+                : { color: a.side === "home" ? c.home : c.away, borderColor: c.card, borderWidth: 1 },
           })),
       }));
       const eventSeries = {
@@ -105,7 +105,7 @@ export function PressureChart({ data }: { data: MatchLive }) {
                 symbol: "rect",
                 symbolSize: [7, 10],
                 itemStyle: {
-                  color: e.detail.includes("Red") ? c.down : "#e0b000",
+                  color: e.detail.includes("Red") ? c.down : c.warning,
                   borderColor: c.card,
                   borderWidth: 1,
                 },
@@ -114,7 +114,7 @@ export function PressureChart({ data }: { data: MatchLive }) {
       };
       const goalLines = marks
         .filter((e) => e.type === "Goal")
-        .map((e) => ({ xAxis: e.minute - 1, lineStyle: { color: e.side === "home" ? c.up : c.down } }));
+        .map((e) => ({ xAxis: e.minute - 1, lineStyle: { color: e.side === "home" ? c.home : c.away } }));
       const possessionByMinute = new Map(data.possession_recent);
       const possessionSeries = {
         name: "Posse recente",
@@ -287,9 +287,9 @@ export function ProbabilityChart({ data }: { data: MatchLive }) {
         splitLine: { lineStyle: { color: c.border } },
       },
       series: [
-        { name: data.home, key: "home", color: c.up },
+        { name: data.home, key: "home", color: c.home },
         { name: "Empate", key: "draw", color: c.muted },
-        { name: data.away, key: "away", color: c.down },
+        { name: data.away, key: "away", color: c.away },
         { name: "Mais de 2,5", key: "over_2_5", color: c.primary },
       ].map((s) => ({
         name: s.name,

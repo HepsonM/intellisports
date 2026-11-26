@@ -7,23 +7,10 @@ import { ChartGuide } from "@/components/chart-guide";
 import { EmptyState } from "@/components/states";
 import { Term } from "@/components/term";
 import { formatPct } from "@/lib/api";
-import { LEAGUE_NAMES } from "@/lib/football";
+import { LEAGUE_NAMES, LIVE_LEAGUE_ORDER } from "@/lib/football";
 import type { BoardRow, LiveBoard as LiveBoardData } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const LEAGUE_ORDER = [
-  "UCL",
-  "UEL",
-  "EPL",
-  "LA_LIGA",
-  "SERIE_A",
-  "BUNDESLIGA",
-  "BRASILEIRAO",
-  "LIBERTADORES",
-  "COPA_DO_BRASIL",
-  "CHAMPIONSHIP",
-  "BRASILEIRAO_B",
-];
 const STALE_MINUTES = 5;
 const PERIODS: Record<string, string> = { HT: "Int", FT: "Fim", AET: "Fim", PEN: "Pên", BT: "Int", P: "Pên" };
 
@@ -38,8 +25,8 @@ function brasiliaTime(iso: string) {
 }
 
 function leagueRank(league: string) {
-  const i = LEAGUE_ORDER.indexOf(league);
-  return i < 0 ? LEAGUE_ORDER.length : i;
+  const i = LIVE_LEAGUE_ORDER.indexOf(league);
+  return i < 0 ? LIVE_LEAGUE_ORDER.length : i;
 }
 
 function maxPressure(row: BoardRow) {
@@ -68,8 +55,8 @@ function Momentum({ points }: { points: BoardRow["momentum"] }) {
         const a = (Math.min(100, p.away) / 100) * (mid - 2);
         return (
           <g key={p.minute}>
-            {h > 0.5 && <rect x={x} y={mid - h} width={slot - 2} height={h} rx={1} className="fill-up" />}
-            {a > 0.5 && <rect x={x} y={mid} width={slot - 2} height={a} rx={1} className="fill-down" />}
+            {h > 0.5 && <rect x={x} y={mid - h} width={slot - 2} height={h} rx={1} className="fill-home" />}
+            {a > 0.5 && <rect x={x} y={mid} width={slot - 2} height={a} rx={1} className="fill-away" />}
           </g>
         );
       })}
@@ -84,7 +71,7 @@ function PressureNow({ value }: { value: BoardRow["pressure_now"] }) {
       {(["up", "down"] as const).map((tone, i) => (
         <div key={tone} className="bg-muted h-1.5 overflow-hidden rounded-full">
           <div
-            className={cn("h-full rounded-full", tone === "up" ? "bg-up" : "bg-down")}
+            className={cn("h-full rounded-full", tone === "up" ? "bg-home" : "bg-away")}
             style={{ width: `${Math.min(100, value[i])}%` }}
           />
         </div>
@@ -123,7 +110,7 @@ function Clock({ row, now }: { row: BoardRow; now: number }) {
     >
       {row.status === "live" && !stale && (
         <span className="relative flex size-2" aria-hidden="true">
-          <span className="bg-primary absolute inline-flex size-full animate-ping rounded-full opacity-60" />
+          <span className="bg-primary absolute inline-flex size-full rounded-full opacity-60 motion-safe:animate-ping" />
           <span className="bg-primary relative inline-flex size-2 rounded-full" />
         </span>
       )}
@@ -155,8 +142,8 @@ function Row({
       className={cn(
         "hover:bg-muted/60 grid w-full grid-cols-[3.25rem_1fr_auto_auto] items-center gap-x-3 border-l-2 border-transparent px-2 py-2 text-left sm:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto] lg:grid-cols-[3.25rem_1fr_auto_auto_auto_auto_auto_auto_auto]",
         selected && "bg-muted",
-        row.hot === "home" && "border-l-up",
-        row.hot === "away" && "border-l-down",
+        row.hot === "home" && "border-l-home",
+        row.hot === "away" && "border-l-away",
       )}
     >
       <Clock row={row} now={now} />
@@ -184,7 +171,7 @@ function Row({
               <span className="truncate">{t.name}</span>
               {t.yellow > 0 && (
                 <span
-                  className="inline-flex h-3 min-w-2 shrink-0 items-center justify-center rounded-[2px] bg-[#e0b000] px-0.5 text-[8px] font-bold text-black"
+                  className="bg-warning inline-flex h-3 min-w-2 shrink-0 items-center justify-center rounded-[2px] px-0.5 text-[8px] font-bold text-black"
                   aria-label={`${t.yellow} cartão(ões) amarelo(s)`}
                 >
                   {t.yellow > 1 ? t.yellow : ""}
@@ -199,13 +186,13 @@ function Row({
               ))}
               {t.hot && (
                 <Flame
-                  className={cn("size-3.5 shrink-0", i === 0 ? "text-up" : "text-down")}
+                  className={cn("size-3.5 shrink-0", i === 0 ? "text-home" : "text-away")}
                   aria-label="forte pressão agora"
                 />
               )}
               {t.superior && (
                 <Crown
-                  className={cn("size-3.5 shrink-0", i === 0 ? "text-up" : "text-down")}
+                  className={cn("size-3.5 shrink-0", i === 0 ? "text-home" : "text-away")}
                   aria-label="superioridade no jogo"
                 />
               )}
@@ -295,7 +282,7 @@ export function LiveBoard({
   const groups: [string, BoardRow[]][] =
     sort === "pressure"
       ? [["Por pressão agora", [...live].sort((a, b) => maxPressure(b) - maxPressure(a))]]
-      : LEAGUE_ORDER.concat(leagues.map(([l]) => l).filter((l) => !LEAGUE_ORDER.includes(l)))
+      : LIVE_LEAGUE_ORDER.concat(leagues.map(([l]) => l).filter((l) => !LIVE_LEAGUE_ORDER.includes(l)))
           .map((l): [string, BoardRow[]] => [LEAGUE_NAMES[l] ?? l, live.filter((r) => r.league === l)])
           .filter(([, list]) => list.length > 0);
 

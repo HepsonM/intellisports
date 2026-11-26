@@ -35,6 +35,9 @@ export type ChartColors = {
   primary: string;
   up: string;
   down: string;
+  home: string;
+  away: string;
+  warning: string;
   card: string;
 };
 
@@ -48,6 +51,9 @@ function readColors(): ChartColors {
     primary: get("--primary"),
     up: get("--up"),
     down: get("--down"),
+    home: get("--home"),
+    away: get("--away"),
+    warning: get("--warning"),
     card: get("--popover"),
   };
 }

@@ -12,6 +12,13 @@
   --color-rail: var(--rail);
   --color-up: var(--up);
   --color-down: var(--down);
+  --color-home: var(--home);
+  --color-away: var(--away);
+  --color-warning: var(--warning);
+  --color-rating-hi: var(--rating-hi);
+  --color-rating-mid: var(--rating-mid);
+  --color-rating-lo: var(--rating-lo);
+  --color-surface-2: var(--surface-2);
   --color-accent-soft: var(--accent-soft);
   --color-ring: var(--ring);
   --color-input: var(--input);
@@ -60,6 +67,18 @@
   --ring: #2f7d32;
   --up: #0b7a50;
   --down: #c22a3e;
+  /* Times: mandante e visitante têm cores próprias, separadas de ganho e perda (up/down). Azul e âmbar já são
+     seguros para daltonismo. */
+  --home: #1565c0;
+  --away: #a85f00;
+  --warning: #b58900; /* cartão amarelo */
+  --rating-hi: #1565c0;
+  --rating-mid: #2e7d32;
+  --rating-lo: #a85f00;
+  --pitch-a: #2e8b45;
+  --pitch-b: #33964b;
+  --surface-2: #e9ebf2;
+  --flash: rgb(47 125 50 / 0.18); /* destaque rápido quando um número ao vivo muda */
   --radius: 0.75rem;
 }
 
@@ -87,6 +106,16 @@
   --ring: #8fd760;
   --up: #3dd598;
   --down: #ff7a88;
+  --home: #5ab0ff;
+  --away: #f5a524;
+  --warning: #e0b000;
+  --rating-hi: #4ea8ff;
+  --rating-mid: #3fae5a;
+  --rating-lo: #d08a1e;
+  --pitch-a: #1f6b33;
+  --pitch-b: #237539;
+  --surface-2: #1f2538;
+  --flash: rgb(143 215 96 / 0.22);
 }
 
 /* Alternativa para daltonismo: azul para ganho, laranja para perda. */
@@ -109,5 +138,17 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Quem pede menos movimento no sistema não vê animações nem transições (o destaque de mudança vira contorno). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -36,17 +36,24 @@ export function KillSwitch() {
     },
   });
 
-  if (!bankroll.data) return null;
-  if (!bankroll.data.kill_switch) {
+  // Regra 4: o botão nunca some. Sem o estado da banca (carregando ou falha da API), parar continua possível:
+  // o pedido de parar não depende do estado anterior.
+  if (!bankroll.data?.kill_switch) {
+    const unknown = !bankroll.data;
     return (
       <Button
         variant="destructive"
         className="h-11"
         onClick={() => toggle.mutate(true)}
         disabled={toggle.isPending}
-        title="Para todas as apostas no papel na hora"
+        title={
+          unknown
+            ? "Estado da banca ainda desconhecido; parar funciona mesmo assim"
+            : "Para todas as apostas no papel na hora"
+        }
       >
         <OctagonX aria-hidden="true" /> Parar tudo
+        {unknown && <span className="size-1.5 rounded-full bg-current opacity-60" aria-label="estado desconhecido" />}
       </Button>
     );
   }

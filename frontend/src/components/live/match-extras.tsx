@@ -52,13 +52,13 @@ export function WindowsCard({ data }: { data: MatchLive }) {
           <div className="flex flex-wrap gap-2 text-xs">
             {data.strong_pressure && (
               <span className="flex items-center gap-1 rounded-full border px-2 py-0.5">
-                <Flame className={cn("size-3.5", data.strong_pressure === "home" ? "text-up" : "text-down")} />
+                <Flame className={cn("size-3.5", data.strong_pressure === "home" ? "text-home" : "text-away")} />
                 Forte pressão: {data.strong_pressure === "home" ? data.home : data.away}
               </span>
             )}
             {data.superiority && (
               <span className="flex items-center gap-1 rounded-full border px-2 py-0.5">
-                <Crown className={cn("size-3.5", data.superiority === "home" ? "text-up" : "text-down")} />
+                <Crown className={cn("size-3.5", data.superiority === "home" ? "text-home" : "text-away")} />
                 Superioridade no jogo: {data.superiority === "home" ? data.home : data.away}
               </span>
             )}
@@ -94,8 +94,8 @@ export function WindowsCard({ data }: { data: MatchLive }) {
           className="bg-muted mt-1 flex h-2.5 overflow-hidden rounded-full"
           aria-label={`Domínio: ${formatPct(dominance, 0)}`}
         >
-          <div className="bg-up h-full" style={{ width: `${dominance * 100}%` }} />
-          <div className="bg-down h-full flex-1" />
+          <div className="bg-home h-full" style={{ width: `${dominance * 100}%` }} />
+          <div className="bg-away h-full flex-1" />
         </div>
         <div className="text-muted-foreground mt-0.5 flex justify-between text-xs">
           <span>{formatPct(dominance, 0)}</span>
@@ -192,7 +192,7 @@ function PitchPlayer({
         <div
           className={cn(
             "flex size-10 items-center justify-center overflow-hidden rounded-full border-2 bg-cover bg-top text-xs font-bold text-white shadow-md",
-            side === "home" ? "border-up bg-up" : "border-down bg-down",
+            side === "home" ? "border-home bg-home" : "border-away bg-away",
           )}
           style={photo ? { backgroundImage: `url(${PHOTO_URL(p.player_id)})` } : undefined}
           aria-hidden="true"
@@ -203,7 +203,7 @@ function PitchPlayer({
           <span
             className={cn(
               "absolute -bottom-1 -left-1.5 min-w-4 rounded-full px-1 text-[9px] font-bold text-white tabular-nums",
-              side === "home" ? "bg-up" : "bg-down",
+              side === "home" ? "bg-home" : "bg-away",
             )}
           >
             {p.number}
@@ -217,13 +217,13 @@ function PitchPlayer({
         {s.redcards ? (
           <span className="bg-down absolute -top-1 -left-1.5 h-3.5 w-2.5 rounded-[2px]" aria-label="vermelho" />
         ) : s.yellowcards ? (
-          <span className="absolute -top-1 -left-1.5 h-3.5 w-2.5 rounded-[2px] bg-[#e0b000]" aria-label="amarelo" />
+          <span className="bg-warning absolute -top-1 -left-1.5 h-3.5 w-2.5 rounded-[2px]" aria-label="amarelo" />
         ) : null}
         {s.rating ? (
           <span
             className={cn(
               "absolute -right-3 -bottom-1 rounded px-1 text-[9px] font-semibold text-white tabular-nums",
-              s.rating >= 7.5 ? "bg-[#1e88e5]" : s.rating >= 6.5 ? "bg-[#2e7d32]" : "bg-[#b26a00]",
+              s.rating >= 7.5 ? "bg-rating-hi" : s.rating >= 6.5 ? "bg-rating-mid" : "bg-rating-lo",
             )}
           >
             {num(s.rating, 1)}
@@ -267,7 +267,7 @@ export function Pitch({ data }: { data: MatchLive }) {
       </div>
       <div
         className="relative aspect-[16/10] min-h-[320px] w-full overflow-hidden rounded-xl border border-white/10"
-        style={{ background: "repeating-linear-gradient(90deg, #1f6b33 0 10%, #237539 10% 20%)" }}
+        style={{ background: "repeating-linear-gradient(90deg, var(--pitch-a) 0 10%, var(--pitch-b) 10% 20%)" }}
         role="img"
         aria-label="Escalação em campo"
       >

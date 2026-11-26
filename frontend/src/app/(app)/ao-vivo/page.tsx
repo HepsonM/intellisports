@@ -91,8 +91,8 @@ function StatsBars({ data }: { data: MatchLive }) {
                 {fmt(s.away_total, digits)}
               </span>
             </div>
-            <div className="bg-down/70 flex h-1.5 overflow-hidden rounded-full" aria-hidden="true">
-              <div className="bg-up h-full" style={{ width: `${share}%` }} />
+            <div className="bg-away/70 flex h-1.5 overflow-hidden rounded-full" aria-hidden="true">
+              <div className="bg-home h-full" style={{ width: `${share}%` }} />
             </div>
           </div>
         );
@@ -347,7 +347,7 @@ function MatchPanel({ matchId }: { matchId: number }) {
           </p>
           <p className="text-sm">
             {d.minute !== null ? (
-              <span className="text-down font-semibold">
+              <span className="text-primary font-semibold">
                 {d.status === "FT" ? "Encerrado" : d.status === "HT" ? "Intervalo" : `${d.minute}'`}
               </span>
             ) : (
@@ -378,8 +378,8 @@ function MatchPanel({ matchId }: { matchId: number }) {
             <p className="mt-1 text-sm tabular-nums">
               {now && (
                 <>
-                  Pressão agora: <strong className="text-up">{now.home.toFixed(0)}</strong> ·{" "}
-                  <strong className="text-down">{now.away.toFixed(0)}</strong>
+                  Pressão agora: <strong className="text-home">{now.home.toFixed(0)}</strong> ·{" "}
+                  <strong className="text-away">{now.away.toFixed(0)}</strong>
                 </>
               )}
               {xg && (

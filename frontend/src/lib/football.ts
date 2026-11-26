@@ -26,6 +26,21 @@ export const LEAGUE_NAMES: Record<string, string> = {
 
 export const LEAGUE_ORDER = ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA", "BRASILEIRAO"];
 
+// Ordem das competições coletadas ao vivo (quadro de jogos, filtros e grupos).
+export const LIVE_LEAGUE_ORDER = [
+  "UCL",
+  "UEL",
+  "EPL",
+  "LA_LIGA",
+  "SERIE_A",
+  "BUNDESLIGA",
+  "BRASILEIRAO",
+  "LIBERTADORES",
+  "COPA_DO_BRASIL",
+  "CHAMPIONSHIP",
+  "BRASILEIRAO_B",
+];
+
 export const BOOKMAKER_NAMES: Record<string, string> = {
   pinnacle: "Pinnacle",
   betfair_exchange: "Betfair Exchange",
