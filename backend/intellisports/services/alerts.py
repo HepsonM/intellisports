@@ -640,6 +640,11 @@ class Resolution:
     text: str  # em português, com {home} e {away} para os nomes dos times
 
 
+def _br(value: float) -> str:
+    """Número no formato brasileiro (7,5)."""
+    return f"{value:g}".replace(".", ",")
+
+
 def _count(snap: LiveSnapshot, keys: tuple[str, ...]) -> int:
     return sum(int(snap.stats.get(side, {}).get(k, 0) or 0) for side in ("home", "away") for k in keys)
 
@@ -713,11 +718,11 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
                     return Resolution(
                         snap.minute,
                         as_utc(snap.captured_at),
-                        f"{total}º gol aos {snap.minute}': passou da linha {alert.line:g}.",
+                        f"{total}º gol aos {snap.minute}': passou da linha {_br(alert.line)}.",
                     )
             if finished:
                 return Resolution(
-                    90, end_at, f"Fim do jogo: {match.home_goals} × {match.away_goals}, linha {alert.line:g}."
+                    90, end_at, f"Fim do jogo: {match.home_goals} × {match.away_goals}, linha {_br(alert.line)}."
                 )
             return None
         crossed = _crossing(snaps, keys, alert.line, as_utc(alert.at))
@@ -725,8 +730,8 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
             return Resolution(
                 crossed.minute,
                 as_utc(crossed.captured_at),
-                f"{_count(crossed, keys)} {label} aos {crossed.minute}': passou da linha {alert.line:g}.",
+                f"{_count(crossed, keys)} {label} aos {crossed.minute}': passou da linha {_br(alert.line)}.",
             )
         if finished and snaps:
-            return Resolution(90, end_at, f"Fim do jogo: {_count(snaps[-1], keys)} {label}, linha {alert.line:g}.")
+            return Resolution(90, end_at, f"Fim do jogo: {_count(snaps[-1], keys)} {label}, linha {_br(alert.line)}.")
     return None
