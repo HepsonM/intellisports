@@ -47,6 +47,15 @@ const KINDS = {
     count: "Chutes no gol dos dois times pela API-Football (a contagem da casa pode diferir: bloqueados, trave).",
     unit: "chutes no gol",
   },
+  team_corners: {
+    endpoint: "/api/observation/line-value-team-corners",
+    title: "Valor dos escanteios por time contra a Pinnacle (protocolo v1)",
+    intro:
+      "O modelo de escanteios por time foi o mais preciso no histórico (8% melhor que a média de mando), mas boa parte disso vem da força relativa, que a casa já precifica. A pergunta é se o resto do modelo sabe algo que a linha não sabe. Soma 1 no N.",
+    book: "Só a Pinnacle; uma entrada por jogo somando os dois times.",
+    count: "Escanteios do time pela API-Football (campo ausente = 0).",
+    unit: "escanteios por time",
+  },
 } as const;
 
 /** Pré-registro do valor de um mercado de linhas: protocolo, registro e andamento (sem espiar). */

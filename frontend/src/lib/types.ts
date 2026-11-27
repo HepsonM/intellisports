@@ -945,6 +945,7 @@ export type ObservationReport = {
   pressure_odds?: PressureOddsSection;
   line_value?: LineValueSection;
   line_value_shots?: LineValueSection;
+  line_value_team_corners?: LineValueSection;
   alerts: AlertRuleReport[];
 };
 

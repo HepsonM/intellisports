@@ -118,6 +118,48 @@ SHOTS_PROTOCOL: dict[str, Any] = {
 }
 
 
+TEAM_KEY = "line_value_team_corners_v1"  # gitleaks:allow (identificador do protocolo, não é segredo)
+TEAM_PROTOCOL: dict[str, Any] = {
+    "key": TEAM_KEY,
+    "version": 1,
+    "counts_in_n": True,
+    "name": "O modelo de escanteios por time acha valor contra a Pinnacle? (v1)",
+    "hypothesis": (
+        "Quando o modelo de escanteios por time dá a um lado de uma linha (escanteios do mandante ou do visitante) 5 "
+        "pontos ou mais de chance acima da Pinnacle sem margem, apostar nesse lado dá lucro depois da margem e bate o "
+        "preço de fechamento (CLV > 0)."
+    ),
+    "rule": {
+        "markets": {"primary": ["home_corners", "away_corners"]},
+        "book": "pinnacle",
+        "min_edge": lines.VALUE_EDGE,
+        "odds_range": list(lines.ODDS_RANGE),
+        "one_entry_per_game": "a linha e o lado de maior diferença, somando os dois times",
+        "decision": "última foto antecipada (mais de 1 h antes) e projeção do momento, congeladas até 70 min antes",
+        "closing": "foto da Pinnacle de 1 h antes, mesma linha e lado",
+        "corners_count": "escanteios do time pela API-Football (última foto; campo ausente = 0; sem foto, o CSV)",
+    },
+    "market": (
+        "Escanteios do mandante ou do visitante, mais ou menos de uma linha, à odd da Pinnacle da foto de decisão "
+        "(1 unidade)."
+    ),
+    "sample": (
+        f"As primeiras {TARGET_ENTRIES} entradas com resultado, em ordem de apito, nos jogos com projeção e linha da "
+        "Pinnacle depois do registro; uma entrada por jogo, no máximo, somando os dois times."
+    ),
+    "criterion": f"Lucro médio por entrada > 0 (teste t unilateral, p < {ALPHA:.2f}) e CLV médio > 0.",
+    "stop_rule": (
+        f"Resultado só com {TARGET_ENTRIES} entradas (tamanho fixo). Sem isso até {DEADLINE.date().isoformat()}, "
+        "inconclusivo."
+    ),
+    "note": (
+        "Boa parte da previsão vem da força relativa, que é informação do próprio mercado: a casa já a precifica. "
+        "Valor só existe se o resto do modelo (histórico dos times, mando, chutes) souber algo que a linha não sabe."
+    ),
+    "deadline": DEADLINE.date().isoformat(),
+}
+
+
 @dataclass(frozen=True)
 class Spec:
     """Configuração de um protocolo de valor de linhas: mercado principal, descritivos e casa de referência."""
@@ -129,6 +171,11 @@ class Spec:
     protocol: dict[str, Any]
     title: str
     unit: str
+    primaries: tuple[str, ...] = ()  # mercados que contam para a amostra (vazio = só `primary`)
+    one_per_game: bool = False  # uma entrada por jogo somando os mercados (os dois times)
+
+    def counts(self, market: str) -> bool:
+        return market in (self.primaries or (self.primary,))
 
 
 CARDS = Spec(PROTOCOL_KEY, PRIMARY, MARKETS, BOOK, PROTOCOL, "valor dos cartões contra a Pinnacle", "cartões")
@@ -136,7 +183,12 @@ SHOTS = Spec(
     SHOTS_KEY, "shots_on", ("shots_on",), "bet365", SHOTS_PROTOCOL, "valor dos chutes no gol contra a Bet365",
     "chutes no gol",
 )  # fmt: skip
-SPECS = {CARDS.key: CARDS, SHOTS.key: SHOTS}
+TEAM_CORNERS = Spec(
+    TEAM_KEY, "home_corners", ("home_corners", "away_corners"), "pinnacle", TEAM_PROTOCOL,
+    "valor dos escanteios por time contra a Pinnacle", "escanteios por time",
+    primaries=("home_corners", "away_corners"), one_per_game=True,
+)  # fmt: skip
+SPECS = {CARDS.key: CARDS, SHOTS.key: SHOTS, TEAM_CORNERS.key: TEAM_CORNERS}
 
 
 def registration(db: Session, user_id: uuid.UUID, spec: Spec = CARDS) -> ProtocolRegistration | None:
@@ -226,6 +278,8 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
         if str(match.id) in decided:
             continue
         picked = [e for e in (decide(db, match, lines.MARKETS[k], spec.book) for k in spec.markets) if e]
+        if spec.one_per_game and picked:
+            picked = [max(picked, key=lambda e: e["edge"])]
         decided[str(match.id)] = [e["market"] for e in picked]
         entries.extend({**e, "decided_at": now.isoformat()} for e in picked)
         count += 1
@@ -237,6 +291,13 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
 
 
 def _total(db: Session, match: Match, market: str) -> int | None:
+    if market in ("home_corners", "away_corners"):
+        side = "home" if market == "home_corners" else "away"
+        snap = _last_snapshot(db, match.id)
+        if snap is not None:
+            return int((snap.stats or {}).get(side, {}).get("corners", 0) or 0)
+        value = getattr(match, f"{side}_corners")
+        return int(value) if value is not None else None
     if market == "shots_on":
         snap = _last_snapshot(db, match.id)
         if snap is not None:
@@ -370,12 +431,12 @@ def section(db: Session, user_id: uuid.UUID, now: datetime, spec: Spec = CARDS) 
     state = reg.result or {}
     entries = state.get("entries") or []
     done = sorted(
-        (e for e in entries if e["market"] == spec.primary and "profit" in e),
+        (e for e in entries if spec.counts(e["market"]) and "profit" in e),
         key=lambda e: (e["kickoff"], e["match_id"]),
     )
     view: dict[str, Any] = {
         "games": len(state.get("decided") or {}),
-        "pending": sum(1 for e in entries if e["market"] == spec.primary and "profit" not in e and not e.get("void")),
+        "pending": sum(1 for e in entries if spec.counts(e["market"]) and "profit" not in e and not e.get("void")),
         "collected": min(len(done), TARGET_ENTRIES),
         "corners_entries": sum(1 for e in entries if e["market"] == "corners" and "profit" in e),
         "ready": False,

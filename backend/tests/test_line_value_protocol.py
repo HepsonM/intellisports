@@ -196,3 +196,55 @@ def test_shots_on_protocol_uses_bet365_and_snapshot_shots(session_factory):
         view = lvp.section(db, user.id, NOW, lvp.SHOTS)
         assert view["registered"] and view["collected"] == 1 and view["result"] is None
         assert lvp.section(db, user.id, NOW)["registered"] is False  # o dos cartões é outro registro
+
+
+def test_team_corners_protocol_one_entry_per_game_and_side_total(session_factory):
+    from intellisports.models import LiveSnapshot
+
+    with session_factory() as db:
+        user, match = _setup(db)
+        for market, lam in (("home_corners", 7.5), ("away_corners", 5.0)):
+            db.add(
+                LineProjection(
+                    match_id=match.id,
+                    market=market,
+                    computed_at=NOW,
+                    lam=lam,
+                    alpha=0.07,
+                    league_mean=5.0,
+                    referee=None,
+                    referee_games=0,
+                    h2h_games=0,
+                    factors={},
+                )  # fmt: skip
+            )
+        early = db.get(PrematchOdds, (match.id, "api_football_early"))
+        early.prices = {
+            **early.prices,
+            "home_corners_books": {"pinnacle": {"5.5": {"over": 1.95, "under": 1.85}}},  # modelo 7,5: valor no mais
+            "away_corners_books": {"pinnacle": {"3.5": {"over": 1.60, "under": 2.30}}},  # modelo 5: valor menor
+        }
+        db.commit()
+        reg = lvp.register(db, user, NOW - timedelta(days=1), lvp.TEAM_CORNERS)
+        assert lvp.freeze(db, reg, NOW) == 1
+        (entry,) = reg.result["entries"]  # uma só, a de maior diferença entre os dois times
+        assert entry["market"] == "home_corners" and entry["side"] == "over" and entry["line"] == 5.5
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match.id,
+                captured_at=KICKOFF + timedelta(minutes=110),
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=1,
+                away_goals=0,
+                stats={"home": {"corners": 7}, "away": {}},
+            )  # fmt: skip
+        )
+        match.status = "finished"
+        db.commit()
+        assert lvp.settle(db, reg, KICKOFF + timedelta(hours=4)) == 1
+        entry = reg.result["entries"][0]
+        assert entry["total"] == 7 and entry["profit"] == pytest.approx(0.95)
+        assert lvp.section(db, user.id, NOW, lvp.TEAM_CORNERS)["collected"] == 1

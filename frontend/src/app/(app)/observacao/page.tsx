@@ -586,6 +586,9 @@ function ObservationContent() {
               <div className="flex flex-col gap-4">
                 {report.line_value && <LineValueProtocolCard section={report.line_value} />}
                 {report.line_value_shots && <LineValueProtocolCard section={report.line_value_shots} kind="shots_on" />}
+                {report.line_value_team_corners && (
+                  <LineValueProtocolCard section={report.line_value_team_corners} kind="team_corners" />
+                )}
               </div>
             </TabsPanel>
             <TabsPanel value="coleta">
