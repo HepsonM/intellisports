@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { BOOK_NAMES, br, type MarketKey, MARKETS, pct, pts, type ValuePick } from "@/lib/lines";
+import { BOOK_NAMES, br, type MarketKey, MARKETS, pct, priceTime, pts, type ValuePick } from "@/lib/lines";
 import { cn } from "@/lib/utils";
 
 const ABOUT = (
@@ -97,7 +97,7 @@ export default function Page() {
       {query.data && rows.length === 0 && (
         <EmptyState title={query.data.length === 0 ? "Ainda sem preço da casa" : "Nada neste filtro"}>
           {query.data.length === 0
-            ? "As linhas de cartões e escanteios das casas são gravadas cerca de 1 hora antes de cada jogo. Volte perto do apito."
+            ? "As linhas de cartões e escanteios das casas dos jogos das próximas 48 horas são buscadas a cada 3 horas, e de novo 1 hora antes do apito."
             : "Nenhuma entrada passa neste filtro agora."}
         </EmptyState>
       )}
@@ -156,7 +156,7 @@ export default function Page() {
                   {p.odd === null ? "–" : br(p.odd, 2)}
                 </span>
                 <span className="text-muted-foreground text-[11px]">
-                  {BOOK_NAMES[p.book] ?? p.book} · {pct(p.market_prob)}
+                  {BOOK_NAMES[p.book] ?? p.book} · {pct(p.market_prob)} · {priceTime(p.price_at)}
                 </span>
               </span>
               <span

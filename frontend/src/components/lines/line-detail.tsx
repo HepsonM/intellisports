@@ -8,7 +8,17 @@ import { TeamLogo } from "@/components/explore/parts";
 import { Callout } from "@/components/patterns/callout";
 import { Term } from "@/components/term";
 import { cn } from "@/lib/utils";
-import { BOOK_NAMES, br, type LadderRow, type LinesDetail, MARKETS, pct, pts, type TeamAverages } from "@/lib/lines";
+import {
+  BOOK_NAMES,
+  br,
+  type LadderRow,
+  type LinesDetail,
+  MARKETS,
+  pct,
+  priceTime,
+  pts,
+  type TeamAverages,
+} from "@/lib/lines";
 
 type Scope = "home" | "away";
 type Win = "L5" | "L10" | "L20" | "Temp" | "H2H";
@@ -106,7 +116,8 @@ export function LineDetail({ data }: { data: LinesDetail }) {
       </div>
       {row.over !== null && row.under !== null ? (
         <span className="text-muted-foreground text-xs">
-          {book}: mais {br(row.over, 2)} · menos {br(row.under, 2)} · margem {br((row.margin ?? 0) * 100, 1)}%
+          {book}: mais {br(row.over, 2)} · menos {br(row.under, 2)} · margem {br((row.margin ?? 0) * 100, 1)}% · preço
+          de {priceTime(data.price_at)}
         </span>
       ) : (
         <span className="text-muted-foreground text-xs">Sem preço da casa nesta linha.</span>
@@ -177,7 +188,7 @@ export function LineDetail({ data }: { data: LinesDetail }) {
             <Label>Linha de valor</Label>
             {value === null ? (
               <span className="text-muted-foreground text-sm">
-                Sem preço da casa ainda. As linhas pré-jogo são gravadas cerca de 1 hora antes do apito.
+                Sem preço da casa ainda. As linhas são buscadas a cada 3 horas para os jogos das próximas 48 horas.
               </span>
             ) : (
               <button

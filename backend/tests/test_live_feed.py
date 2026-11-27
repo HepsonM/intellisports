@@ -133,7 +133,7 @@ def test_schedule_links_calendar_and_creates_cup_games(world):
     ]
     with factory() as db:
         detail = live_feed.run_schedule(db, settings, KICKOFF - timedelta(hours=5), api)
-        assert len(api.calls) == 2 and "date=2026-11-25" in api.calls[0] and "date=2026-11-26" in api.calls[1]
+        assert len(api.calls) == 3 and "date=2026-11-25" in api.calls[0] and "date=2026-11-27" in api.calls[2]
         assert db.get(Match, epl_id).api_football_id == 900
         ucl = db.query(Match).filter(Match.league == "UCL").one()
         assert ucl.api_football_id == 901 and ucl.season == "2026/27" and ucl.status == "scheduled"
@@ -615,3 +615,36 @@ def test_parse_odds_keeps_card_lines_per_book():
     _, prices = live_feed.parse_odds(body)
     assert prices["cards_lines"]["pinnacle"]["3.5"] == {"over": 1.46, "under": 2.63}
     assert prices["cards_lines"]["bet365"] == {"4.5": {"over": 1.83, "under": 1.83}}
+
+
+def test_early_odds_separate_source_refresh_and_quota_floor(world):
+    """Odds antecipadas: fonte própria (a foto de 1 h antes fica intocada), renovação a cada 3 h, piso do ao vivo."""
+    factory, settings, _, epl_id = world
+    api = FakeApi()
+    api.routes["/odds?fixture="] = odds_body()
+    now = KICKOFF - timedelta(hours=20)
+    with factory() as db:
+        paid(db, at=now)
+        db.get(Match, epl_id).api_football_id = 555
+        db.commit()
+        assert (
+            live_feed.run_early_odds(db, settings, now, api, sleep=lambda s: None)
+            == "1 de 1 jogos consultados, 1 com odds"
+        )
+        assert db.get(PrematchOdds, (epl_id, live_feed.EARLY_SOURCE)).books == 2
+        assert db.get(PrematchOdds, (epl_id, "api_football")) is None  # a foto de 1 h antes não é tocada
+        # Antes de 3 h, não consulta de novo; depois, renova.
+        assert live_feed.run_early_odds(db, settings, now + timedelta(hours=1), api, sleep=lambda s: None).startswith(
+            "0 de 0"
+        )
+        later = now + timedelta(hours=3)
+        paid(db, at=later)
+        assert live_feed.run_early_odds(db, settings, later, api, sleep=lambda s: None).startswith("1 de 1")
+        # Cota no piso do ao vivo: para sem consultar.
+        db.merge(
+            SourceQuota(source="api_football", remaining=2400, limit_day=7500, updated_at=later + timedelta(hours=3))
+        )
+        db.commit()
+        assert live_feed.run_early_odds(db, settings, later + timedelta(hours=3), api, sleep=lambda s: None).startswith(
+            "0 de 1"
+        )

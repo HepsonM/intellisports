@@ -64,6 +64,13 @@ WINDOW_BEFORE = timedelta(minutes=1)  # começa a pedir fotos 1 minuto antes do 
 WINDOW_AFTER = timedelta(hours=3)
 LINK_WINDOW = timedelta(hours=3)
 ODDS_FROM = timedelta(minutes=60)
+# Odds antecipadas (tela Linhas e Odds de valor): as casas publicam dias antes. Fonte separada para não mexer na foto
+# de 1 hora antes, que o modelo ao vivo, o pré-live e os protocolos registrados usam.
+EARLY_SOURCE = "api_football_early"
+EARLY_HORIZON = timedelta(hours=48)
+EARLY_REFRESH = timedelta(hours=3)
+EARLY_MAX_PER_RUN = 150
+EARLY_QUOTA_FLOOR = 2500  # a mesma reserva do ao vivo usada no importador do histórico
 ODDS_RETRY_WITHIN = timedelta(minutes=15)  # sem odds na primeira tentativa: mais uma, nos 15 minutos finais
 ODDS_PER_TICK = 5
 BACKOFF_START = timedelta(minutes=2)
@@ -263,7 +270,7 @@ def run_schedule(db: Session, settings: Settings, now: datetime, fetch: Callable
         return "sem chave da API-Football"
     counts = {"known": 0, "linked": 0, "created": 0, "unlinked": 0}
     today = now.astimezone(UTC).date()
-    for day in (today, today + timedelta(days=1)):
+    for day in (today, today + timedelta(days=1), today + timedelta(days=2)):  # 3 dias: odds antecipadas
         items = api_football.call(db, key, f"/fixtures?date={day.isoformat()}", now, fetch)
         if enabled(db, now) is False:
             return "plano grátis: agenda desligada"
@@ -371,6 +378,54 @@ def _odds_due(db: Session, match: Match, now: datetime) -> bool:
     return (
         row.books == 0 and kickoff - now <= ODDS_RETRY_WITHIN and as_utc(row.captured_at) < kickoff - ODDS_RETRY_WITHIN
     )
+
+
+def run_early_odds(
+    db: Session,
+    settings: Settings,
+    now: datetime,
+    fetch: Callable[..., HttpResponse] = get_json,
+    sleep: Callable[[float], None] = time.sleep,
+) -> str:
+    """Odds pré-jogo dos jogos das próximas 48 horas, renovadas a cada 3 horas (fonte `api_football_early`)."""
+    if enabled(db, now) is False:
+        return "plano grátis: odds antecipadas desligadas"
+    try:
+        key = load_secret(db, settings, API_FOOTBALL)
+    except MissingCredentialError:
+        return "sem chave da API-Football"
+    candidates = db.scalars(
+        select(Match)
+        .where(
+            Match.status == "scheduled",
+            Match.api_football_id.is_not(None),
+            Match.kickoff_utc > now + ODDS_FROM,
+            Match.kickoff_utc <= now + EARLY_HORIZON,
+        )
+        .order_by(Match.kickoff_utc, Match.id)
+    ).all()
+    due = []
+    for match in candidates:
+        row = db.get(PrematchOdds, (match.id, EARLY_SOURCE))
+        if row is None or as_utc(row.captured_at) <= now - EARLY_REFRESH + timedelta(minutes=10):
+            due.append(match)
+    due = due[:EARLY_MAX_PER_RUN]
+    asked = priced = 0
+    for match in due:
+        left = api_football.quota_left(db, now)
+        if left is not None and left <= EARLY_QUOTA_FLOOR:
+            break
+        if asked:
+            sleep(SPACING_SECONDS)
+        items = api_football.call(db, key, f"/odds?fixture={match.api_football_id}", now, fetch)
+        books, prices = parse_odds(items)
+        row = db.get(PrematchOdds, (match.id, EARLY_SOURCE)) or PrematchOdds(match_id=match.id, source=EARLY_SOURCE)
+        row.captured_at, row.books, row.prices = now, books, prices
+        db.merge(row)
+        db.commit()
+        asked += 1
+        priced += int(books > 0)
+    return f"{asked} de {len(due)} jogos consultados, {priced} com odds"
 
 
 def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: datetime) -> int:

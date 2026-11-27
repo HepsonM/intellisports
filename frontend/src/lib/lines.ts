@@ -32,6 +32,7 @@ export type LinesSummary = {
   league_mean: number;
   referee: string | null;
   book: string | null;
+  price_at: string | null;
   main_line: LadderRow | null;
   value_line: LadderRow | null;
   value_lines: number;
@@ -90,6 +91,7 @@ export type LinesDetail = {
   factors: Factor[];
   series: { home: SeriesGame[]; away: SeriesGame[]; h2h: H2hGame[] };
   book: string | null;
+  price_at: string | null;
   books: string[];
   ladder: LadderRow[];
   value_line: LadderRow | null;
@@ -125,6 +127,7 @@ export type ValuePick = {
   unit: string;
   projection: number;
   book: string;
+  price_at: string | null;
   line: number;
   side: "over" | "under";
   odd: number | null;
@@ -134,3 +137,12 @@ export type ValuePick = {
   edge: number;
   value: boolean;
 };
+
+/** "hoje 15:10" ou "26/11 21:40", no horário de Brasília. */
+export function priceTime(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const day = (x: Date) => x.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const hour = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  return day(d) === day(new Date()) ? `hoje ${hour}` : `${day(d).slice(0, 5)} ${hour}`;
+}

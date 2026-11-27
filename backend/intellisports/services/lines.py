@@ -202,8 +202,30 @@ def _br(x: float, d: int = 1) -> str:
     return f"{x:.{d}f}".replace(".", ",")
 
 
+PRICE_SOURCES = ("api_football", "api_football_early")  # a foto de 1 h antes vence; senão, a antecipada
+
+
+def _price_row(db: Session, match_id: int, market: Market) -> PrematchOdds | None:
+    """A foto de odds mais recente que traz linhas deste mercado."""
+    rows = [db.get(PrematchOdds, (match_id, source)) for source in PRICE_SOURCES]
+    with_lines = [r for r in rows if r is not None and _lines_in(r, market)]
+    return max(with_lines, key=lambda r: as_utc(r.captured_at)) if with_lines else None
+
+
+def _lines_in(row: PrematchOdds, market: Market) -> bool:
+    prices = row.prices or {}
+    return bool(prices.get(market.book_key)) or (
+        market.key == "corners" and bool((prices.get("pinnacle") or {}).get("corners_lines"))
+    )
+
+
+def price_time(db: Session, match_id: int, market: Market) -> str | None:
+    row = _price_row(db, match_id, market)
+    return as_utc(row.captured_at).isoformat() if row else None
+
+
 def _book_lines(db: Session, match_id: int, market: Market) -> dict[str, dict[str, dict[str, float]]]:
-    pre = db.get(PrematchOdds, (match_id, "api_football"))
+    pre = _price_row(db, match_id, market)
     if pre is None:
         return {}
     prices = pre.prices or {}
@@ -306,6 +328,7 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
                         "unit": market.unit,
                         "projection": game["projection"],
                         "book": game["book"],
+                        "price_at": game["price_at"],
                         **{
                             k: game[k]
                             for k in (
@@ -554,6 +577,7 @@ def upcoming(db: Session, market: Market, now: datetime) -> list[dict[str, Any]]
                 "league_mean": round(proj.league_mean, 2),
                 "referee": match.referee,
                 "book": ref,
+                "price_at": price_time(db, match.id, market),
                 "main_line": main,
                 "value_line": value_line(rows),
                 "value_lines": sum(1 for r in rows if r["value"]),
@@ -602,6 +626,7 @@ def view(db: Session, market: Market, match_id: int) -> dict[str, Any] | None:
             "h2h": _h2h(db, match, market),
         },
         "book": ref,
+        "price_at": price_time(db, match.id, market),
         "books": sorted(books),
         "ladder": rows,
         "value_line": value_line(rows),
