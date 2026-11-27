@@ -590,3 +590,28 @@ def test_events_follow_the_source_when_it_corrects_a_goal(session_factory):
         db.flush()
         goals = db.query(LiveEvent).filter(LiveEvent.match_id == m.id, LiveEvent.type == "Goal").all()
         assert [(g.minute, g.player) for g in goals] == [(20, "I. Aspas")]
+
+
+def test_parse_odds_keeps_card_lines_per_book():
+    body = odds_body()
+    pin, b365 = body[0]["bookmakers"][0], body[0]["bookmakers"][1]
+    pin["bets"].append(
+        {
+            "name": "Cards Over/Under",
+            "values": [
+                {"value": "Over 3.5", "odd": "1.46"},
+                {"value": "Under 3.5", "odd": "2.63"},
+                {"value": "Over 4.5", "odd": "2.07"},
+                {"value": "Under 4.5", "odd": "1.78"},
+            ],
+        }
+    )
+    b365["bets"].append(
+        {
+            "name": "Cards Over/Under",
+            "values": [{"value": "Over 4.5", "odd": "1.83"}, {"value": "Under 4.5", "odd": "1.83"}],
+        }
+    )
+    _, prices = live_feed.parse_odds(body)
+    assert prices["cards_lines"]["pinnacle"]["3.5"] == {"over": 1.46, "under": 2.63}
+    assert prices["cards_lines"]["bet365"] == {"4.5": {"over": 1.83, "under": 1.83}}

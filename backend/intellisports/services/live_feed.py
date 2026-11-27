@@ -283,6 +283,7 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
     books = (items[0].get("bookmakers") if items else None) or []
     collected: dict[str, list[dict[str, float]]] = {"1x2": [], "ou2.5": [], "c10": []}
     pinnacle: dict[str, Any] = {}
+    card_books: dict[str, dict[str, dict[str, float]]] = {}
     for book in books:
         bets = {str(b.get("name")): b.get("values") or [] for b in book.get("bets") or []}
         winner = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get("Match Winner", [])}
@@ -294,6 +295,11 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
             "c10": {"over": early.get("Over 0.5"), "under": early.get("Under 0.5")},
         }
         name = str(book.get("name") or "").lower()
+        # Linhas de cartões de cada casa (estudo do modelo de cartões): a contagem de cada casa pode diferir, então
+        # ficam separadas por casa, nunca em média.
+        card_lines = _over_under_lines(bets.get(CARDS_BET, []))
+        if card_lines:
+            card_books[name] = card_lines
         if name == "pinnacle":  # linhas de escanteios da casa afiada: referência para estimar o ritmo de escanteios
             for key, bet in (("corners_lines", "Corners Over Under"), ("corners_ht_lines", "Total Corners (1st Half)")):
                 lines = _over_under_lines(bets.get(bet, []))
@@ -318,9 +324,12 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
         prices_out["market_avg"] = average
     if collected["c10"]:
         prices_out["c10_books"] = len(collected["c10"])
+    if card_books:
+        prices_out["cards_lines"] = card_books
     return (len(collected["1x2"]) if average else 0), prices_out
 
 
+CARDS_BET = "Cards Over/Under"  # linhas de cartões pré-jogo (Pinnacle, Bet365, Betano...), conferido em 27/11/2026
 EARLY_CORNERS_BET = "Corners. total between 0 and 10m"  # mais/menos 0,5 escanteio nos 10 primeiros minutos
 
 

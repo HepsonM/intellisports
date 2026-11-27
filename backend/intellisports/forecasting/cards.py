@@ -38,7 +38,7 @@ class CardGame:
     day: date
     home: int
     away: int
-    home_cards: int  # na conta da casa (amarelo 1, vermelho 2)
+    home_cards: int  # na conta da casa (amarelo 1, vermelho 2); −1 = jogo a prever
     away_cards: int
     home_fouls: int | None
     away_fouls: int | None
@@ -165,6 +165,8 @@ def build_rows(games: list[CardGame]) -> list[Row]:
             x["h2h"] = _log_ratio(h2h_mean, mean)
             rows.append(Row(g, x, mean, ref_n, h2h_n))
         for g in same_day:  # o dia só entra no histórico depois de todos os jogos dele
+            if g.home_cards < 0:
+                continue  # jogo a prever (sem resultado): ganha fatores, mas não entra no histórico
             league_totals[g.league].append(g.total)
             if g.home_fouls is not None and g.away_fouls is not None:
                 league_fouls[g.league].append(g.home_fouls + g.away_fouls)

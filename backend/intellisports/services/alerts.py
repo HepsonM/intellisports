@@ -16,6 +16,8 @@ unidade por alerta, sempre com o tamanho da amostra. Sem histórico minuto a min
 """
 
 import logging
+import re
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -545,8 +547,25 @@ def _card_events(db: Session, match_id: int) -> list[LiveEvent]:
             .order_by(LiveEvent.minute, LiveEvent.extra, LiveEvent.id)
         )
     )
-    players = set(db.scalars(select(LivePlayer.name).where(LivePlayer.match_id == match_id)))
-    return [e for e in events if e.player in players] if players else events
+    names = set(db.scalars(select(LivePlayer.name).where(LivePlayer.match_id == match_id)))
+    last = db.scalars(
+        select(LiveSnapshot)
+        .where(LiveSnapshot.match_id == match_id, LiveSnapshot.source == "api_football")
+        .order_by(LiveSnapshot.captured_at.desc())
+        .limit(5)
+    ).all()
+    for snap in last:  # a API-Football guarda o elenco dentro da foto, com nome abreviado ("A. Galeano")
+        names |= {str(p.get("name") or "") for p in ((snap.stats or {}).get("players") or {}).values()}
+    words = {w for n in names for w in _name_words(n)}
+    if not words:
+        return events
+    return [e for e in events if _name_words(e.player) & words]
+
+
+def _name_words(name: str) -> set[str]:
+    """Palavras do nome sem acento, com 3 letras ou mais: "Antonio Galeano" e "A. Galeano" têm "galeano" em comum."""
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return {w for w in re.split(r"[^a-z]+", text) if len(w) >= 3}
 
 
 def _snapshot_card_points(snap: LiveSnapshot) -> int:

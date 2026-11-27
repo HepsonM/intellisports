@@ -412,7 +412,7 @@ def test_coach_card_is_not_counted(game):
             away_goals=0, message="x", side=None, market="cards_over_main", line=1.5, odd=2.0, fair=0.48,
         )  # fmt: skip
         db.add(alert)
-        for minute, who in [(20, "Jogador A"), (71, "Técnico B")]:
+        for minute, who in [(20, "Antonio Galeano"), (71, "Thiago Carpini Barbosa")]:
             db.add(
                 LiveEvent(
                     source="api_football",
@@ -425,7 +425,7 @@ def test_coach_card_is_not_counted(game):
                     seen_at=KICKOFF + timedelta(minutes=minute),
                 )  # fmt: skip
             )
-        db.add(LivePlayer(match_id=match_id, player_id=1, side="away", name="Jogador A"))
+        db.add(LivePlayer(match_id=match_id, player_id=1, side="away", name="A. Galeano"))  # nome abreviado
         db.add(
             LiveSnapshot(
                 source="api_football",
