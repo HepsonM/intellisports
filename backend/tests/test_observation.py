@@ -21,7 +21,16 @@ from intellisports.models import (
     Team,
     User,
 )
-from intellisports.services import collection, lab, lines, live, live_feed, observation, team_history
+from intellisports.services import (
+    collection,
+    lab,
+    line_value_protocol,
+    lines,
+    live,
+    live_feed,
+    observation,
+    team_history,
+)
 from intellisports.services import football_data_org as fdorg
 from intellisports.services.http import HttpResponse
 
@@ -306,6 +315,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
     monkeypatch.setattr(collection, "run_plan_status", lambda *a, **k: "nada")
     monkeypatch.setattr(lines, "project", lambda *a, **k: "nada")
     monkeypatch.setattr(live_feed, "run_early_odds", lambda *a, **k: "nada")
+    monkeypatch.setattr(line_value_protocol, "run", lambda *a, **k: "nada")
     with factory() as db:
         assert collection.run_due(db, settings, NOW.replace(hour=7)) == [
             "calendar",
@@ -316,11 +326,12 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
             "team_history",
             "plan_status",
             "early_odds",
+            "line_value",
             "line_projections",
         ]
         run = db.get(JobRun, "calendar")
         assert not run.ok and run.detail == "falha da fonte: invalid_token"
-        assert collection.run_due(db, settings, NOW.replace(hour=7, minute=30)) == []  # nada vencido
+        assert collection.run_due(db, settings, NOW.replace(hour=7, minute=10)) == []  # nada vencido
 
 
 # --- Rotas ---------------------------------------------------------------------------------------------------------
@@ -329,7 +340,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
 def test_api_start_report_and_finish(client, auth_headers):
     view = client.get("/api/observation", headers=auth_headers).json()
     assert view["started"] is False and view["protocol"]["version"] == 1
-    assert len(view["collection"]) == len(collection.JOBS) == 9
+    assert len(view["collection"]) == len(collection.JOBS) == 10
     started = client.post("/api/observation/start", headers=auth_headers).json()
     assert started["started"] and started["report"]["pressure"]["result"] is None
     assert started["report"]["bets"]["all"]["bets"] == 0 and not started["can_finish"]

@@ -904,6 +904,35 @@ export type PressureOddsSection = {
   } | null;
 };
 
+export type LineValueResult = {
+  entries: number;
+  won: number;
+  hit_rate: number | null;
+  model_prob: number | null;
+  market_prob: number | null;
+  roi: number | null;
+  roi_ci: [number, number] | null;
+  p_value: number | null;
+  clv: number | null;
+  clv_entries: number;
+  verdict: "approved" | "rejected" | "inconclusive";
+};
+
+export type LineValueSection = {
+  registered: boolean;
+  registered_at?: string;
+  protocol_hash?: string;
+  protocol: Record<string, unknown>;
+  target?: number;
+  games?: number;
+  pending?: number;
+  collected?: number;
+  corners_entries?: number;
+  ready?: boolean;
+  result?: LineValueResult | null;
+  corners?: LineValueResult | null;
+};
+
 export type ObservationReport = {
   generated_at: string;
   final: boolean;
@@ -914,6 +943,7 @@ export type ObservationReport = {
   pressure_v2?: PressureV2Section;
   early_corners?: EarlyCornersSection;
   pressure_odds?: PressureOddsSection;
+  line_value?: LineValueSection;
   alerts: AlertRuleReport[];
 };
 

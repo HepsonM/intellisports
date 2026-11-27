@@ -5,6 +5,7 @@ import { CheckCircle2, CircleAlert, Clock, Eye, Lock } from "lucide-react";
 import { Suspense, useState } from "react";
 
 import { EarlyCornersProtocolCard } from "@/components/observation/early-corners-protocol";
+import { LineValueProtocolCard } from "@/components/observation/line-value-protocol";
 import { PressureOddsProtocolCard } from "@/components/observation/pressure-odds-protocol";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -389,7 +390,7 @@ function CollectionCard({ view }: { view: ObservationView }) {
   );
 }
 
-const TABS = ["apostas", "pressao", "escanteios", "regras", "coleta"] as const;
+const TABS = ["apostas", "pressao", "escanteios", "linhas", "regras", "coleta"] as const;
 
 export default function ObservationPage() {
   return (
@@ -496,6 +497,7 @@ function ObservationContent() {
               <TabsTab value="pressao">Pressão</TabsTab>
               <TabsTab value="regras">Regras de alerta</TabsTab>
               <TabsTab value="escanteios">Escanteio 10&apos;</TabsTab>
+              <TabsTab value="linhas">Valor dos cartões</TabsTab>
               <TabsTab value="coleta">Coleta</TabsTab>
             </TabsList>
             <TabsPanel value="apostas">
@@ -579,6 +581,9 @@ function ObservationContent() {
             </TabsPanel>
             <TabsPanel value="escanteios">
               {report.early_corners && <EarlyCornersProtocolCard section={report.early_corners} />}
+            </TabsPanel>
+            <TabsPanel value="linhas">
+              {report.line_value && <LineValueProtocolCard section={report.line_value} />}
             </TabsPanel>
             <TabsPanel value="coleta">
               <CollectionCard view={view} />

@@ -1,0 +1,147 @@
+"""Pré-registro do valor dos cartões: N, decisão congelada uma vez antes do apito, só Pinnacle e só com valor,
+liquidação pela conta da casa, CLV contra a foto de 1 hora antes, resultado escondido até 300 e congelado."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from intellisports.evaluation.trials import trial_count
+from intellisports.models import LineProjection, LiveEvent, Match, PrematchOdds, Team, User
+from intellisports.services import line_value_protocol as lvp
+from intellisports.services.observation import ObservationError
+
+NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+KICKOFF = NOW + timedelta(minutes=50)
+PIN_EARLY = {"4.5": {"over": 2.07, "under": 1.78}, "3.5": {"over": 1.46, "under": 2.63}}  # casa ~46% no mais de 4,5
+PIN_CLOSE = {"4.5": {"over": 1.95, "under": 1.88}}
+
+
+def _setup(db):
+    user = User(email="v@exemplo.com", password_hash="x", adult_confirmed_at=NOW)
+    home, away = Team(country="England", name="A"), Team(country="England", name="B")
+    db.add_all([user, home, away])
+    db.flush()
+    match = Match(
+        league="EPL", season="2026/27", kickoff_utc=KICKOFF, home_team_id=home.id, away_team_id=away.id,
+        status="scheduled", source="football_data_org",
+    )  # fmt: skip
+    db.add(match)
+    db.flush()
+    # Modelo: 6 cartões esperados → mais de 4,5 bem acima dos 46% da Pinnacle.
+    db.add(
+        LineProjection(
+            match_id=match.id,
+            market="cards",
+            computed_at=NOW,
+            lam=6.0,
+            alpha=0.06,
+            league_mean=4.2,
+            referee=None,
+            referee_games=0,
+            h2h_games=0,
+            factors={},
+        )  # fmt: skip
+    )
+    db.add(
+        PrematchOdds(
+            match_id=match.id,
+            source="api_football_early",
+            captured_at=NOW - timedelta(hours=2),
+            books=5,
+            prices={"cards_lines": {"pinnacle": PIN_EARLY, "bet365": {"4.5": {"over": 3.0, "under": 1.4}}}},
+        )  # fmt: skip
+    )
+    db.commit()
+    return user, match
+
+
+def test_register_counts_in_n_and_only_once(session_factory):
+    with session_factory() as db:
+        user, _ = _setup(db)
+        before = trial_count(db, user.id)
+        lvp.register(db, user, NOW - timedelta(days=1))
+        assert trial_count(db, user.id) == before + 1
+        with pytest.raises(ObservationError):
+            lvp.register(db, user, NOW)
+
+
+def test_freeze_once_settle_by_bookmaker_count_and_clv(session_factory):
+    with session_factory() as db:
+        user, match = _setup(db)
+        reg = lvp.register(db, user, NOW - timedelta(days=1))
+        assert lvp.freeze(db, reg, NOW - timedelta(hours=1)) == 0  # ainda falta mais de 70 min
+        assert lvp.freeze(db, reg, NOW) == 1
+        entry = reg.result["entries"][0]
+        # Só a Pinnacle (a Bet365 pagaria 3,0) e a entrada de maior diferença com valor.
+        assert entry["market"] == "cards" and entry["side"] == "over" and entry["odd"] in (2.07, 1.46)
+        assert entry["edge"] >= 0.05 and 1.4 <= entry["odd"] <= 5.0
+        assert lvp.freeze(db, reg, NOW + timedelta(minutes=10)) == 0  # cada jogo uma vez
+
+        db.add(
+            PrematchOdds(
+                match_id=match.id,
+                source="api_football",
+                captured_at=KICKOFF - timedelta(hours=1),
+                books=5,
+                prices={"cards_lines": {"pinnacle": {**PIN_CLOSE, "3.5": {"over": 1.40, "under": 2.80}}}},
+            )  # fmt: skip
+        )
+        for minute, detail in [(10, "Yellow Card"), (30, "Yellow Card"), (50, "Yellow Card"), (70, "Red Card")]:
+            db.add(
+                LiveEvent(
+                    source="api_football",
+                    match_id=match.id,
+                    minute=minute,
+                    side="home",
+                    type="Card",
+                    detail=detail,
+                    player=f"Jogador {minute}",
+                    seen_at=KICKOFF + timedelta(minutes=minute),
+                )  # fmt: skip
+            )
+        match.status = "finished"
+        db.commit()
+        assert lvp.settle(db, reg, KICKOFF + timedelta(hours=1)) == 0  # liquida só 3 h depois do apito
+        assert lvp.settle(db, reg, KICKOFF + timedelta(hours=4)) == 1
+        entry = reg.result["entries"][0]
+        assert entry["total"] == 5  # 3 amarelos + 1 vermelho (vale 2)
+        assert entry["profit"] == pytest.approx(entry["odd"] - 1)
+        closing = 1.95 if entry["line"] == 4.5 else 1.40
+        assert entry["clv"] == pytest.approx(entry["odd"] / closing - 1, abs=1e-4)
+
+
+def test_no_entry_without_value_or_without_pinnacle(session_factory):
+    with session_factory() as db:
+        user, match = _setup(db)
+        proj = db.get(LineProjection, (match.id, "cards"))
+        proj.lam = 4.4  # modelo colado na casa nas duas linhas: sem valor
+        db.commit()
+        reg = lvp.register(db, user, NOW - timedelta(days=1))
+        assert lvp.freeze(db, reg, NOW) == 1 and reg.result["entries"] == []
+        assert reg.result["decided"] == {str(match.id): []}
+
+
+def test_evaluate_and_hidden_until_target(session_factory, monkeypatch):
+    good = [{"profit": 1.5, "clv": 0.03, "model": 0.55, "market_prob": 0.46} for _ in range(160)]
+    good += [{"profit": -1.0, "clv": 0.01, "model": 0.55, "market_prob": 0.46} for _ in range(140)]
+    assert lvp.evaluate(good, complete=True)["verdict"] == "approved"
+    no_clv = [{**e, "clv": -0.02} for e in good]
+    assert lvp.evaluate(no_clv, complete=True)["verdict"] == "rejected"  # lucro sem bater o fechamento não aprova
+    with session_factory() as db:
+        user, _ = _setup(db)
+        reg = lvp.register(db, user, NOW - timedelta(days=1))
+        fake = [
+            {"match_id": i, "market": "cards", "kickoff": (NOW + timedelta(hours=i)).isoformat(), "profit": 0.5,
+             "clv": 0.01, "model": 0.5, "market_prob": 0.45, "line": 4.5, "side": "over", "odd": 2.0}
+            for i in range(299)
+        ]  # fmt: skip
+        reg.result = {"decided": {}, "entries": fake}
+        db.commit()
+        view = lvp.section(db, user.id, NOW)
+        assert view["collected"] == 299 and view["result"] is None
+        reg.result = {"decided": {}, "entries": [*fake, {**fake[0], "match_id": 999}]}
+        db.commit()
+        view = lvp.section(db, user.id, NOW)
+        assert view["ready"] and view["result"]["entries"] == 300
+        frozen = view["result"]
+        assert lvp.section(db, user.id, NOW + timedelta(days=1))["result"] == frozen
