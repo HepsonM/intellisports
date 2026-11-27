@@ -122,8 +122,18 @@ def _score(name: str, candidate: str) -> float:
     return difflib.SequenceMatcher(None, normalize_name(name), normalize_name(candidate)).ratio()
 
 
-def resolve_team(db: Session, league: League, name: str) -> int:
-    """Id do time no banco: apelido já gravado, nome parecido sem ambiguidade ou, sem par seguro, um time novo."""
+def resolve_team(db: Session, league: League, name: str, api_id: int = 0) -> int:
+    """Id do time no banco: código da API-Football já conhecido, apelido gravado, nome parecido sem ambiguidade ou,
+    sem par seguro, um time novo (com o código, para não duplicar de novo).
+
+    O código vem primeiro porque os nomes variam entre as fontes ("Atletico Goianiense" na API, "Atletico GO" nos
+    CSVs): pelo nome, o par era ambíguo com o "Atletico-MG" e o coletor criava um time repetido. O importador do
+    histórico (`api_football_history`) grava o código dos times das ligas pareando os jogos por data e placar.
+    """
+    if api_id:
+        by_code = db.scalars(select(Team).where(Team.api_football_id == api_id)).first()
+        if by_code is not None:
+            return by_code.id
     aliases = list(db.scalars(select(TeamAlias).where(TeamAlias.source == SOURCE, TeamAlias.alias == name)))
     if aliases:
         same_country = [a for a in aliases if a.country == league.country]
@@ -148,9 +158,11 @@ def resolve_team(db: Session, league: League, name: str) -> int:
     country = "World" if league.country == "World" else league.country
     team = db.scalar(select(Team).where(Team.country == country, Team.name == name))
     if team is None:
-        team = Team(country=country, name=name[:100])
+        team = Team(country=country, name=name[:100], api_football_id=api_id or None)
         db.add(team)
         db.flush()
+    elif api_id and team.api_football_id is None:
+        team.api_football_id = api_id
     return team.id
 
 
@@ -173,8 +185,8 @@ def _link_calendar(db: Session, code: str, state: api_football.FixtureState) -> 
 
 def _create_live_only(db: Session, code: str, state: api_football.FixtureState) -> Match:
     league = LIVE_ONLY_LEAGUES[code]
-    home_id = resolve_team(db, league, state.home)
-    away_id = resolve_team(db, league, state.away)
+    home_id = resolve_team(db, league, state.home, state.home_id)
+    away_id = resolve_team(db, league, state.away, state.away_id)
     base = season_label(league, state)
     # Copa: o mesmo confronto pode se repetir na temporada (fase de liga e mata-mata). A chave única do banco é
     # (competição, temporada, mandante, visitante), então a repetição ganha um sufixo na temporada.

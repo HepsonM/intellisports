@@ -173,6 +173,20 @@ def test_ambiguous_team_name_is_not_forced(world):
         assert live_feed.resolve_team(db, league, "Bristol C") == 2  # apelido gravado vence
 
 
+def test_team_code_wins_over_name_and_new_team_keeps_code(world):
+    """'Atletico Goianiense' (API) × 'Atletico GO' (CSVs): pelo nome era ambíguo e virava time repetido."""
+    factory, _, _, _ = world
+    with factory() as db:
+        go = Team(country="Brazil", name="Atletico GO", api_football_id=144)
+        db.add_all([go, Team(country="Brazil", name="Atletico-MG")])
+        db.commit()
+        league = live_feed.LIVE_ONLY_LEAGUES["BRASILEIRAO_B"]
+        assert live_feed.resolve_team(db, league, "Atletico Goianiense", 144) == go.id
+        new_id = live_feed.resolve_team(db, league, "Clube Novo FC", 9999)
+        assert db.get(Team, new_id).api_football_id == 9999
+        assert live_feed.resolve_team(db, league, "Clube Novo (outro nome)", 9999) == new_id
+
+
 def test_parse_odds_uses_only_plausible_complete_markets():
     books, prices = live_feed.parse_odds(odds_body())
     assert books == 2  # a casa com soma de probabilidades absurda fica de fora

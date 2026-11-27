@@ -671,3 +671,22 @@ Wizard com barra de progresso, progresso salvo por usuário:
     - **Escanteio pré-live nos 10 primeiros minutos:** precisa de odd pré-jogo desse mercado e do histórico de
       escanteios por período, que ainda não temos.
   - 480 testes no backend.
+- **27/11/2026, regras desligadas, cartões como a casa conta, histórico da API-Football e duplicados:**
+  - **Diário (72 entradas decididas, 20 jogos):** acerto 47% contra 53% do mercado, ROI −19%. Nenhuma regra mostra
+    vantagem; o que se vê é a margem (~8% nas odds ao vivo).
+  - **Cartões:** a casa conta amarelo 1 e vermelho 2 (segundo amarelo = 3). A liquidação agora segue essa conta,
+    pelos eventos. Mesmo assim, as 23 entradas de cartão ficaram em 30% de acerto contra 49% previstos.
+  - **Todas as 19 regras desativadas por decisão do usuário** ("gerar por gerar não vai ter consistência"): seguem
+    registradas e no N. Os protocolos (pressão v2, pressão contra a odd, escanteio 10') continuam.
+  - **Próximo, pedido do usuário:** regra só com critério, histórico, vários fatores e valor. Cartões primeiro
+    (time, confronto, confronto direto, árbitro, faltas no jogo), depois escanteios e gols, ao vivo e pré-live:
+    estimativa própria contra o mercado sem margem, com pré-registro por família.
+  - **Histórico da API-Football** (`services/api_football_history.py`, `scripts/import_api_football_history.py`):
+    árbitro de 12 ligas e estatísticas e cartões do Brasileirão 2012–2026 (estatísticas só desde 2015). 443
+    requisições no total; cache em `data/raw/api_football` (gzip, 16 MB): rodar de novo não gasta nada. Para antes
+    de deixar a cota abaixo de 2.500 (o ao vivo gasta ~650 num dia de Champions). Só preenche campos vazios.
+  - **Duplicados:** nasciam porque o coletor reconhecia times só pelo nome. Agora usa primeiro o código da API
+    (gravado pelo importador ao parear os jogos por data e placar) e grava o código nos times novos.
+    `scripts/find_duplicate_teams.py` acha duplicados pela prova dos jogos; 3 juntados (Atletico Goianiense,
+    Sheffield Utd, Stoke City).
+  - 514 testes no backend.

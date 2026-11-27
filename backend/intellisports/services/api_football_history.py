@@ -1,0 +1,269 @@
+"""Histórico da API-Football gravado no banco de uma só vez: árbitro de cada jogo e, onde o football-data.co.uk não
+tem, cartões, escanteios, faltas e chutes (Brasileirão).
+
+Por que: as regras de cartões precisam do árbitro, dos times e do confronto; o football-data.co.uk só traz o árbitro
+das ligas inglesas e nenhuma estatística do Brasileirão.
+
+Economia de requisições (a cota é do ao vivo):
+- a lista de uma liga numa temporada vem numa requisição só (`/fixtures?league=&season=`), com o árbitro;
+- as estatísticas e os eventos vêm em lotes de 20 jogos (`/fixtures?ids=`);
+- toda resposta fica guardada em `data/raw/api_football/`: rodar de novo não gasta nada;
+- para antes de deixar a cota do dia abaixo de `QUOTA_FLOOR`, que fica para o ao vivo.
+
+Só preenche campos vazios: o que veio do football-data.co.uk nunca é sobrescrito.
+"""
+
+import gzip
+import json
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from intellisports.models import Match, Team, as_utc
+from intellisports.services import api_football, team_matching
+from intellisports.services.leagues import ALL_LEAGUES, League
+
+# Códigos das ligas na API-Football (conferidos em 27/11/2026 pela lista de ligas; as do ao vivo em api_football).
+HISTORY_LEAGUE_IDS = {
+    "SERIE_A": 135,
+    "LA_LIGA": 140,
+    "BUNDESLIGA": 78,
+    "BRASILEIRAO": 71,
+    "LIGUE_1": 61,
+    "LIGUE_2": 62,
+    "EREDIVISIE": 88,
+    "PRIMEIRA_LIGA": 94,
+    "SUPER_LIG": 203,
+    "SERIE_B": 136,
+    "SEGUNDA": 141,
+    "BUNDESLIGA_2": 79,
+    "CHAMPIONSHIP": 40,  # já tem árbitro nos CSVs; entra para os times ganharem o código (o ao vivo cria jogos)
+}
+STATS_LEAGUES = {"BRASILEIRAO"}  # as outras já têm estatísticas do football-data.co.uk
+IDS_PER_CALL = 20
+SPACING_SECONDS = 1.5
+QUOTA_FLOOR = 2500  # o ao vivo gastou ~650 num dia de Champions; um sábado cheio deve chegar a ~1.500
+LINK_WINDOW = timedelta(hours=30)  # temporadas antigas do football-data.co.uk só têm a data (meia-noite de Londres)
+SOURCE = "api_football"
+STAT_COLUMNS = {
+    "corners": ("home_corners", "away_corners"),
+    "fouls": ("home_fouls", "away_fouls"),
+    "yellow": ("home_yellow", "away_yellow"),
+    "red": ("home_red", "away_red"),
+    "shots": ("home_shots", "away_shots"),
+    "shots_on": ("home_shots_on_target", "away_shots_on_target"),
+    "xg": ("home_xg", "away_xg"),
+}
+
+
+class QuotaFloorReachedError(Exception):
+    """A cota do dia chegou ao piso reservado para o ao vivo."""
+
+
+@dataclass(frozen=True)
+class ListedGame:
+    fixture_id: int
+    kickoff_utc: datetime
+    home_id: int
+    home: str
+    away_id: int
+    away: str
+    score: tuple[int, int] | None
+    referee: str | None
+
+
+def clean_referee(text: Any) -> str | None:
+    """'Anthony Taylor, England' → 'Anthony Taylor'. Vazio → None."""
+    if not text:
+        return None
+    name = re.sub(r"\s+", " ", str(text).split(",")[0]).strip()
+    return name[:80] or None
+
+
+def season_param(league: League, season: str) -> int:
+    """'2016/17' → 2016; '2012' → 2012 (a API usa o ano de início)."""
+    return int(season.split("/")[0])
+
+
+def parse_list(items: list[dict[str, Any]]) -> list[ListedGame]:
+    """Jogos encerrados da lista de uma liga numa temporada."""
+    out = []
+    for item in items:
+        fixture, teams, goals = item.get("fixture") or {}, item.get("teams") or {}, item.get("goals") or {}
+        if (fixture.get("status") or {}).get("short") not in api_football.FINISHED:
+            continue
+        home, away = teams.get("home") or {}, teams.get("away") or {}
+        if not fixture.get("id") or not fixture.get("date") or not home.get("id") or not away.get("id"):
+            continue
+        score = (
+            (int(goals["home"]), int(goals["away"]))
+            if goals.get("home") is not None and goals.get("away") is not None
+            else None
+        )
+        out.append(
+            ListedGame(
+                fixture_id=int(fixture["id"]),
+                kickoff_utc=datetime.fromisoformat(str(fixture["date"])).astimezone(UTC),
+                home_id=int(home["id"]),
+                home=str(home.get("name") or ""),
+                away_id=int(away["id"]),
+                away=str(away.get("name") or ""),
+                score=score,
+                referee=clean_referee(fixture.get("referee")),
+            )
+        )
+    return out
+
+
+def stats_from_item(item: dict[str, Any]) -> dict[str, float | int]:
+    """Colunas do jogo a partir de um item de `/fixtures?ids=` (estatísticas; sem elas, só cartões pelos eventos).
+
+    A fonte omite a estatística quando vale zero: com o bloco de estatísticas presente, campo ausente = 0.
+    """
+    state = api_football.parse_fixture(item)
+    values: dict[str, float | int] = {}
+    if state.stats.get("home") or state.stats.get("away"):
+        for key, (home_col, away_col) in STAT_COLUMNS.items():
+            if key == "xg" and "xg" not in state.stats.get("home", {}) and "xg" not in state.stats.get("away", {}):
+                continue  # xG só existe nas temporadas recentes
+            for side, col in (("home", home_col), ("away", away_col)):
+                raw = state.stats.get(side, {}).get(key)
+                values[col] = float(raw) if key == "xg" and raw is not None else int(raw or 0)
+        return values
+    cards = [e for e in state.events if e.type == "Card"]
+    if not state.events:
+        return values
+    for side in ("home", "away"):
+        mine = [e for e in cards if e.side == side]
+        values[f"{side}_yellow"] = sum(1 for e in mine if "yellow" in e.detail.lower())
+        values[f"{side}_red"] = sum(1 for e in mine if "red" in e.detail.lower())
+    return values
+
+
+def fill_empty(match: Match, values: dict[str, float | int]) -> int:
+    """Preenche só as colunas vazias; devolve quantas foram preenchidas."""
+    filled = 0
+    for col, value in values.items():
+        if getattr(match, col) is None:
+            setattr(match, col, value)
+            filled += 1
+    return filled
+
+
+def link_games(db: Session, league: League, season: str, games: list[ListedGame]) -> tuple[dict[int, Match], list[str]]:
+    """Pareia os jogos da API com os do banco: times por jogos e placar (com apelidos), depois jogo pelo horário."""
+    matches = list(db.scalars(select(Match).where(Match.league == league.id, Match.season == season)))
+    known = [
+        team_matching.KnownMatch(
+            as_utc(m.kickoff_utc),
+            m.home_team_id,
+            m.away_team_id,
+            (m.home_goals, m.away_goals) if m.home_goals is not None and m.away_goals is not None else None,
+        )
+        for m in matches
+    ]
+    names: dict[Any, str] = {}
+    for g in games:
+        names[g.home_id], names[g.away_id] = g.home, g.away
+    source_games = [team_matching.SourceGame(g.kickoff_utc, g.home_id, g.away_id, g.score) for g in games]
+    mapping, unmatched = team_matching.resolve_teams(
+        db, SOURCE, league, names, source_games, known, LINK_WINDOW, use_score=True
+    )
+    by_teams: dict[tuple[int, int], list[Match]] = {}
+    for m in matches:
+        by_teams.setdefault((m.home_team_id, m.away_team_id), []).append(m)
+    linked: dict[int, Match] = {}
+    for g in games:
+        home, away = mapping.get(g.home_id), mapping.get(g.away_id)
+        if home is None or away is None:
+            continue
+        near = [m for m in by_teams.get((home, away), []) if abs(as_utc(m.kickoff_utc) - g.kickoff_utc) <= LINK_WINDOW]
+        if len(near) == 1:
+            linked[g.fixture_id] = near[0]
+    for key, team_id in mapping.items():
+        api_id = int(str(key))
+        team = db.get(Team, team_id)
+        taken = db.scalars(select(Team.id).where(Team.api_football_id == api_id)).first()
+        if team is not None and team.api_football_id is None and taken is None:
+            team.api_football_id = api_id
+    return linked, unmatched
+
+
+class CachedApi:
+    """Chamadas à API-Football com cache em disco e piso de cota para o ao vivo."""
+
+    def __init__(
+        self,
+        db: Session,
+        api_key: str,
+        raw_dir: Path,
+        floor: int = QUOTA_FLOOR,
+        pause: Callable[[float], None] | None = None,
+        fetch: Callable[..., Any] | None = None,
+    ) -> None:
+        self.db, self.api_key, self.raw_dir, self.floor = db, api_key, raw_dir, floor
+        self.pause, self.fetch = pause, fetch
+        self.requests = 0
+        raw_dir.mkdir(parents=True, exist_ok=True)
+
+    def get(self, path: str) -> list[dict[str, Any]]:
+        file = self.raw_dir / (re.sub(r"[^A-Za-z0-9]+", "_", path).strip("_") + ".json.gz")
+        if file.exists():
+            data: list[dict[str, Any]] = json.loads(gzip.decompress(file.read_bytes()).decode("utf-8"))
+            return data
+        now = datetime.now(UTC)
+        left = api_football.quota_left(self.db, now)
+        if left is not None and left <= self.floor:
+            raise QuotaFloorReachedError(str(left))
+        if self.requests and self.pause is not None:
+            self.pause(SPACING_SECONDS)
+        kwargs = {"fetch": self.fetch} if self.fetch is not None else {}
+        items = api_football.call(self.db, self.api_key, path, now, **kwargs)
+        self.requests += 1
+        file.write_bytes(gzip.compress(json.dumps(items).encode("utf-8")))  # ~10× menor no disco
+        return items
+
+
+@dataclass
+class LeagueReport:
+    league: str
+    season: str
+    listed: int = 0
+    linked: int = 0
+    referees: int = 0
+    stats_games: int = 0
+    unmatched: list[str] | None = None
+
+
+def import_season(db: Session, api: CachedApi, league_id: str, season: str) -> LeagueReport:
+    league = ALL_LEAGUES[league_id]
+    report = LeagueReport(league_id, season)
+    items = api.get(f"/fixtures?league={HISTORY_LEAGUE_IDS[league_id]}&season={season_param(league, season)}")
+    games = parse_list(items)
+    report.listed = len(games)
+    linked, report.unmatched = link_games(db, league, season, games)
+    report.linked = len(linked)
+    referees = {g.fixture_id: g.referee for g in games}
+    for fixture_id, match in linked.items():
+        if referees.get(fixture_id) and match.referee is None:
+            match.referee = referees[fixture_id]
+            report.referees += 1
+        if match.api_football_id is None and not db.scalar(select(Match.id).where(Match.api_football_id == fixture_id)):
+            match.api_football_id = fixture_id
+    db.commit()
+    if league_id in STATS_LEAGUES:
+        pending = sorted(fid for fid, m in linked.items() if m.home_corners is None or m.home_yellow is None)
+        for start in range(0, len(pending), IDS_PER_CALL):
+            chunk = pending[start : start + IDS_PER_CALL]
+            for item in api.get(f"/fixtures?ids={'-'.join(str(i) for i in chunk)}"):
+                fid = int((item.get("fixture") or {}).get("id") or 0)
+                if fid in linked and fill_empty(linked[fid], stats_from_item(item)):
+                    report.stats_games += 1
+            db.commit()
+    return report
