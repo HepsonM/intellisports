@@ -1,0 +1,262 @@
+"""Entradas num formato único, venham de onde vierem: estudos (protocolos), apostas no papel, palpites e regras antigas.
+
+Antes, cada origem tinha tela e formato próprios (Diário, Sinais e apostas, contadores da Observação). Aqui todas viram
+a mesma ficha: jogo, mercado, linha e lado, quando foi decidida, odd e casa, chance do modelo × casa sem margem,
+fechamento e CLV, situação e resultado.
+
+Regra que não pode quebrar: **resultado de estudo fica guardado** até a regra de parada do protocolo. A ficha mostra a
+decisão (o que, a que preço, por quê), mas não o ganhou/perdeu: ver o resultado entrada por entrada permitiria somar o
+placar parcial, o que é o mesmo que espiar. Apostas no papel, palpites e regras antigas mostram o resultado.
+"""
+
+import uuid
+from datetime import date, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from intellisports.models import Match, PaperBet, ProtocolRegistration, Team, as_utc
+from intellisports.services import alerts, journal, lines, paper_betting
+from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES
+
+BRASILIA = ZoneInfo("America/Sao_Paulo")
+ORIGINS = {"study": "Estudos", "signal": "Apostas no papel", "manual": "Palpites", "rule": "Regras antigas"}
+STATUS = {"pending": "Aguardando o fim", "settled": "Liquidada", "void": "Anulada"}
+PRESSURE_ODDS_KEY = "pressure_vs_live_odds_v1"
+BET_SELECTIONS = {"home": "Mandante", "draw": "Empate", "away": "Visitante", "over": "Mais", "under": "Menos"}
+BET_MARKETS = {"1x2": "Resultado", "ou": "Gols", "ah": "Handicap asiático"}
+
+
+def _br(x: float) -> str:
+    return f"{x:g}".replace(".", ",")
+
+
+def _match_info(db: Session, ids: set[int]) -> dict[int, dict[str, Any]]:
+    out: dict[int, dict[str, Any]] = {}
+    for m in db.scalars(select(Match).where(Match.id.in_(ids))):
+        home, away = db.get(Team, m.home_team_id), db.get(Team, m.away_team_id)
+        league = ALL_LEAGUES.get(m.league) or LIVE_ONLY_LEAGUES.get(m.league)
+        out[m.id] = {
+            "match_id": m.id,
+            "home": home.name if home else "",
+            "away": away.name if away else "",
+            "home_api_id": home.api_football_id if home else None,
+            "away_api_id": away.api_football_id if away else None,
+            "league": m.league,
+            "league_name": league.name if league else m.league,
+            "kickoff": as_utc(m.kickoff_utc).isoformat(),
+            "match_status": m.status,
+            "score": f"{m.home_goals} × {m.away_goals}" if m.home_goals is not None else None,
+        }
+    return out
+
+
+def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
+    from intellisports.services import line_value_protocol as lvp  # tardia: o protocolo importa a observação
+
+    out: list[dict[str, Any]] = []
+    regs = db.scalars(select(ProtocolRegistration).where(ProtocolRegistration.user_id == user_id)).all()
+    for reg in regs:
+        hidden = reg.finished_at is None
+        name = (reg.protocol or {}).get("name", reg.key)
+        state = reg.result or {}
+        if reg.key in lvp.SPECS:
+            spec = lvp.SPECS[reg.key]
+            for e in state.get("entries") or []:
+                market = lines.MARKETS.get(e["market"])
+                settled = "profit" in e
+                out.append(
+                    {
+                        "id": f"{reg.key}:{e['match_id']}:{e['market']}",
+                        "origin": "study",
+                        "study_key": reg.key,
+                        "study_name": name,
+                        "descriptive": not spec.counts(e["market"]),
+                        "match_id": e["match_id"],
+                        "market": e["market"],
+                        "market_label": market.name if market else e["market"],
+                        "selection_label": f"{'Mais' if e['side'] == 'over' else 'Menos'} de {_br(e['line'])}",
+                        "odd": e["odd"],
+                        "book": spec.book,
+                        "decided_at": e.get("decided_at"),
+                        "minute": None,
+                        "model_prob": e.get("model"),
+                        "market_prob": e.get("market_prob"),
+                        "edge": e.get("edge"),
+                        "closing_odd": e.get("closing_odd"),
+                        "clv": e.get("clv"),
+                        "status": "void" if e.get("void") else ("settled" if settled else "pending"),
+                        "result_hidden": hidden,
+                        "profit": None if hidden else e.get("profit"),
+                        "result_text": e.get("void")
+                        or (None if hidden else _result_text(e.get("profit"), e.get("total"))),
+                    }
+                )
+        elif reg.key == PRESSURE_ODDS_KEY:
+            for e in state.get("entries") or []:
+                out.append(
+                    {
+                        "id": f"{reg.key}:{e['match_id']}",
+                        "origin": "study",
+                        "study_key": reg.key,
+                        "study_name": name,
+                        "descriptive": False,
+                        "match_id": e["match_id"],
+                        "market": "next_goal_side",
+                        "market_label": "Próximo gol do time que pressiona",
+                        "selection_label": f"Próximo gol: {'mandante' if e.get('side') == 'home' else 'visitante'}",
+                        "odd": e.get("odd"),
+                        "book": "ao vivo",
+                        "decided_at": None,
+                        "minute": e.get("minute"),
+                        "model_prob": None,
+                        "market_prob": e.get("fair"),
+                        "edge": None,
+                        "closing_odd": None,
+                        "clv": None,
+                        "status": "settled",
+                        "result_hidden": hidden,
+                        "profit": None if hidden else e.get("profit"),
+                        "result_text": None if hidden else _result_text(e.get("profit"), None),
+                    }
+                )
+    return out
+
+
+def _result_text(profit: float | None, total: int | None) -> str | None:
+    if profit is None:
+        return None
+    word = "ganhou" if profit > 0 else ("perdeu" if profit < 0 else "devolvida")
+    return f"{word} ({profit:+.2f} u)" + (f" · total {total}" if total is not None else "")
+
+
+def _rule_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
+    out = []
+    for e in journal.entries(db, user_id, limit=2000):
+        status = "pending" if e.status == "pendente" else ("void" if e.status == "sem odd" else "settled")
+        side = {"home": e.home, "away": e.away}.get(e.side or "", "")
+        label = alerts.TARGETS.get(e.market or "", e.market or "")
+        out.append(
+            {
+                "id": f"rule:{e.id}",
+                "origin": "rule",
+                "study_key": None,
+                "study_name": e.rule,
+                "descriptive": False,
+                "match_id": e.match_id,
+                "market": e.market,
+                "market_label": label,
+                "selection_label": f"{side} · linha {_br(e.line)}" if side and e.line is not None else (side or label),
+                "odd": e.odd,
+                "book": "ao vivo",
+                "decided_at": e.at.isoformat(),
+                "minute": e.minute,
+                "model_prob": None,
+                "market_prob": e.fair,
+                "edge": None,
+                "closing_odd": None,
+                "clv": None,
+                "status": status,
+                "result_hidden": False,
+                "profit": e.profit,
+                "result_text": e.decided_text or e.status,
+            }
+        )
+    return out
+
+
+def _bet_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
+    out = []
+    for bet in db.scalars(select(PaperBet).where(PaperBet.user_id == user_id)):
+        match = db.get(Match, bet.match_id)
+        clv_by_ref = paper_betting.closing_clv(db, bet, match) if match is not None else {}
+        clv = clv_by_ref.get("pinnacle", next(iter(clv_by_ref.values()), None))
+        line = f" {_br(bet.line)}" if bet.market in ("ou", "ah") else ""
+        out.append(
+            {
+                "id": f"bet:{bet.id}",
+                "origin": "signal" if bet.origin == "signal" else "manual",
+                "study_key": None,
+                "study_name": None,
+                "descriptive": False,
+                "match_id": bet.match_id,
+                "market": bet.market,
+                "market_label": BET_MARKETS.get(bet.market, bet.market),
+                "selection_label": f"{BET_SELECTIONS.get(bet.selection, bet.selection)}{line}",
+                "odd": bet.odd,
+                "book": bet.price_source,
+                "decided_at": as_utc(bet.created_at).isoformat(),
+                "minute": None,
+                "model_prob": None,
+                "market_prob": None,
+                "edge": None,
+                "closing_odd": None,
+                "clv": clv,
+                "status": {"open": "pending", "settled": "settled", "void": "void"}.get(bet.status, bet.status),
+                "result_hidden": False,
+                "profit": bet.profit,
+                "result_text": bet.outcome,
+                "stake": bet.stake,
+            }
+        )
+    return out
+
+
+def _local_day(iso: str) -> date:
+    return datetime.fromisoformat(iso).astimezone(BRASILIA).date()
+
+
+def listing(
+    db: Session,
+    user_id: uuid.UUID,
+    origin: str | None = None,
+    status: str | None = None,
+    market: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    match_id: int | None = None,
+) -> dict[str, Any]:
+    """Todas as entradas no formato único, filtradas, da mais recente para a mais antiga, com o resumo."""
+    rows = [*_study_entries(db, user_id), *_bet_entries(db, user_id), *_rule_entries(db, user_id)]
+    info = _match_info(db, {r["match_id"] for r in rows})
+    out = []
+    for r in rows:
+        game = info.get(r["match_id"])
+        if game is None:
+            continue
+        r = {**r, **game, "origin_label": ORIGINS[r["origin"]], "status_label": STATUS.get(r["status"], r["status"])}
+        day = _local_day(r["kickoff"])
+        if origin and r["origin"] != origin:
+            continue
+        if status and r["status"] != status:
+            continue
+        if market and r["market"] != market:
+            continue
+        if match_id and r["match_id"] != match_id:
+            continue
+        if (date_from and day < date_from) or (date_to and day > date_to):
+            continue
+        out.append(r)
+    out.sort(key=lambda r: (r["decided_at"] or r["kickoff"], r["id"]), reverse=True)
+    return {"summary": summary(out), "entries": out}
+
+
+def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Por origem: quantas entradas, liquidadas e, só onde o resultado pode ser visto, lucro e acerto."""
+    out: dict[str, Any] = {}
+    for key, label in ORIGINS.items():
+        mine = [r for r in rows if r["origin"] == key]
+        visible = [r for r in mine if not r["result_hidden"] and r["status"] == "settled" and r["profit"] is not None]
+        clvs = [r["clv"] for r in mine if r["clv"] is not None]
+        out[key] = {
+            "label": label,
+            "entries": len(mine),
+            "settled": sum(1 for r in mine if r["status"] == "settled"),
+            "hidden": sum(1 for r in mine if r["result_hidden"]),
+            "profit": round(sum(r["profit"] for r in visible), 2) if visible else None,
+            "hit_rate": round(sum(1 for r in visible if r["profit"] > 0) / len(visible), 3) if visible else None,
+            "clv": round(sum(clvs) / len(clvs), 4) if clvs else None,
+        }
+    return out
