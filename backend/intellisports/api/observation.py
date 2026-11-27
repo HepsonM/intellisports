@@ -136,6 +136,18 @@ def register_line_value(user: UserDep, db: DbDep) -> ObservationView:
     return _view(db, obs_service.get(db, user.id))
 
 
+@router.post("/line-value-shots")
+def register_line_value_shots(user: UserDep, db: DbDep) -> ObservationView:
+    """Registra o protocolo do valor dos chutes no gol contra a Bet365 (congelado, soma 1 no N)."""
+    from intellisports.services import line_value_protocol as lvp
+
+    try:
+        lvp.register(db, user, datetime.now(UTC), lvp.SHOTS)
+    except obs_service.ObservationError as error:
+        fail(status.HTTP_409_CONFLICT, error.code, error.message)
+    return _view(db, obs_service.get(db, user.id))
+
+
 @router.post("/finish")
 def finish(user: UserDep, db: DbDep) -> ObservationView:
     obs = _required(db, user)

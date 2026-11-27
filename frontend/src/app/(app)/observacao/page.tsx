@@ -497,7 +497,7 @@ function ObservationContent() {
               <TabsTab value="pressao">Pressão</TabsTab>
               <TabsTab value="regras">Regras de alerta</TabsTab>
               <TabsTab value="escanteios">Escanteio 10&apos;</TabsTab>
-              <TabsTab value="linhas">Valor dos cartões</TabsTab>
+              <TabsTab value="linhas">Valor das linhas</TabsTab>
               <TabsTab value="coleta">Coleta</TabsTab>
             </TabsList>
             <TabsPanel value="apostas">
@@ -583,7 +583,10 @@ function ObservationContent() {
               {report.early_corners && <EarlyCornersProtocolCard section={report.early_corners} />}
             </TabsPanel>
             <TabsPanel value="linhas">
-              {report.line_value && <LineValueProtocolCard section={report.line_value} />}
+              <div className="flex flex-col gap-4">
+                {report.line_value && <LineValueProtocolCard section={report.line_value} />}
+                {report.line_value_shots && <LineValueProtocolCard section={report.line_value_shots} kind="shots_on" />}
+              </div>
             </TabsPanel>
             <TabsPanel value="coleta">
               <CollectionCard view={view} />

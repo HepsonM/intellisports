@@ -28,10 +28,39 @@ const ROWS: [string, string][] = [
 ];
 
 /** Pré-registro do valor dos cartões contra a Pinnacle: protocolo, registro e andamento (sem espiar). */
-export function LineValueProtocolCard({ section }: { section: LineValueSection }) {
+const KINDS = {
+  cards: {
+    endpoint: "/api/observation/line-value",
+    title: "Valor dos cartões contra a Pinnacle (protocolo v1)",
+    intro:
+      "A tela Odds de valor mostra diferenças grandes entre o modelo de cartões e a Pinnacle. Contra a casa mais afiada, isso pode ser erro do modelo ou valor de verdade: só jogos novos, com a regra congelada antes, respondem. Soma 1 no N.",
+    book: "Só a Pinnacle.",
+    count: "Cartões na conta da casa (amarelo 1, vermelho 2; cartão de técnico não conta).",
+    unit: "cartões",
+  },
+  shots_on: {
+    endpoint: "/api/observation/line-value-shots",
+    title: "Valor dos chutes no gol contra a Bet365 (protocolo v1)",
+    intro:
+      "O modelo de chutes no gol foi o mais preciso no histórico (2,9% melhor que a média da liga na Europa). A Bet365 é a única casa com este mercado na fonte, com margem maior: a pergunta é se a diferença sobra depois dela. Soma 1 no N.",
+    book: "Só a Bet365.",
+    count: "Chutes no gol dos dois times pela API-Football (a contagem da casa pode diferir: bloqueados, trave).",
+    unit: "chutes no gol",
+  },
+} as const;
+
+/** Pré-registro do valor de um mercado de linhas: protocolo, registro e andamento (sem espiar). */
+export function LineValueProtocolCard({
+  section,
+  kind = "cards",
+}: {
+  section: LineValueSection;
+  kind?: keyof typeof KINDS;
+}) {
+  const info = KINDS[kind];
   const client = useQueryClient();
   const register = useMutation({
-    mutationFn: () => api("/api/observation/line-value", { method: "POST" }),
+    mutationFn: () => api(info.endpoint, { method: "POST" }),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["observation"] });
       toast.success("Protocolo registrado", { description: "Congelado com data e código. Soma 1 no N." });
@@ -45,22 +74,18 @@ export function LineValueProtocolCard({ section }: { section: LineValueSection }
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Valor dos cartões contra a Pinnacle (protocolo v1)</CardTitle>
-        <CardDescription>
-          A tela Odds de valor mostra diferenças grandes entre o modelo de cartões e a Pinnacle. Contra a casa mais
-          afiada, isso pode ser erro do modelo ou valor de verdade: só jogos novos, com a regra congelada antes,
-          respondem. Soma 1 no N.
-        </CardDescription>
+        <CardTitle>{info.title}</CardTitle>
+        <CardDescription>{info.intro}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 text-sm">
         <dl className="grid gap-2">
           <div className="grid gap-0.5 sm:grid-cols-[11rem_1fr] sm:gap-3">
             <dt className="text-muted-foreground">Regra congelada</dt>
             <dd>
-              Só a Pinnacle. Uma entrada por jogo: a linha e o lado (mais ou menos) de maior diferença entre o modelo e
-              a casa sem a <Term id="margem">margem</Term>, com 5 pontos ou mais e odd entre 1,40 e 5,00, decidida pela
+              {info.book} Uma entrada por jogo: a linha e o lado (mais ou menos) de maior diferença entre o modelo e a
+              casa sem a <Term id="margem">margem</Term>, com 5 pontos ou mais e odd entre 1,40 e 5,00, decidida pela
               última foto de odds tirada mais de 1 hora antes do apito. <Term id="clv">CLV</Term> contra a foto de 1
-              hora antes. Cartões na conta da casa (amarelo 1, vermelho 2; cartão de técnico não conta).
+              hora antes. {info.count}
             </dd>
           </div>
           {ROWS.filter(([key]) => p[key]).map(([key, label]) => (
@@ -87,7 +112,7 @@ export function LineValueProtocolCard({ section }: { section: LineValueSection }
             </p>
             <div className="grid gap-2 sm:grid-cols-3">
               <MetricCard label="Jogos decididos" value={String(section.games ?? 0)} hint="Com ou sem entrada" />
-              <MetricCard label="Entradas de cartões" value={`${collected} de ${target}`} hint="Com resultado" />
+              <MetricCard label={`Entradas de ${info.unit}`} value={`${collected} de ${target}`} hint="Com resultado" />
               <MetricCard
                 label="Aguardando resultado"
                 value={String(section.pending ?? 0)}

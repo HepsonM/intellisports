@@ -20,6 +20,7 @@ até 31/05/2027, inconclusivo.
 """
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -78,24 +79,83 @@ PROTOCOL: dict[str, Any] = {
     "deadline": DEADLINE.date().isoformat(),
 }
 
+SHOTS_KEY = "line_value_shots_on_v1"  # gitleaks:allow (identificador do protocolo, não é segredo)
+SHOTS_PROTOCOL: dict[str, Any] = {
+    "key": SHOTS_KEY,
+    "version": 1,
+    "counts_in_n": True,
+    "name": "O modelo de chutes no gol acha valor contra a Bet365? (v1)",
+    "hypothesis": (
+        "Quando o modelo de chutes no gol dá a um lado da linha 5 pontos ou mais de chance acima da Bet365 sem margem, "
+        "apostar nesse lado dá lucro depois da margem e bate o preço de fechamento (CLV > 0)."
+    ),
+    "rule": {
+        "markets": {"primary": "shots_on"},
+        "book": "bet365",
+        "min_edge": lines.VALUE_EDGE,
+        "odds_range": list(lines.ODDS_RANGE),
+        "one_entry_per_game": "a linha e o lado de maior diferença",
+        "decision": "última foto antecipada (mais de 1 h antes) e projeção do momento, congeladas até 70 min antes",
+        "closing": "foto da Bet365 de 1 h antes, mesma linha e lado",
+        "shots_on_count": "chutes no gol dos dois times pela API-Football (última foto do jogo; sem ela, o CSV)",
+    },
+    "market": "Chutes no gol no jogo, mais ou menos da linha, à odd da Bet365 da foto de decisão (1 unidade).",
+    "sample": (
+        f"As primeiras {TARGET_ENTRIES} entradas com resultado, em ordem de apito, nos jogos com projeção e linha da "
+        "Bet365 depois do registro; uma entrada por jogo, no máximo."
+    ),
+    "criterion": f"Lucro médio por entrada > 0 (teste t unilateral, p < {ALPHA:.2f}) e CLV médio > 0.",
+    "stop_rule": (
+        f"Resultado só com {TARGET_ENTRIES} entradas (tamanho fixo). Sem isso até {DEADLINE.date().isoformat()}, "
+        "inconclusivo."
+    ),
+    "note": (
+        "A Bet365 é a única casa com este mercado na fonte, com margem maior que a da Pinnacle. A contagem de chutes "
+        "no gol da casa pode diferir da API-Football (bloqueados, trave): se o resultado vier estranho, é a primeira "
+        "suspeita."
+    ),
+    "deadline": DEADLINE.date().isoformat(),
+}
 
-def registration(db: Session, user_id: uuid.UUID) -> ProtocolRegistration | None:
+
+@dataclass(frozen=True)
+class Spec:
+    """Configuração de um protocolo de valor de linhas: mercado principal, descritivos e casa de referência."""
+
+    key: str
+    primary: str
+    markets: tuple[str, ...]
+    book: str
+    protocol: dict[str, Any]
+    title: str
+    unit: str
+
+
+CARDS = Spec(PROTOCOL_KEY, PRIMARY, MARKETS, BOOK, PROTOCOL, "valor dos cartões contra a Pinnacle", "cartões")
+SHOTS = Spec(
+    SHOTS_KEY, "shots_on", ("shots_on",), "bet365", SHOTS_PROTOCOL, "valor dos chutes no gol contra a Bet365",
+    "chutes no gol",
+)  # fmt: skip
+SPECS = {CARDS.key: CARDS, SHOTS.key: SHOTS}
+
+
+def registration(db: Session, user_id: uuid.UUID, spec: Spec = CARDS) -> ProtocolRegistration | None:
     return db.scalar(
         select(ProtocolRegistration).where(
-            ProtocolRegistration.user_id == user_id, ProtocolRegistration.key == PROTOCOL_KEY
+            ProtocolRegistration.user_id == user_id, ProtocolRegistration.key == spec.key
         )
     )
 
 
-def register(db: Session, user: User, now: datetime) -> ProtocolRegistration:
-    if registration(db, user.id) is not None:
-        raise ObservationError("already_registered", "O protocolo do valor dos cartões já foi registrado.")
+def register(db: Session, user: User, now: datetime, spec: Spec = CARDS) -> ProtocolRegistration:
+    if registration(db, user.id, spec) is not None:
+        raise ObservationError("already_registered", f"O protocolo do {spec.title} já foi registrado.")
     reg = ProtocolRegistration(
         user_id=user.id,
-        key=PROTOCOL_KEY,
+        key=spec.key,
         registered_at=now,
-        protocol=PROTOCOL,
-        protocol_hash=protocol_hash(PROTOCOL),
+        protocol=spec.protocol,
+        protocol_hash=protocol_hash(spec.protocol),
         result={"decided": {}, "entries": []},
     )
     db.add(reg)
@@ -103,8 +163,8 @@ def register(db: Session, user: User, now: datetime) -> ProtocolRegistration:
         db,
         user.id,
         "system",
-        "Pré-registro: valor dos cartões contra a Pinnacle",
-        f"Resultado só com {TARGET_ENTRIES} entradas de cartões. Soma 1 no N.",
+        f"Pré-registro: {spec.title}",
+        f"Resultado só com {TARGET_ENTRIES} entradas de {spec.unit}. Soma 1 no N.",
         "/observacao?aba=linhas",
         now,
     )
@@ -112,20 +172,22 @@ def register(db: Session, user: User, now: datetime) -> ProtocolRegistration:
     return reg
 
 
-def _pinnacle_lines(row: PrematchOdds | None, market: lines.Market) -> dict[str, dict[str, float]] | None:
+def _pinnacle_lines(
+    row: PrematchOdds | None, market: lines.Market, book: str = BOOK
+) -> dict[str, dict[str, float]] | None:
     if row is None:
         return None
     prices = row.prices or {}
-    found = (prices.get(market.book_key) or {}).get(BOOK)
-    if not found and market.key == "corners":
+    found = (prices.get(market.book_key) or {}).get(book)
+    if not found and market.key == "corners" and book == "pinnacle":
         found = (prices.get("pinnacle") or {}).get("corners_lines")
     return found or None
 
 
-def decide(db: Session, match: Match, market: lines.Market) -> dict[str, Any] | None:
-    """A entrada do jogo neste mercado, ou None (sem projeção, sem linha da Pinnacle ou sem valor)."""
+def decide(db: Session, match: Match, market: lines.Market, house: str = BOOK) -> dict[str, Any] | None:
+    """A entrada do jogo neste mercado, ou None (sem projeção, sem linha da casa ou sem valor)."""
     proj = db.get(LineProjection, (match.id, market.key))
-    book = _pinnacle_lines(db.get(PrematchOdds, (match.id, DECISION_SOURCE)), market)
+    book = _pinnacle_lines(db.get(PrematchOdds, (match.id, DECISION_SOURCE)), market, house)
     if proj is None or book is None:
         return None
     options = [p for p in lines.picks(lines.ladder(proj.lam, proj.alpha, book, market.lines)) if p["value"]]
@@ -148,6 +210,7 @@ def decide(db: Session, match: Match, market: lines.Market) -> dict[str, Any] | 
 
 def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
     """Congela a decisão dos jogos que começam em até 70 minutos (cada jogo uma vez). Devolve quantos decidiu."""
+    spec = SPECS[reg.key]
     state: dict[str, Any] = dict(reg.result or {})
     decided: dict[str, Any] = dict(state.get("decided") or {})
     entries = list(state.get("entries") or [])
@@ -162,7 +225,7 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
     for match in soon:
         if str(match.id) in decided:
             continue
-        picked = [e for e in (decide(db, match, lines.MARKETS[k]) for k in MARKETS) if e is not None]
+        picked = [e for e in (decide(db, match, lines.MARKETS[k], spec.book) for k in spec.markets) if e]
         decided[str(match.id)] = [e["market"] for e in picked]
         entries.extend({**e, "decided_at": now.isoformat()} for e in picked)
         count += 1
@@ -174,6 +237,12 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
 
 
 def _total(db: Session, match: Match, market: str) -> int | None:
+    if market == "shots_on":
+        snap = _last_snapshot(db, match.id)
+        if snap is not None:
+            return sum(int((snap.stats or {}).get(side, {}).get("shots_on", 0) or 0) for side in ("home", "away"))
+        counted = lines.MARKETS["shots_on"].count(match)
+        return sum(counted) if counted else None
     if market == "cards":
         events = alerts._card_events(db, match.id)
         if events:
@@ -182,25 +251,32 @@ def _total(db: Session, match: Match, market: str) -> int | None:
         return sum(counted) if counted else None
     if match.home_corners is not None and match.away_corners is not None:
         return match.home_corners + match.away_corners
-    last = db.scalars(
-        select(LiveSnapshot)
-        .where(LiveSnapshot.match_id == match.id, LiveSnapshot.source == "api_football")
-        .order_by(LiveSnapshot.captured_at.desc())
-        .limit(1)
-    ).first()
+    last = _last_snapshot(db, match.id)
     if last is None:
         return None
     return sum(int((last.stats or {}).get(side, {}).get("corners", 0) or 0) for side in ("home", "away"))
 
 
-def _closing_odd(db: Session, entry: dict[str, Any]) -> float | None:
-    book = _pinnacle_lines(db.get(PrematchOdds, (entry["match_id"], CLOSING_SOURCE)), lines.MARKETS[entry["market"]])
+def _last_snapshot(db: Session, match_id: int) -> LiveSnapshot | None:
+    return db.scalars(
+        select(LiveSnapshot)
+        .where(LiveSnapshot.match_id == match_id, LiveSnapshot.source == "api_football")
+        .order_by(LiveSnapshot.captured_at.desc())
+        .limit(1)
+    ).first()
+
+
+def _closing_odd(db: Session, entry: dict[str, Any], house: str = BOOK) -> float | None:
+    book = _pinnacle_lines(
+        db.get(PrematchOdds, (entry["match_id"], CLOSING_SOURCE)), lines.MARKETS[entry["market"]], house
+    )
     quote = (book or {}).get(f"{entry['line']:g}")
     return float(quote[entry["side"]]) if quote else None
 
 
 def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
     """Liquida as entradas de jogos encerrados (lucro à odd tomada e CLV contra a foto de 1 hora antes)."""
+    spec = SPECS[reg.key]
     state: dict[str, Any] = dict(reg.result or {})
     entries = list(state.get("entries") or [])
     changed = 0
@@ -223,7 +299,7 @@ def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
             continue
         entry["total"] = total
         entry["profit"] = round(settlement.profit("ou", entry["line"], entry["side"], entry["odd"], total, 0), 4)
-        closing = _closing_odd(db, entry)
+        closing = _closing_odd(db, entry, spec.book)
         entry["closing_odd"] = closing
         entry["clv"] = round(entry["odd"] / closing - 1, 4) if closing else None
         changed += 1
@@ -266,7 +342,7 @@ def run(db: Session, now: datetime) -> str:
     """Tarefa periódica: congela as decisões e liquida, para cada usuário que registrou o protocolo."""
     regs = db.scalars(
         select(ProtocolRegistration).where(
-            ProtocolRegistration.key == PROTOCOL_KEY, ProtocolRegistration.finished_at.is_(None)
+            ProtocolRegistration.key.in_(list(SPECS)), ProtocolRegistration.finished_at.is_(None)
         )
     ).all()
     if not regs:
@@ -278,10 +354,10 @@ def run(db: Session, now: datetime) -> str:
     return f"{frozen} jogos decididos, {settled} entradas liquidadas"
 
 
-def section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
-    reg = registration(db, user_id)
+def section(db: Session, user_id: uuid.UUID, now: datetime, spec: Spec = CARDS) -> dict[str, Any]:
+    reg = registration(db, user_id, spec)
     if reg is None:
-        return {"registered": False, "protocol": PROTOCOL}
+        return {"registered": False, "protocol": spec.protocol}
     base: dict[str, Any] = {
         "registered": True,
         "registered_at": as_utc(reg.registered_at).isoformat(),
@@ -294,11 +370,12 @@ def section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
     state = reg.result or {}
     entries = state.get("entries") or []
     done = sorted(
-        (e for e in entries if e["market"] == PRIMARY and "profit" in e), key=lambda e: (e["kickoff"], e["match_id"])
+        (e for e in entries if e["market"] == spec.primary and "profit" in e),
+        key=lambda e: (e["kickoff"], e["match_id"]),
     )
     view: dict[str, Any] = {
         "games": len(state.get("decided") or {}),
-        "pending": sum(1 for e in entries if e["market"] == PRIMARY and "profit" not in e and not e.get("void")),
+        "pending": sum(1 for e in entries if e["market"] == spec.primary and "profit" not in e and not e.get("void")),
         "collected": min(len(done), TARGET_ENTRIES),
         "corners_entries": sum(1 for e in entries if e["market"] == "corners" and "profit" in e),
         "ready": False,
@@ -311,7 +388,7 @@ def section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
     view.update(
         ready=True,
         result=evaluate(done[:TARGET_ENTRIES], complete),
-        corners=evaluate(corners, True) if corners else None,
+        corners=evaluate(corners, True) if corners and "corners" in spec.markets else None,
         frozen_at=now.isoformat(),
     )
     reg.result, reg.finished_at = {**state, "final": view}, now

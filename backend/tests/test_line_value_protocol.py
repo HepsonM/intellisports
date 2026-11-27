@@ -145,3 +145,54 @@ def test_evaluate_and_hidden_until_target(session_factory, monkeypatch):
         assert view["ready"] and view["result"]["entries"] == 300
         frozen = view["result"]
         assert lvp.section(db, user.id, NOW + timedelta(days=1))["result"] == frozen
+
+
+def test_shots_on_protocol_uses_bet365_and_snapshot_shots(session_factory):
+    from intellisports.models import LiveSnapshot
+
+    with session_factory() as db:
+        user, match = _setup(db)
+        db.add(
+            LineProjection(
+                match_id=match.id,
+                market="shots_on",
+                computed_at=NOW,
+                lam=11.0,
+                alpha=0.01,
+                league_mean=8.5,
+                referee=None,
+                referee_games=0,
+                h2h_games=0,
+                factors={},
+            )  # fmt: skip
+        )
+        early = db.get(PrematchOdds, (match.id, "api_football_early"))
+        early.prices = {**early.prices, "shots_on_books": {"bet365": {"9.5": {"over": 1.83, "under": 1.83}}}}
+        db.commit()
+        before = trial_count(db, user.id)
+        reg = lvp.register(db, user, NOW - timedelta(days=1), lvp.SHOTS)
+        assert trial_count(db, user.id) == before + 1
+        assert lvp.freeze(db, reg, NOW) == 1
+        (entry,) = reg.result["entries"]  # só chutes no gol: os cartões são do outro protocolo
+        assert entry["market"] == "shots_on" and entry["side"] == "over" and entry["odd"] == 1.83
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match.id,
+                captured_at=KICKOFF + timedelta(minutes=110),
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=1,
+                away_goals=0,
+                stats={"home": {"shots_on": 6}, "away": {"shots_on": 5}},
+            )  # fmt: skip
+        )
+        match.status = "finished"
+        db.commit()
+        assert lvp.settle(db, reg, KICKOFF + timedelta(hours=4)) == 1
+        entry = reg.result["entries"][0]
+        assert entry["total"] == 11 and entry["profit"] == pytest.approx(0.83) and entry["clv"] is None
+        view = lvp.section(db, user.id, NOW, lvp.SHOTS)
+        assert view["registered"] and view["collected"] == 1 and view["result"] is None
+        assert lvp.section(db, user.id, NOW)["registered"] is False  # o dos cartões é outro registro
