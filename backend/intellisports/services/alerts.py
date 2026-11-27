@@ -502,9 +502,44 @@ class Check:
 
 
 def card_total(snap: LiveSnapshot) -> int:
-    """Cartões mostrados no jogo até a foto: amarelos + vermelhos dos dois times. (A casa pode contar o segundo
-    amarelo de outro jeito; a liquidação usa esta mesma conta e isso fica documentado.)"""
+    """Cartões mostrados no jogo até a foto: amarelos + vermelhos dos dois times (condição das regras)."""
     return sum(int(snap.stats.get(side, {}).get(key, 0) or 0) for side in ("home", "away") for key in ("yellow", "red"))
+
+
+# Contagem da casa no mercado "Total Cards" (odds ao vivo da API-Football), medida em 26/11/2026 contra os eventos:
+# amarelo vale 1 e vermelho vale 2; o segundo amarelo aparece como um amarelo e um vermelho, e soma 3 para o jogador.
+# A linha da casa pulava 2 a cada vermelho; liquidar pela contagem simples fazia o "mais" perder quase sempre.
+CARD_POINTS = {"yellow": 1, "red": 2}
+
+
+def card_points(events: list[LiveEvent]) -> int:
+    """Total de cartões como a casa conta (amarelo 1, vermelho 2), pelos eventos do jogo."""
+    return sum(_card_value(e) for e in events)
+
+
+def _card_value(event: LiveEvent) -> int:
+    if event.type != "Card":
+        return 0
+    detail = event.detail.lower()
+    return CARD_POINTS["red"] if ("red" in detail or "second yellow" in detail) else CARD_POINTS["yellow"]
+
+
+def _card_events(db: Session, match_id: int) -> list[LiveEvent]:
+    return list(
+        db.scalars(
+            select(LiveEvent)
+            .where(LiveEvent.match_id == match_id, LiveEvent.source == "api_football", LiveEvent.type == "Card")
+            .order_by(LiveEvent.minute, LiveEvent.extra, LiveEvent.id)
+        )
+    )
+
+
+def _snapshot_card_points(snap: LiveSnapshot) -> int:
+    """Reserva quando não há eventos de cartão: amarelos + 2 × vermelhos das estatísticas."""
+    return sum(
+        int(snap.stats.get(side, {}).get("yellow", 0) or 0) + 2 * int(snap.stats.get(side, {}).get("red", 0) or 0)
+        for side in ("home", "away")
+    )
 
 
 def is_prelive(config: dict[str, object] | None) -> bool:
@@ -893,10 +928,13 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
             return alert.odd - 1.0 if winner == alert.side else -1.0
         return -1.0 if finished else None
     if alert.market == "cards_over_main" and finished and alert.line is not None:
+        events = _card_events(db, alert.match_id)
+        if events:
+            return settlement.profit("ou", alert.line, "over", alert.odd, card_points(events), 0)
         snaps = _corner_snapshots(db, alert.match_id)
         if not snaps:
             return None
-        return settlement.profit("ou", alert.line, "over", alert.odd, card_total(snaps[-1]), 0)
+        return settlement.profit("ou", alert.line, "over", alert.odd, _snapshot_card_points(snaps[-1]), 0)
     if alert.market == "corners_over_main" and finished and alert.line is not None:
         snaps = _corner_snapshots(db, alert.match_id)
         if not snaps:
@@ -1094,10 +1132,27 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
             )
             return Resolution(90, end_at, f"Fim do jogo: {total} {what}, linha {_br(alert.line)}.")
         return None
+    if alert.market == "cards_over_main" and alert.line is not None:
+        events = _card_events(db, alert.match_id)
+        running = 0
+        for e in events:
+            running += _card_value(e)
+            if running > alert.line and (e.minute, e.extra) >= (alert.minute, 0):
+                return Resolution(
+                    e.minute,
+                    as_utc(e.seen_at),
+                    f"Cartão aos {e.minute}': {running} na conta da casa (amarelo 1, vermelho 2), "
+                    f"passou da linha {_br(alert.line)}.",
+                )
+        if finished:
+            total = card_points(events) if events else (_snapshot_card_points(snaps[-1]) if snaps else 0)
+            return Resolution(
+                90, end_at, f"Fim do jogo: {total} na conta da casa (amarelo 1, vermelho 2), linha {_br(alert.line)}."
+            )
+        return None
     keys_by_market = {
         "over_main": (("goals",), "gols"),
         "corners_over_main": (("corners",), "escanteios"),
-        "cards_over_main": (("yellow", "red"), "cartões"),
     }
     if alert.market in keys_by_market and alert.line is not None:
         keys, label = keys_by_market[alert.market]

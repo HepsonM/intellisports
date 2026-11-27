@@ -281,6 +281,56 @@ def test_card_rules_use_fouls_and_cards_and_settle_by_total_cards(game):
         assert alerts.settle(db, fired[hot.id]) == pytest.approx(0.9)
 
 
+def test_cards_settle_like_the_bookmaker_counts(game):
+    """Casa: amarelo 1, vermelho 2 (segundo amarelo = amarelo + vermelho = 3). Medido em 26/11/2026."""
+    from intellisports.models import AlertEvent, LiveEvent
+
+    factory, user_id, match_id = game
+    with factory() as db:
+        r = rule(db, user_id, pressure_side="none", target="cards_over_main")
+        alert = AlertEvent(
+            rule_id=r.id, match_id=match_id, at=KICKOFF + timedelta(minutes=50), minute=50, home_goals=0,
+            away_goals=0, message="x", side=None, market="cards_over_main", line=4.5, odd=2.0, fair=0.48,
+        )  # fmt: skip
+        db.add(alert)
+        cards = [(20, "home", "Yellow Card"), (55, "away", "Yellow Card"), (60, "away", "Red Card")]
+        for minute, side, detail in cards:
+            db.add(
+                LiveEvent(
+                    source="api_football",
+                    match_id=match_id,
+                    minute=minute,
+                    side=side,
+                    type="Card",
+                    detail=detail,
+                    player="p",
+                    seen_at=KICKOFF + timedelta(minutes=minute),
+                )  # fmt: skip
+            )
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match_id,
+                captured_at=KICKOFF + timedelta(minutes=110),
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=0,
+                away_goals=0,
+                stats={"home": {"yellow": 1}, "away": {"yellow": 1, "red": 1}},
+            )  # fmt: skip
+        )
+        db.get(Match, match_id).status = "finished"
+        db.commit()
+        # 3 cartões mostrados, mas 4 na conta da casa: com a linha 3,5 ganharia; com 4,5 perde.
+        assert alerts.settle(db, alert) == pytest.approx(-1.0)
+        alert.line = 3.5
+        db.commit()
+        assert alerts.settle(db, alert) == pytest.approx(1.0)
+        how = alerts.resolution(db, alert)
+        assert how is not None and how.minute == 60 and "4 na conta da casa" in how.text
+
+
 def test_card_defaults_are_registered_too(game):
     factory, user_id, _ = game
     with factory() as db:
