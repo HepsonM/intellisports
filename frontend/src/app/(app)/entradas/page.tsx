@@ -413,7 +413,7 @@ function EntriesPage() {
                       <span className="font-heading text-right text-sm font-semibold tabular-nums lg:order-none lg:hidden">
                         {odd(e.odd)}
                       </span>
-                      <span className="text-muted-foreground truncate text-xs lg:text-sm lg:text-inherit">
+                      <span className="text-muted-foreground line-clamp-2 text-xs lg:text-sm lg:text-inherit">
                         {e.study_name ?? e.origin_label}
                       </span>
                       <span className="text-primary col-span-2 truncate text-sm font-semibold lg:col-span-1 lg:font-normal lg:text-inherit">
