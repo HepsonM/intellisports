@@ -690,3 +690,21 @@ Wizard com barra de progresso, progresso salvo por usuário:
     `scripts/find_duplicate_teams.py` acha duplicados pela prova dos jogos; 3 juntados (Atletico Goianiense,
     Sheffield Utd, Stoke City).
   - 514 testes no backend.
+- **27/11/2026, modelos de contagem e tela Linhas:**
+  - **Molde de contagem** (`forecasting/counts.py`): média da liga, times a favor e contra, estilo feito e sofrido,
+    árbitro (se o mercado usa) e confronto direto, só com jogos anteriores; regressão de Poisson e binomial negativa.
+    Cada mercado é uma configuração em `services/lines.py` (`MARKETS`).
+  - **Cartões** (conta da casa: amarelo 1, vermelho 2; sem cartão de técnico): ~3% melhor que a média da liga em
+    48.657 jogos fora da amostra (2019–2026), bem calibrado; o árbitro é o fator mais forte. **Escanteios** (estilo =
+    chutes): ~1,1% (Europa) e 1,5% (Brasileirão), bem calibrado. `scripts/evaluate_count_model.py --market ...`.
+    Nenhum dos dois provou valor contra a odd (exige pré-registro, soma no N).
+  - **Árbitros:** nomes unificados (sem acento; forma curta vale pelo nome completo da mesma liga). A agenda grava o
+    árbitro quando a API-Football anuncia.
+  - **Linhas da casa pré-jogo** (cartões e escanteios, por casa) gravadas na mesma requisição de odds, desde 27/11.
+  - **Tela Linhas** (`/linhas?m=cards|corners&id=`): projeção, odd justa do modelo, linha de valor (folga de +5 pts
+    e odd 1,40–5,00), escada modelo × casa, gráfico com L5/L10/L20/temporada/confronto direto, médias dos times,
+    árbitro e explicação dos fatores; responsiva. Tarefa `line_projections` a cada 6 h (migrações 0024–0025).
+  - **Pedido do usuário:** cada mercado vira um agente especialista com dados, modelo, odd justa e prova
+    pré-registrada; regras dinâmicas só por re-treino e validação em jogos novos. Próximos candidatos: chutes no 1º
+    tempo (verificar histórico por tempo) e uma tela "Odds de valor".
+  - 523 testes no backend.
