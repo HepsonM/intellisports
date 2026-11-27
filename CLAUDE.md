@@ -739,3 +739,13 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Copas nas Linhas:** jogo de competição sem histórico próprio usa como média a das ligas nacionais dos dois
     times (`counts.build_rows`, `Row.league_from`); time sem liga conhecida fica de fora. 82 de 82 jogos da semana
     projetados (antes 79).
+- **27/11/2026, revisão do modelo de escanteios** (`scripts/explore_corners_model.py`, walk-forward 2019–2026,
+  48.656 jogos fora da amostra; construção do modelo, sem teste de valor):
+  - **Total de escanteios no teto:** médias por mando e mercado (força relativa e chance de mais de 2,5 gols, odd
+    de pré-fechamento sem margem) levam o ganho sobre a média da liga de 1,1% para só 1,3%. O total fica como está.
+  - **Escanteios de cada time são bem mais previsíveis:** mandante 5,8% (times e mando) e 8,4% com o mercado;
+    visitante 5,5% e 7,9%. A força relativa pesa muito aqui. A API-Football tem os mercados (escanteios do
+    mandante e do visitante, handicap asiático de escanteios, "quem tem mais escanteios"; 5–6 casas).
+  - **Próximo, se o usuário aprovar:** modelo por time (λ do mandante e do visitante) nas Linhas, com os mercados
+    por time e o handicap (diferença de duas Poisson). A força relativa vem do próprio mercado, então valor contra a
+    casa continua improvável e exige pré-registro.
