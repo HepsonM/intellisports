@@ -72,6 +72,15 @@ def show(user: UserDep, db: DbDep) -> ObservationView:
     return _view(db, obs_service.get(db, user.id))
 
 
+@router.get("/progress")
+def progress(user: UserDep, db: DbDep) -> list[dict[str, Any]]:
+    """Andamento de cada protocolo para o Painel (sem resultado; ele só aparece na regra de parada)."""
+    obs = obs_service.get(db, user.id)
+    if obs is None:
+        return []
+    return obs_service.progress(obs_service.report(db, obs, datetime.now(UTC)))
+
+
 @router.post("/start")
 def start(user: UserDep, db: DbDep) -> ObservationView:
     try:

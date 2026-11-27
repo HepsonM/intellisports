@@ -368,3 +368,29 @@ def test_ah_lines_are_kept_in_a_small_file(tmp_path):
     (tmp_path / "markets.json").unlink()  # a lista grande não é mais necessária
     assert collection.oddspapi_ah_lines("sem-chave", tmp_path) == first
     assert first["1068"].handicap == -0.5
+
+
+def test_progress_lists_registered_protocols_without_results():
+    rep = {
+        "days_elapsed": 3,
+        "days_total": 91,
+        "final": False,
+        "pressure_v2": {"registered": True, "qualified": 77, "target": 500, "games": 38, "protocol_hash": "747f552bxx"},
+        "early_corners": {"registered": True, "calibration_games": 6, "calibration_target": 100, "test_games": 0},
+        "line_value": {"registered": True, "collected": 0, "target": 300, "games": 5, "pending": 1, "result": None},
+        "line_value_shots": {"registered": False},
+    }
+    items = {i["key"]: i for i in observation.progress(rep)}
+    assert set(items) == {"observation", "pressure_v2", "early_corners", "line_value"}
+    assert (items["pressure_v2"]["done"], items["pressure_v2"]["target"], items["pressure_v2"]["code"]) == (
+        77,
+        500,
+        "747f552b",
+    )
+    assert items["early_corners"]["unit"] == "jogos de calibração"
+    assert "1 aguardando resultado" in items["line_value"]["detail"]
+    assert all("result" not in i for i in items.values())  # nada de resultado no Painel
+
+
+def test_api_progress(client, auth_headers):
+    assert client.get("/api/observation/progress", headers=auth_headers).json() == []

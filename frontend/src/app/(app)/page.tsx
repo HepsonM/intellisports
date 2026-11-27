@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { FixturesCard } from "@/components/fixtures-card";
 import { useBankroll } from "@/components/kill-switch";
+import { ProtocolsCard } from "@/components/protocols-card";
 import { Callout } from "@/components/patterns/callout";
 import { StatusPill } from "@/components/patterns/status-pill";
 import { EmptyState, ErrorState } from "@/components/states";
@@ -217,7 +218,9 @@ function VerdictCard() {
         <Callout tone="honest" title="Até agora, nenhum valor provado.">
           Elo, Dixon-Coles e o meta-modelo erram mais que a <Term id="odd-fechamento">odd de fechamento</Term> sem{" "}
           <Term id="margem">margem</Term>; o contexto da tabela não se repetiu; as 4 regras pré-live foram reprovadas em
-          10 temporadas. As regras ao vivo ainda estão juntando amostra. O que não prova valor fica desligado.
+          10 temporadas; as regras de alerta ao vivo foram desligadas por não terem critério de valor. Os modelos de
+          cartões, chutes no gol e escanteios por time estão em teste pré-registrado. O que não prova valor fica
+          desligado.
         </Callout>
         <SeeAll href="/avaliacao">Ver os testes</SeeAll>
       </CardContent>
@@ -309,6 +312,7 @@ export default function DashboardPage() {
         <LiveNow />
         <RecentEntries />
       </div>
+      <ProtocolsCard />
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <FixturesCard />

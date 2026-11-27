@@ -689,3 +689,76 @@ def finish(db: Session, obs: Observation, now: datetime) -> dict[str, Any]:
     )
     db.commit()
     return final
+
+
+def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
+    """Andamento de cada protocolo, sem resultado: quanto falta para a regra de parada (para o Painel).
+
+    Só números de coleta (jogos, gols qualificados, entradas): o resultado continua escondido até a regra de parada,
+    como manda o pré-registro.
+    """
+    out: list[dict[str, Any]] = []
+
+    def add(key: str, name: str, done: int, target: int, unit: str, tab: str, section: dict[str, Any] | None,
+            detail: str = "") -> None:  # fmt: skip
+        sec = section or {}
+        out.append(
+            {
+                "key": key,
+                "name": name,
+                "done": min(done, target),
+                "target": target,
+                "unit": unit,
+                "detail": detail,
+                "href": f"/observacao?aba={tab}",
+                "registered_at": sec.get("registered_at"),
+                "code": (sec.get("protocol_hash") or "")[:8] or None,
+                "ready": bool(sec.get("ready")),
+            }
+        )
+
+    out.append(
+        {
+            "key": "observation",
+            "name": "Observação no papel (apostas e palpites)",
+            "done": int(rep.get("days_elapsed") or 0),
+            "target": int(rep.get("days_total") or 91),
+            "unit": "dias",
+            "detail": "relatório final só depois da data mínima",
+            "href": "/observacao?aba=apostas",
+            "registered_at": None,
+            "code": None,
+            "ready": bool(rep.get("final")),
+        }
+    )
+    pv2 = rep.get("pressure_v2") or {}
+    if pv2.get("registered"):
+        add("pressure_v2", "A pressão prevê o próximo gol? (v2)", int(pv2.get("qualified") or 0),
+            int(pv2.get("target") or 500), "gols qualificados", "pressao", pv2,
+            f"{pv2.get('games', 0)} jogos acompanhados")  # fmt: skip
+    po = rep.get("pressure_odds") or {}
+    if po.get("registered"):
+        games = f"{po.get('games', 0)} jogos processados"
+        add("pressure_odds", "Pressão contra a odd ao vivo do próximo gol", int(po.get("collected") or 0),
+            int(po.get("target") or 300), "entradas", "pressao", po, games)  # fmt: skip
+    ec = rep.get("early_corners") or {}
+    if ec.get("registered"):
+        calib, calib_target = int(ec.get("calibration_games") or 0), int(ec.get("calibration_target") or 100)
+        if calib < calib_target:
+            add("early_corners", "Escanteio nos 10 primeiros minutos (calibração)", calib, calib_target,
+                "jogos de calibração", "escanteios", ec, "sem apostas até fechar a calibração")  # fmt: skip
+        else:
+            add("early_corners", "Escanteio nos 10 primeiros minutos", int(ec.get("test_games") or 0),
+                int(ec.get("test_target") or 300), "jogos de teste", "escanteios", ec)  # fmt: skip
+    for key, name in (
+        ("line_value", "Valor dos cartões contra a Pinnacle"),
+        ("line_value_shots", "Valor dos chutes no gol contra a Bet365"),
+        ("line_value_team_corners", "Valor dos escanteios por time contra a Pinnacle"),
+    ):
+        sec = rep.get(key) or {}
+        if sec.get("registered"):
+            pending = int(sec.get("pending") or 0)
+            detail = f"{sec.get('games', 0)} jogos decididos" + (f", {pending} aguardando resultado" if pending else "")
+            add(key, name, int(sec.get("collected") or 0), int(sec.get("target") or 300), "entradas", "linhas", sec,
+                detail)  # fmt: skip
+    return out
