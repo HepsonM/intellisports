@@ -303,6 +303,7 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
     card_books: dict[str, dict[str, dict[str, float]]] = {}
     corner_books: dict[str, dict[str, dict[str, float]]] = {}
     shots_on_books: dict[str, dict[str, dict[str, float]]] = {}
+    team_corner_books: dict[str, dict[str, dict[str, dict[str, float]]]] = {"home": {}, "away": {}}
     for book in books:
         bets = {str(b.get("name")): b.get("values") or [] for b in book.get("bets") or []}
         winner = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get("Match Winner", [])}
@@ -325,6 +326,10 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
         shots_on_lines = _over_under_lines(bets.get(SHOTS_ON_BET, []))
         if shots_on_lines:
             shots_on_books[name] = shots_on_lines
+        for side, bet in (("home", HOME_CORNERS_BET), ("away", AWAY_CORNERS_BET)):
+            side_lines = _over_under_lines(bets.get(bet, []))
+            if side_lines:
+                team_corner_books[side][name] = side_lines
         if name == "pinnacle":  # linhas de escanteios da casa afiada: referência para estimar o ritmo de escanteios
             for key, bet in (("corners_lines", CORNERS_BET), ("corners_ht_lines", "Total Corners (1st Half)")):
                 lines = _over_under_lines(bets.get(bet, []))
@@ -355,10 +360,15 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
         prices_out["corners_books"] = corner_books
     if shots_on_books:
         prices_out["shots_on_books"] = shots_on_books
+    for side, by_book in team_corner_books.items():
+        if by_book:
+            prices_out[f"{side}_corners_books"] = by_book
     return (len(collected["1x2"]) if average else 0), prices_out
 
 
 CORNERS_BET = "Corners Over Under"  # linhas de escanteios por casa (a Pinnacle também fica em pinnacle.corners_lines)
+HOME_CORNERS_BET = "Home Corners Over/Under"  # escanteios do mandante, por casa (conferido em 27/11/2026)
+AWAY_CORNERS_BET = "Away Corners Over/Under"
 SHOTS_ON_BET = "Total ShotOnGoal"  # chutes no gol no jogo (quase só Bet365), conferido em 27/11/2026
 CARDS_BET = "Cards Over/Under"  # linhas de cartões pré-jogo (Pinnacle, Bet365, Betano...), conferido em 27/11/2026
 EARLY_CORNERS_BET = "Corners. total between 0 and 10m"  # mais/menos 0,5 escanteio nos 10 primeiros minutos

@@ -660,3 +660,20 @@ def test_parse_odds_keeps_shots_on_target_lines():
     )
     _, prices = live_feed.parse_odds(body)
     assert prices["shots_on_books"] == {"bet365": {"9.5": {"over": 1.83, "under": 1.83}}}
+
+
+def test_parse_odds_keeps_team_corner_lines():
+    body = odds_body()
+    body[0]["bookmakers"][1]["bets"] += [
+        {
+            "name": "Home Corners Over/Under",
+            "values": [{"value": "Over 5.5", "odd": "1.8"}, {"value": "Under 5.5", "odd": "1.91"}],
+        },
+        {
+            "name": "Away Corners Over/Under",
+            "values": [{"value": "Over 3.5", "odd": "1.67"}, {"value": "Under 3.5", "odd": "2.1"}],
+        },
+    ]
+    _, prices = live_feed.parse_odds(body)
+    assert prices["home_corners_books"] == {"bet365": {"5.5": {"over": 1.8, "under": 1.91}}}
+    assert prices["away_corners_books"]["bet365"]["3.5"]["under"] == 2.1

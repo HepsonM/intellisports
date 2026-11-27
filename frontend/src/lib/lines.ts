@@ -1,11 +1,13 @@
 /** Tela Linhas: projeção do modelo de cartões, histórico dos times, árbitro e preço da casa (estudo). */
 
-export type MarketKey = "cards" | "corners" | "shots_on";
+export type MarketKey = "cards" | "corners" | "shots_on" | "home_corners" | "away_corners";
 
 export const MARKETS: { key: MarketKey; label: string; unit: string }[] = [
   { key: "cards", label: "Cartões no jogo", unit: "cartões" },
   { key: "corners", label: "Escanteios no jogo", unit: "escanteios" },
   { key: "shots_on", label: "Chutes no gol no jogo", unit: "chutes no gol" },
+  { key: "home_corners", label: "Escanteios do mandante", unit: "escanteios do mandante" },
+  { key: "away_corners", label: "Escanteios do visitante", unit: "escanteios do visitante" },
 ];
 
 export type LadderRow = {
@@ -93,6 +95,8 @@ export type LinesDetail = {
   unit: string;
   aux_label: [string, string];
   uses_referee: boolean;
+  side: "home" | "away" | null;
+  series_roles: { home: "for" | "against" | null; away: "for" | "against" | null };
   match_id: number;
   kickoff: string;
   league: string;

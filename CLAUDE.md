@@ -749,3 +749,11 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Próximo, se o usuário aprovar:** modelo por time (λ do mandante e do visitante) nas Linhas, com os mercados
     por time e o handicap (diferença de duas Poisson). A força relativa vem do próprio mercado, então valor contra a
     casa continua improvável e exige pré-registro.
+- **27/11/2026, escanteios por time nas Linhas** (`forecasting/team_counts.py`, `scripts/evaluate_team_corners.py`):
+  um modelo por lado (média de mando da liga, time a favor, adversário contra, chutes, médias por mando, força
+  relativa e jogo aberto pelo mercado sem margem: pré-fechamento da média das casas no histórico, odds antecipadas
+  nos jogos futuros). Walk-forward 2019–2026: mandante 8,7% e visitante 8,0% melhor que a média de mando, bem
+  calibrado. Mercados "Escanteios do mandante/visitante" nas Linhas e Odds de valor, com o preço "Home/Away
+  Corners Over/Under" por casa. A força relativa vem do próprio mercado: valor contra a casa exige pré-registro.
+  Projeção lê o histórico uma vez, como tuplas leves (pico de 554 → 427 MB; o coletor tem 768 MB).
+  Handicap asiático e "quem tem mais escanteios" (diferença das duas contagens) ficam para depois. 537 testes.

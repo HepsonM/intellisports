@@ -78,9 +78,9 @@ def test_project_view_team_and_referee_stats(session_factory):
             )  # fmt: skip
         )
         db.commit()
-        assert (
-            lines.project(db, NOW)
-            == "1 jogos; projetados cartões: 1, escanteios: 1, chutes no gol: 0 (histórico insuficiente)"
+        assert lines.project(db, NOW) == (
+            "1 jogos; projetados cartões: 1, escanteios: 1, chutes no gol: 0 (histórico insuficiente), "
+            "escanteios do mandante: 1, escanteios do visitante: 1"
         )
         proj = db.get(LineProjection, (upcoming.id, "cards"))
         assert proj is not None and proj.referee == "Bruno Arleu" and 3.0 < proj.lam < 6.0
@@ -124,3 +124,41 @@ def test_value_on_the_under_side_and_picks():
 def test_api_value_board(client, auth_headers):
     response = client.get("/api/lines/value/board", headers=auth_headers)
     assert response.status_code == 200 and response.json() == []
+
+
+def test_team_corners_view_uses_each_team_side(session_factory):
+    with session_factory() as db:
+        home, away = Team(country="England", name="A"), Team(country="England", name="B")
+        db.add_all([home, away])
+        db.flush()
+        _games(db, home, away)
+        upcoming = Match(
+            league="EPL", season="2026/27", kickoff_utc=NOW + timedelta(hours=8), home_team_id=home.id,
+            away_team_id=away.id, status="scheduled", source="football_data_org",
+        )  # fmt: skip
+        db.add(upcoming)
+        db.flush()
+        db.add(
+            PrematchOdds(
+                match_id=upcoming.id,
+                source="api_football_early",
+                captured_at=NOW,
+                books=3,
+                prices={
+                    "market_avg": {
+                        "1x2": {"home": 1.5, "draw": 4.0, "away": 7.0},
+                        "ou2.5": {"over": 1.8, "under": 2.0},
+                    },
+                    "home_corners_books": {"bet365": {"4.5": {"over": 1.8, "under": 1.9}}},
+                },
+            )  # fmt: skip
+        )
+        db.commit()
+        lines.project(db, NOW)
+        view = lines.view(db, lines.MARKETS["home_corners"], upcoming.id)
+        assert view is not None and view["side"] == "home" and view["book"] == "bet365"
+        assert view["series_roles"] == {"home": "for", "away": "against"}
+        assert all(g["total"] == 5 for g in view["series"]["home"])  # o mandante fez 5 em cada jogo
+        assert all(g["total"] == 5 for g in view["series"]["away"])  # e o visitante (sempre fora) cedeu 5
+        assert any("favorito" in f["label"] for f in view["factors"])
+        assert lines.view(db, lines.MARKETS["away_corners"], upcoming.id)["series_roles"]["away"] == "for"

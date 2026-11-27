@@ -18,11 +18,11 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import numpy as np
-from sqlalchemy import or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from intellisports.forecasting import counts
-from intellisports.models import LineProjection, Match, PrematchOdds, Team, as_utc
+from intellisports.forecasting import counts, team_counts
+from intellisports.models import LineProjection, Match, OddsQuote, PrematchOdds, Team, as_utc
 from intellisports.services import odds_math
 from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES
 
@@ -39,19 +39,19 @@ def card_points(yellow: int, red: int) -> int:
     return yellow + 2 * red
 
 
-def _cards(m: Match) -> tuple[int, int] | None:
+def _cards(m: Any) -> tuple[int, int] | None:
     if None in (m.home_yellow, m.away_yellow, m.home_red, m.away_red):
         return None
     return card_points(m.home_yellow or 0, m.home_red or 0), card_points(m.away_yellow or 0, m.away_red or 0)
 
 
-def _corners(m: Match) -> tuple[int, int] | None:
+def _corners(m: Any) -> tuple[int, int] | None:
     if m.home_corners is None or m.away_corners is None:
         return None
     return m.home_corners, m.away_corners
 
 
-def _shots_on(m: Match) -> tuple[int, int] | None:
+def _shots_on(m: Any) -> tuple[int, int] | None:
     if m.home_shots_on_target is None or m.away_shots_on_target is None:
         return None
     return m.home_shots_on_target, m.away_shots_on_target
@@ -62,7 +62,7 @@ class Market:
     key: str
     name: str  # "Cartões no jogo"
     unit: str  # "cartões"
-    count: Callable[[Match], tuple[int, int] | None]
+    count: Callable[[Any], tuple[int, int] | None]
     aux: str  # nome do fator de estilo (fouls, shots)
     aux_columns: tuple[str, str]
     referee: bool
@@ -70,6 +70,7 @@ class Market:
     lines: tuple[float, ...]
     texts: dict[str, tuple[str, str]]  # fator → (texto se acima da média, texto se abaixo)
     aux_label: tuple[str, str]  # ("Faltas feitas", "Faltas sofridas")
+    side: str | None = None  # mercado de um time só (escanteios do mandante ou do visitante)
 
     @property
     def features(self) -> tuple[str, ...]:
@@ -134,10 +135,56 @@ MARKETS: dict[str, Market] = {
 }
 
 
-def load_games(db: Session, market: Market) -> list[counts.CountGame]:
+TEAM_TEXTS = {
+    "for": ("{t} ganha mais escanteios", "{t} ganha menos escanteios"),
+    "opp_against": ("{o} cede mais escanteios", "{o} cede menos escanteios"),
+    "aux": ("{t} chuta mais", "{t} chuta menos"),
+    "opp_aux_drawn": ("{o} deixa chutar mais", "{o} deixa chutar menos"),
+    "venue_for": ("{t} ganha mais escanteios neste mando", "{t} ganha menos escanteios neste mando"),
+    "venue_opp_against": ("{o} cede mais escanteios neste mando", "{o} cede menos escanteios neste mando"),
+    "sup": ("O mercado vê {t} como favorito", "O mercado vê {t} como azarão"),
+    "open": ("O mercado espera jogo aberto", "O mercado espera jogo fechado"),
+}
+for _side, _name, _lines in (
+    ("home", "Escanteios do mandante", (2.5, 3.5, 4.5, 5.5, 6.5, 7.5)),
+    ("away", "Escanteios do visitante", (1.5, 2.5, 3.5, 4.5, 5.5, 6.5)),
+):
+    MARKETS[f"{_side}_corners"] = Market(
+        key=f"{_side}_corners",
+        name=_name,
+        unit=_name[0].lower() + _name[1:],
+        count=_corners,
+        aux="shots",
+        aux_columns=("home_shots", "away_shots"),
+        referee=False,
+        book_key=f"{_side}_corners_books",
+        lines=_lines,
+        texts=TEAM_TEXTS,
+        aux_label=("Chutes feitos", "Chutes sofridos"),
+        side=_side,
+    )
+
+
+HISTORY_COLUMNS = (
+    "id", "league", "kickoff_utc", "home_team_id", "away_team_id", "referee", "home_yellow", "away_yellow",
+    "home_red", "away_red", "home_corners", "away_corners", "home_shots", "away_shots", "home_shots_on_target",
+    "away_shots_on_target", "home_fouls", "away_fouls",
+)  # fmt: skip
+
+
+def finished_matches(db: Session) -> list[Any]:
+    """Jogos encerrados como tuplas leves só com as colunas dos modelos, lidos uma vez por projeção.
+
+    Os objetos completos de ~110 mil jogos, lidos por mercado, passavam do limite de memória do coletor.
+    """
+    columns = [getattr(Match, c) for c in HISTORY_COLUMNS]
+    return list(db.execute(select(*columns).where(Match.status == "finished")))
+
+
+def load_games(db: Session, market: Market, matches: list[Any] | None = None) -> list[counts.CountGame]:
     """Jogos encerrados com a contagem do mercado para os dois times."""
     out = []
-    for m in db.scalars(select(Match).where(Match.status == "finished")):
+    for m in matches if matches is not None else finished_matches(db):
         n = market.count(m)
         if n is None:
             continue
@@ -178,7 +225,10 @@ def project(db: Session, now: datetime) -> str:
     if not upcoming:
         return "nenhum jogo nos próximos 7 dias"
     parts = []
+    history = finished_matches(db)
     for market in MARKETS.values():
+        if market.side is not None:
+            continue  # por time: abaixo, as duas metades juntas
         pending = [
             counts.CountGame(
                 m.id,
@@ -194,7 +244,7 @@ def project(db: Session, now: datetime) -> str:
             )  # fmt: skip
             for m in upcoming
         ]
-        rows = counts.build_rows([*load_games(db, market), *pending], market.aux, market.referee)
+        rows = counts.build_rows([*load_games(db, market, history), *pending], market.aux, market.referee)
         train = [r for r in rows if not r.game.pending]
         if len(train) < 10:
             parts.append(f"{market.unit}: 0 (histórico insuficiente)")
@@ -222,7 +272,96 @@ def project(db: Session, now: datetime) -> str:
             done += 1
         db.commit()
         parts.append(f"{market.unit}: {done}")
+    parts.extend(_project_teams(db, now, upcoming, PoissonRegressor, history))
+    del history
     return f"{len(upcoming)} jogos; projetados " + ", ".join(parts)
+
+
+def history_market_features(db: Session) -> dict[int, team_counts.MarketFeatures]:
+    """Força relativa e jogo aberto do histórico: pré-fechamento da média das casas (senão, o fechamento).
+
+    Agregado no banco (uma linha por jogo): trazer as ~800 mil cotações para o Python estourava a memória do coletor.
+    """
+    columns = []
+    for phase in ("pre_closing", "closing"):
+        for market, selection in (("1x2", "home"), ("1x2", "draw"), ("1x2", "away"), ("ou", "over"), ("ou", "under")):
+            cond = (OddsQuote.phase == phase) & (OddsQuote.market == market) & (OddsQuote.selection == selection)
+            columns.append(func.max(case((cond, OddsQuote.price))))
+    query = (
+        select(OddsQuote.match_id, *columns)
+        .where(
+            OddsQuote.bookmaker == "market_avg",
+            or_(OddsQuote.market == "1x2", (OddsQuote.market == "ou") & (OddsQuote.line == 2.5)),
+        )
+        .group_by(OddsQuote.match_id)
+    )
+    out: dict[int, team_counts.MarketFeatures] = {}
+    for match_id, *prices in db.execute(query):
+        pre, close = prices[:5], prices[5:]
+        chosen = pre if any(v is not None for v in pre) else close
+        x12 = dict(zip(("home", "draw", "away"), chosen[:3], strict=True))
+        ou = dict(zip(("over", "under"), chosen[3:], strict=True))
+        out[match_id] = team_counts.market_features(
+            {k: v for k, v in x12.items() if v is not None}, {k: v for k, v in ou.items() if v is not None}
+        )
+    return out
+
+
+def upcoming_market_features(db: Session, match_ids: list[int]) -> dict[int, team_counts.MarketFeatures]:
+    """Dos jogos futuros: a foto de odds mais recente (1 h antes ou antecipada), média das casas."""
+    out: dict[int, team_counts.MarketFeatures] = {}
+    for match_id in match_ids:
+        found = [db.get(PrematchOdds, (match_id, source)) for source in PRICE_SOURCES]
+        rows = [r for r in found if r is not None and (r.prices or {}).get("market_avg")]
+        if not rows:
+            continue
+        avg = max(rows, key=lambda r: as_utc(r.captured_at)).prices["market_avg"]
+        out[match_id] = team_counts.market_features(avg.get("1x2"), avg.get("ou2.5"))
+    return out
+
+
+def _project_teams(
+    db: Session, now: datetime, upcoming: list[Match], regressor: Any, history: list[Any] | None = None
+) -> list[str]:
+    """Escanteios do mandante e do visitante: um modelo por lado, com a força relativa do mercado."""
+    corners = MARKETS["corners"]
+    pending = [
+        counts.CountGame(
+            m.id, m.league, as_utc(m.kickoff_utc).date(), m.home_team_id, m.away_team_id, -1, -1, None, None, None
+        )
+        for m in upcoming
+    ]
+    feats = history_market_features(db)
+    feats.update(upcoming_market_features(db, [m.id for m in upcoming]))
+    rows = team_counts.build_rows([*load_games(db, corners, history), *pending], feats)
+    parts = []
+    for side in team_counts.SIDES:
+        market = MARKETS[f"{side}_corners"]
+        train = [r for r in rows if r.side == side and not r.game.pending]
+        if len(train) < 10:
+            parts.append(f"{market.unit}: 0 (histórico insuficiente)")
+            continue
+        x = np.array(team_counts.matrix(train))
+        y = np.array([r.target for r in train], dtype=float)
+        model = regressor(alpha=1e-4, max_iter=800).fit(x, y)
+        alpha = dispersion(y, model.predict(x))
+        weights = dict(zip(team_counts.FEATURES, (float(c) for c in model.coef_), strict=True))
+        done = 0
+        for row in rows:
+            if row.side != side or not row.game.pending:
+                continue
+            lam = float(model.predict(np.array(team_counts.matrix([row])))[0])
+            proj = db.get(LineProjection, (row.game.match_id, market.key)) or LineProjection(
+                match_id=row.game.match_id, market=market.key
+            )
+            proj.computed_at, proj.lam, proj.alpha, proj.league_mean = now, lam, alpha, row.league_mean
+            proj.referee, proj.referee_games, proj.h2h_games = None, 0, 0
+            proj.factors = {f: {"x": round(row.x[f], 4), "w": round(weights[f], 4)} for f in team_counts.FEATURES}
+            db.merge(proj)
+            done += 1
+        db.commit()
+        parts.append(f"{market.unit}: {done}")
+    return parts
 
 
 def _br(x: float, d: int = 1) -> str:
@@ -396,6 +535,10 @@ def factors(proj: LineProjection, market: Market, home: str, away: str) -> list[
             )
         elif name == "h2h":
             label = f"Confronto direto ({proj.h2h_games} jogos)" if proj.h2h_games else "Confronto direto (sem jogos)"
+        elif market.side is not None:
+            me, opp = (home, away) if market.side == "home" else (away, home)
+            up, down = market.texts[name]
+            label = (up if f["x"] >= 0 else down).format(t=me, o=opp)
         else:
             side, rest = name.split("_", 1)
             kind = "aux_drawn" if rest.endswith("_drawn") else ("aux" if rest == market.aux else rest)
@@ -426,7 +569,10 @@ def _team_games(db: Session, team_id: int, before: datetime, market: Market, lim
     return out
 
 
-def _series(db: Session, team_id: int, before: datetime, market: Market) -> list[dict[str, Any]]:
+def _series(
+    db: Session, team_id: int, before: datetime, market: Market, role: str | None = None
+) -> list[dict[str, Any]]:
+    """Jogos recentes do time. `role`: "for" (o que o time fez), "against" (o que cedeu) ou None (o total)."""
     games = _team_games(db, team_id, before, market, SERIES_GAMES)
     names = {
         t.id: t.name
@@ -445,7 +591,11 @@ def _series(db: Session, team_id: int, before: datetime, market: Market) -> list
                 "home": is_home,
                 "season": m.season,
                 "league": m.league,
-                "total": n[0] + n[1],
+                "total": (
+                    (n[0] if is_home else n[1])
+                    if role == "for"
+                    else ((n[1] if is_home else n[0]) if role == "against" else n[0] + n[1])
+                ),
                 "mine": n[0] if is_home else n[1],
                 "score": f"{m.home_goals}-{m.away_goals}",
             }
@@ -469,12 +619,14 @@ def _h2h(db: Session, match: Match, market: Market) -> list[dict[str, Any]]:
         n = market.count(m)
         if n is None:
             continue
+        focus = None if market.side is None else (match.home_team_id if market.side == "home" else match.away_team_id)
+        total = n[0] + n[1] if focus is None else (n[0] if m.home_team_id == focus else n[1])
         out.append(
             {
                 "date": as_utc(m.kickoff_utc).date().isoformat(),
                 "home": m.home_team_id == match.home_team_id,
                 "score": f"{m.home_goals}-{m.away_goals}",
-                "total": n[0] + n[1],
+                "total": total,
             }
         )
     return out[:H2H_GAMES]
@@ -614,6 +766,13 @@ def upcoming(db: Session, market: Market, now: datetime) -> list[dict[str, Any]]
     return out
 
 
+def _role(market: Market, team_side: str) -> str | None:
+    """No mercado de um time: a série do próprio time é o que ele fez; a do adversário, o que ele cedeu."""
+    if market.side is None:
+        return None
+    return "for" if team_side == market.side else "against"
+
+
 def view(db: Session, market: Market, match_id: int) -> dict[str, Any] | None:
     match = db.get(Match, match_id)
     proj = db.get(LineProjection, (match_id, market.key))
@@ -632,6 +791,8 @@ def view(db: Session, market: Market, match_id: int) -> dict[str, Any] | None:
         "unit": market.unit,
         "aux_label": list(market.aux_label),
         "uses_referee": market.referee,
+        "side": market.side,
+        "series_roles": {"home": _role(market, "home"), "away": _role(market, "away")},
         "match_id": match.id,
         "kickoff": as_utc(match.kickoff_utc).isoformat(),
         "league": match.league,
@@ -649,8 +810,8 @@ def view(db: Session, market: Market, match_id: int) -> dict[str, Any] | None:
         },
         "factors": factors(proj, market, home.name, away.name),
         "series": {
-            "home": _series(db, home.id, match.kickoff_utc, market),
-            "away": _series(db, away.id, match.kickoff_utc, market),
+            "home": _series(db, home.id, match.kickoff_utc, market, _role(market, "home")),
+            "away": _series(db, away.id, match.kickoff_utc, market, _role(market, "away")),
             "h2h": _h2h(db, match, market),
         },
         "book": ref,

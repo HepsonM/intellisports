@@ -93,6 +93,18 @@ export function LineDetail({ data }: { data: LinesDetail }) {
   const value = data.value_line;
   const book = data.book ? (BOOK_NAMES[data.book] ?? data.book) : null;
 
+  const role = win === "H2H" ? null : data.series_roles?.[scope];
+  const seriesCaption =
+    data.market === "cards"
+      ? "Cartões no jogo (amarelo 1, vermelho 2)"
+      : win === "H2H" && data.side
+        ? `Escanteios do ${data.side === "home" ? data.home.name : data.away.name} nos confrontos`
+        : role === "for"
+          ? `Escanteios que o ${teamName} fez em cada jogo`
+          : role === "against"
+            ? `Escanteios que o ${teamName} cedeu em cada jogo`
+            : data.market_name;
+
   const linePanel = (
     <Panel>
       <Label>Linha</Label>
@@ -328,9 +340,7 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                   );
                 })}
               </div>
-              <span className="text-muted-foreground text-xs">
-                {data.market === "cards" ? "Cartões no jogo (amarelo 1, vermelho 2)" : data.market_name}
-              </span>
+              <span className="text-muted-foreground text-xs">{seriesCaption}</span>
             </div>
 
             <div
