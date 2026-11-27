@@ -332,3 +332,57 @@ Decisão do usuário: só a API-Football (nenhuma fonte paga nova); índice e al
   resultado escondido até lá e congelado depois; prazo 31/05/2027. Não é independente da pressão v2.
 - **Regras não disparam sem preço** (mesmo dia, pedido do usuário): ao vivo e no replay, sem odd do mercado-alvo a
   regra espera o minuto seguinte.
+
+## 16. Regras desligadas, modelos de contagem e tela Linhas (27/11/2026)
+
+- **Diário (72 entradas decididas em 20 jogos):** acerto de 47% contra 53% que o mercado previa, ROI de −19%. Nenhuma
+  regra mostrou vantagem; o que se via era a margem das odds ao vivo (~8%). Por decisão do usuário ("gerar por gerar não
+  vai ter consistência"), **as 19 regras foram desativadas**: continuam registradas e no N; os protocolos seguem.
+- **Cartões como a casa conta:** amarelo vale 1, vermelho vale 2 (o segundo amarelo aparece como amarelo + vermelho e
+  soma 3). Cartão de técnico não conta: o evento traz o nome completo e o elenco da foto, o abreviado ("A. Galeano"),
+  então o filtro compara as palavras do nome. Medido pela linha da casa minuto a minuto (ela pulava 2 a cada vermelho).
+- **Histórico da API-Football numa tacada só** (`services/api_football_history.py`): árbitro de 12 ligas e
+  estatísticas e cartões do Brasileirão 2012–2026 (estatísticas só desde 2015). Cache em gzip
+  (`data/raw/api_football`, 16 MB): rodar de novo não gasta cota. Para no piso de 2.500 requisições do dia (o ao vivo
+  gasta ~650 num dia de Champions). Só preenche campos vazios; estatística ausente nos dois times fica vazia, não zero.
+- **Duplicados de times:** nasciam porque o coletor reconhecia times pelo nome. Agora usa primeiro o código da
+  API-Football; `scripts/find_duplicate_teams.py` acha duplicados pela prova dos jogos (data e placar). Juntados:
+  Atletico Goianiense, Sheffield Utd e Stoke City.
+- **Molde de contagem** (`forecasting/counts.py`): média da liga, times a favor e contra, estilo feito e sofrido
+  (faltas ou chutes), árbitro (nomes unificados) e confronto direto; regressão de Poisson e binomial negativa; só jogos
+  de datas anteriores. Copa sem histórico próprio usa a média das ligas nacionais dos dois times.
+- **Avaliação em walk-forward** (48.656 jogos fora da amostra, 2019–2026; `scripts/evaluate_count_model.py`), ganho
+  sobre a média da liga: cartões ~3% (árbitro é o fator mais forte), chutes no gol 2,9% (Europa), escanteios no jogo
+  1,1%. Todos bem calibrados. Revisão dos escanteios (`scripts/explore_corners_model.py`): o total fica no teto (1,3%
+  com mando e mercado), mas **os escanteios de cada time** ganham 8,7% (mandante) e 8,0% (visitante) com a força
+  relativa do mercado (`forecasting/team_counts.py`, `scripts/evaluate_team_corners.py`).
+- **Chutes no 1º tempo descartados:** a API-Football só tem estatística por tempo desde 2024/25 e não tem esse mercado.
+- **Odds antecipadas** (tarefa `early_odds`, a cada 3 h, fonte `api_football_early`): jogos das próximas 48 h, agenda de
+  3 dias. A foto de 1 h antes (protocolos e modelo ao vivo) fica intocada. Linhas por casa gravadas: cartões, escanteios,
+  chutes no gol e escanteios do mandante e do visitante.
+- **Telas:** Linhas (`/linhas?m=…&id=…`; projeção, odd justa, linha de valor no mais ou no menos, escada modelo × casa,
+  gráfico com L5/L10/L20/temporada/confronto direto, médias dos times, árbitro, explicação dos fatores) e Odds de valor
+  (`/odds-de-valor`, todos os mercados e os dois lados). "Valor" só acima de +5 pontos com odd 1,40–5,00. Painel com o
+  cartão "Protocolos em andamento" (só o andamento, nunca o resultado).
+
+## 17. Protocolos de valor das linhas (27/11/2026)
+
+Registrados pelo usuário (aba "Valor das linhas" da Observação; `services/line_value_protocol.py`; tarefa `line_value`
+a cada 15 min, sem requisição):
+
+| Protocolo | Casa | Registro (Brasília) | Código |
+|---|---|---|---|
+| Cartões no jogo | Pinnacle | 27/11 16:39 | `712fe3fc` |
+| Chutes no gol no jogo | Bet365 (única com o mercado) | 27/11 17:30 | `7a82b108` |
+| Escanteios do mandante ou do visitante | Pinnacle | 27/11 20:14 | `570135ac` |
+
+- **Regra comum:** uma entrada por jogo (nos escanteios por time, somando os dois times), a linha e o lado de maior
+  diferença entre o modelo e a casa sem margem, com +5 pontos e odd 1,40–5,00; decisão congelada até 70 minutos antes
+  do apito com a última foto antecipada; liquidação 3 h depois do apito; CLV contra a foto de 1 h antes.
+- **Amostra e critério:** 300 entradas; lucro médio > 0 (t unilateral, p < 0,05) **e** CLV médio > 0; resultado
+  escondido até lá; prazo 31/05/2027. **N de tentativas: 37.**
+- **Limitação vista nas primeiras entradas:** o CLV deu +0,0%. A foto de decisão fica de 1 a 4 h antes do apito e a de
+  "fechamento" a 1 h; nesse intervalo as casas quase não mexem nesses mercados. O lucro é o critério que decide. Um CLV
+  que meça de verdade exige outro protocolo (decidir com a odd de 24 a 48 h antes), que somaria no N.
+- **Lição:** depois de mudar o leitor de odds, reiniciar o coletor antes da coleta seguinte (a rodada das 18:25 saiu
+  sem os escanteios por time e foi refeita à mão, 50 requisições).
