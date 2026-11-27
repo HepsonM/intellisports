@@ -584,6 +584,23 @@ class LivePlayer(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class CardProjection(Base):
+    """Cartões esperados de um jogo pelo modelo de cartões (`forecasting/cards.py`), só com dados de antes do jogo.
+    Calculado pela tarefa `card_projections`; estudo, não é sinal."""
+
+    __tablename__ = "card_projections"
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lam: Mapped[float] = mapped_column(Double)  # cartões esperados (amarelo 1, vermelho 2)
+    alpha: Mapped[float] = mapped_column(Double)  # variação além da Poisson (binomial negativa)
+    league_mean: Mapped[float] = mapped_column(Double)
+    referee: Mapped[str | None] = mapped_column(String(80))
+    referee_games: Mapped[int] = mapped_column(Integer)
+    h2h_games: Mapped[int] = mapped_column(Integer)
+    factors: Mapped[dict[str, Any]] = mapped_column(JSON)  # {fator: {"x": log da razão, "w": peso}}
+
+
 class ProtocolRegistration(Base):
     """Hipótese pré-registrada depois do início da observação (ex.: pressão v2). Congelada pelo hash; o resultado,
     uma vez atingida a regra de parada, também fica congelado. Soma no N quando `protocol["counts_in_n"]`."""

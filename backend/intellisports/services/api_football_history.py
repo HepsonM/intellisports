@@ -78,14 +78,6 @@ class ListedGame:
     referee: str | None
 
 
-def clean_referee(text: Any) -> str | None:
-    """'Anthony Taylor, England' → 'Anthony Taylor'. Vazio → None."""
-    if not text:
-        return None
-    name = re.sub(r"\s+", " ", str(text).split(",")[0]).strip()
-    return name[:80] or None
-
-
 def season_param(league: League, season: str) -> int:
     """'2016/17' → 2016; '2012' → 2012 (a API usa o ano de início)."""
     return int(season.split("/")[0])
@@ -115,7 +107,7 @@ def parse_list(items: list[dict[str, Any]]) -> list[ListedGame]:
                 away_id=int(away["id"]),
                 away=str(away.get("name") or ""),
                 score=score,
-                referee=clean_referee(fixture.get("referee")),
+                referee=api_football.clean_referee(fixture.get("referee")),
             )
         )
     return out

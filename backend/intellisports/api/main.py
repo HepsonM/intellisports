@@ -18,6 +18,7 @@ from intellisports.api import (
     evaluation,
     explore,
     fixtures,
+    lines,
     live,
     notifications,
     observation,
@@ -84,6 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(notifications.router)
     app.include_router(observation.router)
     app.include_router(explore.router)
+    app.include_router(lines.router)
     return app
 
 

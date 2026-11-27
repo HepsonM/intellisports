@@ -222,7 +222,17 @@ def _create_live_only(db: Session, code: str, state: api_football.FixtureState) 
 
 
 def upsert_fixture(db: Session, code: str, state: api_football.FixtureState) -> str:
-    """Um jogo da agenda: 'known', 'linked', 'created' ou 'unlinked'. Sem commit."""
+    """Um jogo da agenda: 'known', 'linked', 'created' ou 'unlinked'. Sem commit. O árbitro, quando anunciado,
+    entra no jogo (o modelo de cartões usa)."""
+    result = _upsert_fixture(db, code, state)
+    if state.referee:
+        match = db.scalar(select(Match).where(Match.api_football_id == state.fixture_id))
+        if match is not None and match.referee is None:
+            match.referee = state.referee
+    return result
+
+
+def _upsert_fixture(db: Session, code: str, state: api_football.FixtureState) -> str:
     match = db.scalar(select(Match).where(Match.api_football_id == state.fixture_id))
     if match is not None:
         if match.league in LIVE_ONLY_LEAGUES:  # nas ligas do calendário, quem manda no horário é o calendário

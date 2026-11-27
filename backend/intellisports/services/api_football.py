@@ -97,6 +97,7 @@ class FixtureState:
     season: int = 0  # ano de início da temporada na fonte (2026 = 2026/27 na Europa)
     home_id: int = 0  # código dos times na fonte (histórico dos times de copa)
     away_id: int = 0
+    referee: str | None = None  # "Anthony Taylor" (a fonte manda "Anthony Taylor, England"); anunciado perto do jogo
 
 
 def _number(value: Any) -> float | None:
@@ -232,7 +233,16 @@ def parse_fixture(item: dict[str, Any]) -> FixtureState:
         season=int((item.get("league") or {}).get("season") or 0),
         home_id=int(home_id or 0),
         away_id=int((teams.get("away") or {}).get("id") or 0),
+        referee=clean_referee(fixture.get("referee")),
     )
+
+
+def clean_referee(text: Any) -> str | None:
+    """'Anthony Taylor, England' → 'Anthony Taylor'. Vazio → None."""
+    if not text:
+        return None
+    name = " ".join(str(text).split(",")[0].split())
+    return name[:80] or None
 
 
 def record_quota(db: Session, response: HttpResponse, now: datetime) -> None:

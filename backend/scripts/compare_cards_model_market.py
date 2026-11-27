@@ -20,12 +20,12 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evaluate_cards_model import dispersion, load  # noqa: E402
+from evaluate_cards_model import load  # noqa: E402
 
 from intellisports.config import get_settings  # noqa: E402
 from intellisports.forecasting import cards  # noqa: E402
 from intellisports.models import LiveOdds, LiveSnapshot, Match, PrematchOdds, Team  # noqa: E402
-from intellisports.services import alerts, odds_math  # noqa: E402
+from intellisports.services import alerts, card_lines, odds_math  # noqa: E402
 
 LIVE_MAX_MINUTE = 5
 
@@ -83,7 +83,7 @@ def main() -> None:
         x = np.array(cards.matrix(train, cards.FEATURES))
         y = np.array([r.game.total for r in train], dtype=float)
         model = PoissonRegressor(alpha=1e-4, max_iter=500).fit(x, y)
-        alpha = dispersion(y, model.predict(x))
+        alpha = card_lines.dispersion(y, model.predict(x))
         out = []
         print(f"{'jogo':38} {'liga':12} {'origem':17} linha  casa  modelo  λ  real")
         for match, (origin, line, over, under), total in sorted(targets, key=lambda t: t[0].kickoff_utc):

@@ -11,12 +11,12 @@ from datetime import date
 import numpy as np
 from sklearn.linear_model import PoissonRegressor
 from sklearn.metrics import mean_poisson_deviance
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from intellisports.config import get_settings
 from intellisports.forecasting import cards
-from intellisports.models import Match
+from intellisports.services import card_lines
 
 MODELS = {
     "M0 média da liga": ("league",),
@@ -38,30 +38,7 @@ LINES = (3.5, 4.5, 5.5)
 def load() -> list[cards.CardGame]:
     factory = sessionmaker(create_engine(get_settings().database_url.get_secret_value()))
     with factory() as db:
-        out = []
-        for m in db.scalars(select(Match).where(Match.status == "finished", Match.home_yellow.is_not(None))):
-            if None in (m.away_yellow, m.home_red, m.away_red):
-                continue
-            out.append(
-                cards.CardGame(
-                    m.id,
-                    m.league,
-                    m.kickoff_utc.date(),
-                    m.home_team_id,
-                    m.away_team_id,
-                    cards.card_points(m.home_yellow, m.home_red),
-                    cards.card_points(m.away_yellow, m.away_red),
-                    m.home_fouls,
-                    m.away_fouls,
-                    m.referee,
-                )  # fmt: skip
-            )
-        return out
-
-
-def dispersion(y: np.ndarray, mu: np.ndarray) -> float:
-    """α da binomial negativa pelo método dos momentos (variância = μ + α μ²)."""
-    return max(0.0, float(np.mean((y - mu) ** 2 - mu) / np.mean(mu**2)))
+        return card_lines.load_games(db)
 
 
 def main() -> None:
@@ -85,7 +62,7 @@ def main() -> None:
                 model = PoissonRegressor(alpha=1e-4, max_iter=500).fit(feats_x[train], y[train])
                 mu, mu_train = model.predict(feats_x[test]), model.predict(feats_x[train])
             preds[name][test] = mu
-            alphas[name] = dispersion(y[train], mu_train)
+            alphas[name] = card_lines.dispersion(y[train], mu_train)
     tested = ~np.isnan(preds["M0 média da liga"])
     print(f"jogos testados (2019–2026, fora da amostra): {int(tested.sum())}\n")
     print(
