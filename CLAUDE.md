@@ -708,3 +708,13 @@ Wizard com barra de progresso, progresso salvo por usuário:
     pré-registrada; regras dinâmicas só por re-treino e validação em jogos novos. Próximos candidatos: chutes no 1º
     tempo (verificar histórico por tempo) e uma tela "Odds de valor".
   - 523 testes no backend.
+- **27/11/2026, Odds de valor e odds antecipadas:**
+  - **Tela Odds de valor** (`/odds-de-valor`): cartões e escanteios de todos os jogos com preço, os dois lados de
+    cada linha, odd justa do modelo contra a casa sem margem; "valor" só acima de +5 pts com odd 1,40–5,00.
+  - **Odds antecipadas** (tarefa `early_odds`, a cada 3 h): jogos das próximas 48 h, fonte `api_football_early`
+    (a foto de 1 h antes, usada pelos protocolos e pelo modelo ao vivo, fica intocada); agenda de 3 dias; para no
+    piso de 2.500 da cota. Primeira rodada: 34 jogos, todos com odds.
+  - **Primeira leitura (não é achado):** 32 entradas "com valor", todas em cartões, com diferenças de até 14 pts
+    contra a Pinnacle, nos dois sentidos. Diferença grande contra a casa mais afiada sugere erro do modelo ou
+    critério de contagem diferente, não presente; o teste de valor precisa de pré-registro e jogos novos.
+  - 526 testes no backend.
