@@ -139,7 +139,7 @@ function Ficha({ entry, onClose }: { entry: Entry; onClose?: () => void }) {
           </span>
           <span className="text-muted-foreground text-xs">
             {entry.origin_label}
-            {entry.study_name ? `: ${entry.study_name}` : ""}
+            {entry.study_title ? `: ${entry.study_title}` : entry.study_name ? `: ${entry.study_name}` : ""}
           </span>
         </div>
         {onClose && (
@@ -371,9 +371,9 @@ function EntriesPage() {
       )}
 
       {rows.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="bg-card overflow-hidden rounded-2xl border">
-            <div className="text-muted-foreground hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_4.5rem_minmax(0,1fr)_9rem] gap-3 border-b px-4 py-2 text-[11px] lg:grid">
+            <div className="text-muted-foreground hidden grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_4rem_minmax(0,0.9fr)_8.5rem] gap-3 border-b px-4 py-2 text-[11px] lg:grid">
               <span>Jogo</span>
               <span>Origem</span>
               <span>Entrada</span>
@@ -391,7 +391,7 @@ function EntriesPage() {
                       onClick={() => setSelected(active ? null : e.id)}
                       aria-expanded={active}
                       className={cn(
-                        "grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-3 text-left lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_4.5rem_minmax(0,1fr)_9rem] lg:items-center",
+                        "grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-3 text-left lg:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_4rem_minmax(0,0.9fr)_8.5rem] lg:items-center",
                         active ? "bg-primary/10 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/50",
                       )}
                     >

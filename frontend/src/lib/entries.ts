@@ -9,6 +9,7 @@ export type Entry = {
   origin_label: string;
   study_key: string | null;
   study_name: string | null;
+  study_title?: string;
   descriptive: boolean;
   match_id: number;
   home: string;

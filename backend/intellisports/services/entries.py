@@ -25,6 +25,12 @@ BRASILIA = ZoneInfo("America/Sao_Paulo")
 ORIGINS = {"study": "Estudos", "signal": "Apostas no papel", "manual": "Palpites", "rule": "Regras antigas"}
 STATUS = {"pending": "Aguardando o fim", "settled": "Liquidada", "void": "Anulada"}
 PRESSURE_ODDS_KEY = "pressure_vs_live_odds_v1"
+STUDY_SHORT = {
+    "line_value_cards_v1": "Valor dos cartões",
+    "line_value_shots_on_v1": "Valor dos chutes no gol",
+    "line_value_team_corners_v1": "Valor dos escanteios por time",
+    PRESSURE_ODDS_KEY: "Pressão × odd ao vivo",
+}
 BET_SELECTIONS = {"home": "Mandante", "draw": "Empate", "away": "Visitante", "over": "Mais", "under": "Menos"}
 BET_MARKETS = {"1x2": "Resultado", "ou": "Gols", "ah": "Handicap asiático"}
 
@@ -60,7 +66,8 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     regs = db.scalars(select(ProtocolRegistration).where(ProtocolRegistration.user_id == user_id)).all()
     for reg in regs:
         hidden = reg.finished_at is None
-        name = (reg.protocol or {}).get("name", reg.key)
+        name = STUDY_SHORT.get(reg.key, (reg.protocol or {}).get("name", reg.key))
+        title = (reg.protocol or {}).get("name", name)
         state = reg.result or {}
         if reg.key in lvp.SPECS:
             spec = lvp.SPECS[reg.key]
@@ -73,6 +80,7 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                         "origin": "study",
                         "study_key": reg.key,
                         "study_name": name,
+                        "study_title": title,
                         "descriptive": not spec.counts(e["market"]),
                         "match_id": e["match_id"],
                         "market": e["market"],
@@ -102,6 +110,7 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                         "origin": "study",
                         "study_key": reg.key,
                         "study_name": name,
+                        "study_title": title,
                         "descriptive": False,
                         "match_id": e["match_id"],
                         "market": "next_goal_side",
