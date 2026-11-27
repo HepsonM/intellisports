@@ -757,3 +757,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
   Corners Over/Under" por casa. A força relativa vem do próprio mercado: valor contra a casa exige pré-registro.
   Projeção lê o histórico uma vez, como tuplas leves (pico de 554 → 427 MB; o coletor tem 768 MB).
   Handicap asiático e "quem tem mais escanteios" (diferença das duas contagens) ficam para depois. 537 testes.
+- **27/11/2026, protocolos de valor das linhas registrados pelo usuário** (aba "Valor das linhas" da Observação,
+  `services/line_value_protocol.py`, tarefa `line_value` a cada 15 min, sem requisição):
+  - cartões contra a Pinnacle: 16:39 de Brasília, código `712fe3fc`;
+  - chutes no gol contra a Bet365: 17:30, código `7a82b108`;
+  - escanteios por time contra a Pinnacle (uma entrada por jogo somando os dois times): 20:14, código `570135ac`.
+  - **N de tentativas: 37.** Primeiras entradas: Fluminense × Cruzeiro (cartões mais 4,5 a 2,05; chutes no gol
+    mais 9,5 a 1,83) e Vila Nova × Atlético GO (chutes no gol menos 9,5 a 2,00).
+  - **Lição:** depois de mudar o leitor de odds, reiniciar o coletor antes da coleta seguinte (a rodada das 18:25 de
+    27/11 saiu sem os escanteios por time e foi refeita à mão, 50 requisições).
