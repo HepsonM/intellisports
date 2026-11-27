@@ -105,7 +105,7 @@ function LinesList({ market }: { market: MarketKey }) {
               <Link
                 key={g.match_id}
                 href={`/linhas?m=${market}&id=${g.match_id}`}
-                className="bg-card hover:border-primary/60 grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border p-3 transition-colors sm:grid-cols-[3rem_minmax(0,1fr)_7rem_10rem_8rem]"
+                className="bg-card hover:border-primary/60 grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border p-3 transition-colors sm:grid-cols-[3rem_minmax(0,1fr)_7rem_10rem_11rem]"
               >
                 <span className="text-muted-foreground text-sm tabular-nums">{hour(g.kickoff)}</span>
                 <span className="flex min-w-0 flex-col">
@@ -136,7 +136,11 @@ function LinesList({ market }: { market: MarketKey }) {
                     g.value_lines > 0 ? "border-primary text-primary" : "text-muted-foreground",
                   )}
                 >
-                  {!best ? "sem preço" : g.value_lines > 0 ? `valor ${pts(best.edge ?? 0)}` : "sem valor"}
+                  {!best
+                    ? "sem preço"
+                    : g.value_lines > 0
+                      ? `valor ${best.side === "over" ? "mais" : "menos"} ${br(best.line)} ${pts(best.edge)}`
+                      : "sem valor"}
                 </span>
               </Link>
             );

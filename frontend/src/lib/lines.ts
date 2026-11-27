@@ -11,11 +11,25 @@ export type LadderRow = {
   line: number;
   model: number;
   fair_odd: number | null;
+  fair_odd_under: number | null;
+  value_under: boolean;
   over: number | null;
   under: number | null;
   fair: number | null;
   margin: number | null;
   edge: number | null;
+  value: boolean;
+};
+
+/** Uma entrada (linha e lado) com preço: a "linha de valor" é a de maior diferença, no mais ou no menos. */
+export type Pick = {
+  line: number;
+  side: "over" | "under";
+  odd: number | null;
+  model: number;
+  fair_odd: number | null;
+  market_prob: number;
+  edge: number;
   value: boolean;
 };
 
@@ -34,7 +48,7 @@ export type LinesSummary = {
   book: string | null;
   price_at: string | null;
   main_line: LadderRow | null;
-  value_line: LadderRow | null;
+  value_line: Pick | null;
   value_lines: number;
 };
 
@@ -94,7 +108,7 @@ export type LinesDetail = {
   price_at: string | null;
   books: string[];
   ladder: LadderRow[];
-  value_line: LadderRow | null;
+  value_line: Pick | null;
   referee_stats: RefereeStats | null;
   team_stats: {
     home: { last20: TeamAverages; season: TeamAverages };

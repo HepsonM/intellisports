@@ -56,7 +56,10 @@ export function LineDetail({ data }: { data: LinesDetail }) {
   const nearest = [...data.ladder].sort(
     (a, b) => Math.abs(a.line - data.projection.lam) - Math.abs(b.line - data.projection.lam),
   )[0];
-  const start = data.value_line ?? priced.find((r) => r.line === nearest.line) ?? nearest;
+  const start =
+    (data.value_line && data.ladder.find((r) => r.line === data.value_line?.line)) ??
+    priced.find((r) => r.line === nearest.line) ??
+    nearest;
   const [lineValue, setLine] = useState<number>(start.line);
   const [scope, setScope] = useState<Scope>("away");
   const [win, setWin] = useState<Win>("L10");
@@ -200,11 +203,11 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                 )}
               >
                 <span className="font-heading text-lg font-bold">
-                  Mais de {br(value.line)} a {br(value.over ?? 0, 2)}
+                  {value.side === "over" ? "Mais" : "Menos"} de {br(value.line)} a {br(value.odd ?? 0, 2)}
                 </span>
                 <span className="text-muted-foreground text-xs">
                   Modelo {pct(value.model)} (odd justa {br(value.fair_odd ?? 0, 2)}) × casa sem margem{" "}
-                  {pct(value.fair ?? 0)} ({pts(value.edge ?? 0)})
+                  {pct(value.market_prob)} ({pts(value.edge)})
                 </span>
                 <span className={cn("text-xs font-semibold", value.value ? "text-primary" : "text-muted-foreground")}>
                   {value.value
@@ -238,8 +241,15 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                   <span>+{br(r.line)}</span>
                   <span>{pct(r.model)}</span>
                   <span>{r.fair === null ? "–" : pct(r.fair)}</span>
-                  <span className={cn("font-semibold", r.value ? "text-primary" : "text-muted-foreground")}>
-                    {r.edge === null ? "–" : br(r.edge * 100, 1)}
+                  <span
+                    className={cn("font-semibold", r.value || r.value_under ? "text-primary" : "text-muted-foreground")}
+                    title={
+                      r.edge !== null && r.edge < 0
+                        ? "Negativo: o modelo dá menos que a casa (valor seria no menos)"
+                        : undefined
+                    }
+                  >
+                    {r.edge === null ? "–" : `${br(r.edge * 100, 1)}${r.value_under ? " ↓" : ""}`}
                   </span>
                 </button>
               ))}
@@ -274,9 +284,21 @@ export function LineDetail({ data }: { data: LinesDetail }) {
             />
             <Stat
               label="Valor"
-              value={row.edge === null ? "–" : row.value ? pts(row.edge) : "Sem valor"}
-              hint={row.edge === null ? "sem preço nesta linha" : `diferença ${pts(row.edge)}; mínimo +5`}
-              tone={row.value ? "value" : "muted"}
+              value={
+                row.edge === null
+                  ? "–"
+                  : row.value
+                    ? `Mais ${pts(row.edge)}`
+                    : row.value_under
+                      ? `Menos ${pts(-row.edge)}`
+                      : "Sem valor"
+              }
+              hint={
+                row.edge === null
+                  ? "sem preço nesta linha"
+                  : `mais ${pts(row.edge)} · menos ${pts(-row.edge)}; mínimo +5`
+              }
+              tone={row.value || row.value_under ? "value" : "muted"}
             />
           </div>
 

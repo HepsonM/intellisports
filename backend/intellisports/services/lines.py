@@ -348,9 +348,10 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
 
 
 def value_line(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """A linha com a maior diferença modelo − casa (com preço); `value` diz se passa da folga e da faixa de odds."""
-    priced = [r for r in rows if r["edge"] is not None]
-    return max(priced, key=lambda r: r["edge"]) if priced else None
+    """A entrada (linha e lado, mais ou menos) com a maior diferença modelo − casa; `value` diz se passa da folga e
+    da faixa de odds. Formato de `picks`."""
+    options = picks(rows)
+    return max(options, key=lambda p: p["edge"]) if options else None
 
 
 def factors(proj: LineProjection, market: Market, home: str, away: str) -> list[dict[str, Any]]:
@@ -580,7 +581,7 @@ def upcoming(db: Session, market: Market, now: datetime) -> list[dict[str, Any]]
                 "price_at": price_time(db, match.id, market),
                 "main_line": main,
                 "value_line": value_line(rows),
-                "value_lines": sum(1 for r in rows if r["value"]),
+                "value_lines": sum(1 for p in picks(rows) if p["value"]),
             }
         )
     return out
