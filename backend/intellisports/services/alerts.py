@@ -26,7 +26,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from intellisports.evaluation import settlement
-from intellisports.models import AlertEvent, AlertRule, LiveEvent, LiveOdds, LiveSnapshot, Match, Team, as_utc
+from intellisports.models import (
+    AlertEvent,
+    AlertRule,
+    LiveEvent,
+    LiveOdds,
+    LivePlayer,
+    LiveSnapshot,
+    Match,
+    Team,
+    as_utc,
+)
 from intellisports.services import live_insights, notifications, odds_math, pressure
 
 logger = logging.getLogger("intellisports.alerts")
@@ -525,13 +535,18 @@ def _card_value(event: LiveEvent) -> int:
 
 
 def _card_events(db: Session, match_id: int) -> list[LiveEvent]:
-    return list(
+    """Cartões de jogadores do jogo. Cartão de técnico ou do banco (ex.: Thiago Carpini, técnico do Remo, em 26/11)
+    aparece nos eventos, mas não nas estatísticas do time nem na conta das casas: fica de fora quando o elenco do jogo
+    está gravado."""
+    events = list(
         db.scalars(
             select(LiveEvent)
             .where(LiveEvent.match_id == match_id, LiveEvent.source == "api_football", LiveEvent.type == "Card")
             .order_by(LiveEvent.minute, LiveEvent.extra, LiveEvent.id)
         )
     )
+    players = set(db.scalars(select(LivePlayer.name).where(LivePlayer.match_id == match_id)))
+    return [e for e in events if e.player in players] if players else events
 
 
 def _snapshot_card_points(snap: LiveSnapshot) -> int:

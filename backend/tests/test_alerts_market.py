@@ -398,3 +398,47 @@ def test_evaluate_safely_never_breaks_the_collector(game, monkeypatch):
     monkeypatch.setattr(alerts, "evaluate", broken)
     with factory() as db:
         assert alerts.evaluate_safely(db, user_id, db.get(Match, match_id), KICKOFF + timedelta(minutes=70)) == []
+
+
+def test_coach_card_is_not_counted(game):
+    """Cartão do técnico aparece nos eventos, mas a casa (e a estatística do time) não conta."""
+    from intellisports.models import AlertEvent, LiveEvent, LivePlayer
+
+    factory, user_id, match_id = game
+    with factory() as db:
+        r = rule(db, user_id, pressure_side="none", target="cards_over_main")
+        alert = AlertEvent(
+            rule_id=r.id, match_id=match_id, at=KICKOFF + timedelta(minutes=10), minute=10, home_goals=0,
+            away_goals=0, message="x", side=None, market="cards_over_main", line=1.5, odd=2.0, fair=0.48,
+        )  # fmt: skip
+        db.add(alert)
+        for minute, who in [(20, "Jogador A"), (71, "Técnico B")]:
+            db.add(
+                LiveEvent(
+                    source="api_football",
+                    match_id=match_id,
+                    minute=minute,
+                    side="away",
+                    type="Card",
+                    detail="Yellow Card",
+                    player=who,
+                    seen_at=KICKOFF + timedelta(minutes=minute),
+                )  # fmt: skip
+            )
+        db.add(LivePlayer(match_id=match_id, player_id=1, side="away", name="Jogador A"))
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match_id,
+                captured_at=KICKOFF + timedelta(minutes=110),
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=0,
+                away_goals=0,
+                stats={"home": {}, "away": {"yellow": 1}},
+            )  # fmt: skip
+        )
+        db.get(Match, match_id).status = "finished"
+        db.commit()
+        assert alerts.settle(db, alert) == pytest.approx(-1.0)  # 1 cartão de jogador: não passou de 1,5
