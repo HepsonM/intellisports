@@ -19,6 +19,12 @@ def _market(key: str) -> Market:
     return market
 
 
+@router.get("/value/board")
+def value_board(db: DbDep, _: UserDep) -> list[dict[str, Any]]:
+    """Odds de valor: entradas com preço (cartões e escanteios, os dois lados), da maior diferença para a menor."""
+    return lines.value_board(db, datetime.now(UTC), min_edge=0.0)
+
+
 @router.get("/{market}")
 def upcoming(market: str, db: DbDep, _: UserDep) -> list[dict[str, Any]]:
     return lines.upcoming(db, _market(market), datetime.now(UTC))

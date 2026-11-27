@@ -239,6 +239,10 @@ def ladder(
         value = bool(
             edge is not None and quote and edge >= VALUE_EDGE and ODDS_RANGE[0] <= quote["over"] <= ODDS_RANGE[1]
         )
+        # O outro lado: o modelo abaixo da casa é valor no "menos", com as mesmas regras.
+        value_under = bool(
+            edge is not None and quote and -edge >= VALUE_EDGE and ODDS_RANGE[0] <= quote["under"] <= ODDS_RANGE[1]
+        )
         out.append(
             {
                 "line": line,
@@ -250,8 +254,73 @@ def ladder(
                 "margin": round(margin, 4) if margin is not None else None,
                 "edge": round(edge, 4) if edge is not None else None,
                 "value": value,
+                "fair_odd_under": round(1 / (1 - model), 2) if model < 0.99 else None,
+                "value_under": value_under,
             }
         )
+    return out
+
+
+def picks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Os dois lados de cada linha com preço: lado, odd da casa, chance do modelo e da casa, diferença."""
+    out = []
+    for r in rows:
+        if r["fair"] is None:
+            continue
+        for side in ("over", "under"):
+            model = r["model"] if side == "over" else 1 - r["model"]
+            fair = r["fair"] if side == "over" else 1 - r["fair"]
+            out.append(
+                {
+                    "line": r["line"],
+                    "side": side,
+                    "odd": r[side],
+                    "model": round(model, 4),
+                    "fair_odd": r["fair_odd"] if side == "over" else r["fair_odd_under"],
+                    "market_prob": round(fair, 4),
+                    "edge": round(model - fair, 4),
+                    "value": r["value"] if side == "over" else r["value_under"],
+                }
+            )
+    return out
+
+
+def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[str, Any]]:
+    """Todas as entradas com preço da semana, de todos os mercados, da maior diferença para a menor."""
+    out = []
+    for market in MARKETS.values():
+        for game in upcoming(db, market, now):
+            proj = db.get(LineProjection, (game["match_id"], market.key))
+            if proj is None or game["book"] is None:
+                continue
+            books = _book_lines(db, game["match_id"], market)
+            rows = ladder(proj.lam, proj.alpha, books.get(game["book"]), market.lines)
+            for pick in picks(rows):
+                if pick["edge"] < min_edge:
+                    continue
+                out.append(
+                    {
+                        **pick,
+                        "market": market.key,
+                        "market_name": market.name,
+                        "unit": market.unit,
+                        "projection": game["projection"],
+                        "book": game["book"],
+                        **{
+                            k: game[k]
+                            for k in (
+                                "match_id",
+                                "kickoff",
+                                "league_name",
+                                "home",
+                                "away",
+                                "home_api_id",
+                                "away_api_id",
+                            )
+                        },
+                    }
+                )
+    out.sort(key=lambda p: -p["edge"])
     return out
 
 

@@ -111,3 +111,26 @@ export const br = (x: number, digits = 1) =>
   x.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const pct = (x: number) => `${Math.round(x * 100)}%`;
 export const pts = (x: number) => `${x >= 0 ? "+" : "−"}${br(Math.abs(x) * 100, 1)} pts`;
+
+export type ValuePick = {
+  match_id: number;
+  kickoff: string;
+  league_name: string;
+  home: string;
+  away: string;
+  home_api_id: number | null;
+  away_api_id: number | null;
+  market: MarketKey;
+  market_name: string;
+  unit: string;
+  projection: number;
+  book: string;
+  line: number;
+  side: "over" | "under";
+  odd: number | null;
+  model: number;
+  fair_odd: number | null;
+  market_prob: number;
+  edge: number;
+  value: boolean;
+};

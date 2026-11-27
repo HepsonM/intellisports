@@ -1,4 +1,5 @@
 import {
+  BadgePercent,
   BarChart3,
   BookOpen,
   ChartColumnBig,
@@ -56,6 +57,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Análise",
     items: [
       { href: "/linhas", label: "Linhas", icon: ChartColumnBig },
+      { href: "/odds-de-valor", label: "Odds de valor", icon: BadgePercent },
       { href: "/frequencias", label: "Frequências", icon: BarChart3 },
       { href: "/observacao", label: "Observação", icon: Eye },
       { href: "/avaliacao", label: "Avaliação", icon: FlaskConical },

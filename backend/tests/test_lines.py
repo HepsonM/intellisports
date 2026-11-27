@@ -105,3 +105,19 @@ def test_api_lines_requires_login_and_404(client, auth_headers):
     assert client.get("/api/lines/cards", headers=auth_headers).json() == []
     missing = client.get("/api/lines/cards/999", headers=auth_headers)
     assert missing.status_code == 404 and missing.json()["detail"]["code"] == "projection_not_found"
+
+
+def test_value_on_the_under_side_and_picks():
+    book = {"4.5": {"over": 1.60, "under": 2.40}}  # casa: ~60% no mais
+    rows = {r["line"]: r for r in lines.ladder(3.0, 0.06, book, CARDS.lines)}
+    r = rows[4.5]
+    assert r["edge"] < -0.05 and not r["value"] and r["value_under"]  # modelo 3 cartões: valor no menos
+    sides = {p["side"]: p for p in lines.picks([r])}
+    assert sides["under"]["odd"] == 2.40 and sides["under"]["edge"] == pytest.approx(-r["edge"], abs=1e-4)
+    assert sides["under"]["model"] == pytest.approx(1 - r["model"], abs=1e-4) and sides["under"]["value"]
+    assert sides["over"]["fair_odd"] == r["fair_odd"] and sides["under"]["fair_odd"] == r["fair_odd_under"]
+
+
+def test_api_value_board(client, auth_headers):
+    response = client.get("/api/lines/value/board", headers=auth_headers)
+    assert response.status_code == 200 and response.json() == []
