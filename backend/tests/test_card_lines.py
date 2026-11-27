@@ -86,3 +86,10 @@ def test_project_view_team_and_referee_stats(session_factory):
         labels = [f["label"] for f in view["factors"]]
         assert any(label.startswith("Árbitro Bruno Arleu") for label in labels)
         assert [u["match_id"] for u in card_lines.upcoming(db, NOW)] == [upcoming.id]
+
+
+def test_api_lines_requires_login_and_404(client, auth_headers):
+    assert client.get("/api/lines/cards").status_code == 401
+    assert client.get("/api/lines/cards", headers=auth_headers).json() == []
+    missing = client.get("/api/lines/cards/999", headers=auth_headers)
+    assert missing.status_code == 404 and missing.json()["detail"]["code"] == "projection_not_found"

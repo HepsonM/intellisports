@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BookOpen,
+  ChartColumnBig,
   ClipboardCheck,
   Database,
   Eye,
@@ -54,6 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Análise",
     items: [
+      { href: "/linhas", label: "Linhas", icon: ChartColumnBig },
       { href: "/frequencias", label: "Frequências", icon: BarChart3 },
       { href: "/observacao", label: "Observação", icon: Eye },
       { href: "/avaliacao", label: "Avaliação", icon: FlaskConical },
