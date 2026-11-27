@@ -80,6 +80,46 @@ export function LineDetail({ data }: { data: LinesDetail }) {
   const value = data.value_line;
   const book = data.book ? (BOOK_NAMES[data.book] ?? data.book) : null;
 
+  const linePanel = (
+    <Panel>
+      <Label>Linha</Label>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-label="Diminuir a linha"
+          disabled={index <= 0}
+          onClick={() => setLine(data.ladder[index - 1].line)}
+          className="bg-muted flex size-11 items-center justify-center rounded-lg border disabled:opacity-40"
+        >
+          <Minus className="size-4" aria-hidden="true" />
+        </button>
+        <span className="font-heading text-primary text-2xl font-bold">Mais de {br(row.line)}</span>
+        <button
+          type="button"
+          aria-label="Aumentar a linha"
+          disabled={index >= data.ladder.length - 1}
+          onClick={() => setLine(data.ladder[index + 1].line)}
+          className="bg-muted flex size-11 items-center justify-center rounded-lg border disabled:opacity-40"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+      {row.over !== null && row.under !== null ? (
+        <span className="text-muted-foreground text-xs">
+          {book}: mais {br(row.over, 2)} · menos {br(row.under, 2)} · margem {br((row.margin ?? 0) * 100, 1)}%
+        </span>
+      ) : (
+        <span className="text-muted-foreground text-xs">Sem preço da casa nesta linha.</span>
+      )}
+      {row.fair_odd !== null && (
+        <span className="text-xs">
+          Odd justa pelo modelo: <span className="font-semibold">{br(row.fair_odd, 2)}</span>
+          {row.over !== null && (row.over > row.fair_odd ? " · a casa paga mais" : " · a casa paga menos")}
+        </span>
+      )}
+    </Panel>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <Panel>
@@ -129,45 +169,9 @@ export function LineDetail({ data }: { data: LinesDetail }) {
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)_20rem]">
-        {/* Coluna da linha: escolha, linha de valor e escada */}
-        <div className="flex flex-col gap-4">
-          <Panel>
-            <Label>Linha</Label>
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                aria-label="Diminuir a linha"
-                disabled={index <= 0}
-                onClick={() => setLine(data.ladder[index - 1].line)}
-                className="bg-muted flex size-11 items-center justify-center rounded-lg border disabled:opacity-40"
-              >
-                <Minus className="size-4" aria-hidden="true" />
-              </button>
-              <span className="font-heading text-primary text-2xl font-bold">Mais de {br(row.line)}</span>
-              <button
-                type="button"
-                aria-label="Aumentar a linha"
-                disabled={index >= data.ladder.length - 1}
-                onClick={() => setLine(data.ladder[index + 1].line)}
-                className="bg-muted flex size-11 items-center justify-center rounded-lg border disabled:opacity-40"
-              >
-                <Plus className="size-4" aria-hidden="true" />
-              </button>
-            </div>
-            {row.over !== null && row.under !== null ? (
-              <span className="text-muted-foreground text-xs">
-                {book}: mais {br(row.over, 2)} · menos {br(row.under, 2)} · margem {br((row.margin ?? 0) * 100, 1)}%
-              </span>
-            ) : (
-              <span className="text-muted-foreground text-xs">Sem preço da casa nesta linha.</span>
-            )}
-            {row.fair_odd !== null && (
-              <span className="text-xs">
-                Odd justa pelo modelo: <span className="font-semibold">{br(row.fair_odd, 2)}</span>
-                {row.over !== null && (row.over > row.fair_odd ? " · a casa paga mais" : " · a casa paga menos")}
-              </span>
-            )}
-          </Panel>
+        {/* Coluna da linha: escolha, linha de valor e escada (no celular, depois dos números e do gráfico) */}
+        <div className="order-2 flex flex-col gap-4 lg:order-none">
+          <div className="hidden lg:block">{linePanel}</div>
 
           <Panel>
             <Label>Linha de valor</Label>
@@ -230,14 +234,21 @@ export function LineDetail({ data }: { data: LinesDetail }) {
               ))}
             </div>
             <span className="text-muted-foreground text-[11px] leading-relaxed">
-              Casa = {book ?? "sem casa ainda"} sem a <Term id="margem">margem</Term>. A diferença só ganha cor acima de
-              +5 pontos e com odd entre 1,40 e 5,00.
+              {book ? (
+                <>
+                  Casa = {book}, sem a <Term id="margem">margem</Term>.
+                </>
+              ) : (
+                "Ainda sem preço da casa."
+              )}{" "}
+              A diferença só ganha cor acima de +5 pontos e com odd entre 1,40 e 5,00.
             </span>
           </Panel>
         </div>
 
-        {/* Coluna central: números, gráfico e médias */}
-        <div className="flex min-w-0 flex-col gap-4">
+        {/* Coluna central: números, gráfico e médias (no celular, primeiro) */}
+        <div className="order-1 flex min-w-0 flex-col gap-4 lg:order-none">
+          <div className="lg:hidden">{linePanel}</div>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Stat label="Projeção" value={br(lam)} hint={`${data.unit} · liga ${br(league)}`} />
             <Stat
@@ -377,43 +388,38 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                 ))}
               </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[28rem] text-sm tabular-nums">
-                <thead className="text-muted-foreground text-[11px]">
-                  <tr className="text-left">
-                    <th className="py-1 font-medium">Time</th>
-                    <th className="py-1 font-medium">Jogos</th>
-                    <th className="py-1 font-medium">{data.market === "cards" ? "Recebe" : "A favor"}</th>
-                    <th className="py-1 font-medium">{data.market === "cards" ? "Adversário recebe" : "Contra"}</th>
-                    <th className="py-1 font-medium">Total</th>
-                    <th className="py-1 font-medium">{data.aux_label[0]}</th>
-                    <th className="py-1 font-medium">{data.aux_label[1]}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(["home", "away"] as const).map((side) => {
-                    const t: TeamAverages = data.team_stats[side][avgWindow];
-                    const team = data[side];
-                    const fmt = (x: number | null) => (x === null ? "–" : br(x));
-                    return (
-                      <tr key={side} className="border-t">
-                        <td className="py-2">
-                          <span className="flex items-center gap-2">
-                            <TeamLogo apiId={team.api_id} name={team.name} size={18} />
-                            <span className="max-w-[9rem] truncate">{team.name}</span>
-                          </span>
-                        </td>
-                        <td>{t.games}</td>
-                        <td className="font-semibold">{fmt(t.for)}</td>
-                        <td>{fmt(t.against)}</td>
-                        <td>{fmt(t.total)}</td>
-                        <td>{fmt(t.aux)}</td>
-                        <td>{fmt(t.aux_drawn)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="flex flex-col gap-3">
+              {(["home", "away"] as const).map((side) => {
+                const t: TeamAverages = data.team_stats[side][avgWindow];
+                const team = data[side];
+                const fmt = (x: number | null) => (x === null ? "–" : br(x));
+                const cells: [string, number | null, boolean][] = [
+                  [data.market === "cards" ? "Recebe" : "A favor", t.for, true],
+                  [data.market === "cards" ? "Adversário recebe" : "Contra", t.against, false],
+                  ["Total no jogo", t.total, false],
+                  [data.aux_label[0], t.aux, false],
+                  [data.aux_label[1], t.aux_drawn, false],
+                ];
+                return (
+                  <div key={side} className="flex flex-col gap-2 border-t pt-3 first:border-t-0 first:pt-0">
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      <TeamLogo apiId={team.api_id} name={team.name} size={20} />
+                      <span className="truncate">{team.name}</span>
+                      <span className="text-muted-foreground text-xs font-normal">· {t.games} jogos</span>
+                    </span>
+                    <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                      {cells.map(([label, v, strong]) => (
+                        <div key={label} className="bg-muted/40 flex flex-col gap-0.5 rounded-lg p-2">
+                          <dt className="text-muted-foreground text-[11px] leading-tight">{label}</dt>
+                          <dd className={cn("font-heading text-lg tabular-nums", strong && "text-primary font-bold")}>
+                            {fmt(v)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                );
+              })}
             </div>
             <span className="text-muted-foreground text-[11px]">
               Médias por jogo, em qualquer competição do banco. Liga: {br(league)} {data.unit} por jogo.
@@ -421,8 +427,8 @@ export function LineDetail({ data }: { data: LinesDetail }) {
           </Panel>
         </div>
 
-        {/* Coluna da explicação: árbitro e por que */}
-        <div className="flex flex-col gap-4">
+        {/* Coluna da explicação: árbitro e por que (no celular, por último) */}
+        <div className="order-3 flex flex-col gap-4 lg:order-none">
           {data.uses_referee && (
             <Panel>
               <div className="flex items-center gap-2">
@@ -499,7 +505,7 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                     <span
                       className={cn(
                         "font-semibold tabular-nums",
-                        f.neutral ? "text-muted-foreground" : f.effect >= 0 ? "text-warning" : "text-away",
+                        f.neutral ? "text-muted-foreground" : f.effect >= 0 ? "text-warning" : "text-sky-400",
                       )}
                     >
                       {f.neutral ? "neutro" : `${f.effect >= 0 ? "+" : "−"}${br(Math.abs(f.effect) * 100, 1)}%`}
@@ -507,7 +513,7 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                   </div>
                   <div className="bg-muted h-1.5 overflow-hidden rounded-full">
                     <div
-                      className={cn("h-full", f.effect >= 0 ? "bg-warning" : "bg-away")}
+                      className={cn("h-full", f.effect >= 0 ? "bg-warning" : "bg-sky-400")}
                       style={{ width: `${Math.min(100, (Math.abs(f.effect) / 0.08) * 100)}%` }}
                     />
                   </div>
