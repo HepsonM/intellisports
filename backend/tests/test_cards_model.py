@@ -63,3 +63,19 @@ def test_referee_names_are_unified():
     assert names.key("EPL", "Bruno Arleu") != full  # outra liga: sem prova
     names.add("BRASILEIRAO", names.key("BRASILEIRAO", "Bruno Arleu Silva"))
     assert names.key("BRASILEIRAO", "Bruno Arleu") == ("bruno", "arleu")  # dois candidatos: não força
+
+
+def test_cup_game_uses_the_teams_domestic_leagues():
+    """Copa sem histórico próprio: a média é a das ligas nacionais dos dois times (só jogos anteriores)."""
+    games = [
+        cards.CardGame(i, "L1", D0 + timedelta(days=i), 1 + i % 10, 11 + i % 10, 2, 2, 12, 12, None) for i in range(120)
+    ]
+    games += [
+        cards.CardGame(500 + i, "L2", D0 + timedelta(days=i), 21 + i % 10, 31 + i % 10, 3, 3, 12, 12, None)
+        for i in range(120)
+    ]
+    cup = cards.CardGame(900, "UEL", D0 + timedelta(days=200), 1, 21, -1, -1, None, None, None)
+    row = next(r for r in cards.build_rows([*games, cup]) if r.game.match_id == 900)
+    assert row.league_from == ("L1", "L2") and row.league_mean == pytest.approx((4 + 6) / 2)
+    unknown = cards.CardGame(901, "UEL", D0 + timedelta(days=200), 777, 888, -1, -1, None, None, None)
+    assert all(r.game.match_id != 901 for r in cards.build_rows([*games, unknown]))  # times sem liga: fica de fora

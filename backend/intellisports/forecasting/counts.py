@@ -71,6 +71,7 @@ class Row:
     league_mean: float
     referee_games: int
     h2h_games: int
+    league_from: tuple[str, ...] = ()  # copa: ligas nacionais dos times usadas como média (vazio = a própria)
 
 
 @dataclass
@@ -123,6 +124,7 @@ def build_rows(games: list[CountGame], aux: str, referee: bool) -> list[Row]:
     referees: dict[tuple[str, ...], list[int]] = defaultdict(list)
     names = RefereeNames()
     h2h: dict[frozenset[int], deque[int]] = defaultdict(lambda: deque(maxlen=H2H_GAMES))
+    domestic: dict[int, str] = {}  # última liga com média confiável de cada time (para os jogos de copa)
     rows: list[Row] = []
     i = 0
     while i < len(games):
@@ -133,12 +135,19 @@ def build_rows(games: list[CountGame], aux: str, referee: bool) -> list[Row]:
             i += 1
         for g in same_day:
             totals = league_totals[g.league]
-            if len(totals) < MIN_LEAGUE_GAMES:
-                continue
-            mean = sum(totals) / len(totals)
+            sources: tuple[str, ...] = ()
+            if len(totals) >= MIN_LEAGUE_GAMES:
+                pools = [g.league]
+            else:
+                # Copa (Champions, Liga Europa, Libertadores...): a média é a das ligas nacionais dos dois times.
+                pools = sorted({lg for t in (g.home, g.away) if (lg := domestic.get(t))})
+                if not pools:
+                    continue
+                sources = tuple(pools)
+            mean = sum(sum(league_totals[lg]) / len(league_totals[lg]) for lg in pools) / len(pools)
             per_team = mean / 2
-            styles = league_aux[g.league]
-            aux_mean = sum(styles) / len(styles) / 2 if len(styles) >= MIN_LEAGUE_GAMES else None
+            aux_pools = [league_aux[lg] for lg in pools if len(league_aux[lg]) >= MIN_LEAGUE_GAMES]
+            aux_mean = sum(sum(a) / len(a) for a in aux_pools) / len(aux_pools) / 2 if aux_pools else None
             x: dict[str, float] = {"league": math.log(mean)}
             for side, team_id in (("home", g.home), ("away", g.away)):
                 hist = teams[team_id].games
@@ -161,13 +170,15 @@ def build_rows(games: list[CountGame], aux: str, referee: bool) -> list[Row]:
             pair = h2h[frozenset((g.home, g.away))]
             h2h_mean, h2h_n = _shrunk(pair, mean, H2H_PRIOR)
             x["h2h"] = _log_ratio(h2h_mean, mean)
-            rows.append(Row(g, x, mean, ref_n, h2h_n))
+            rows.append(Row(g, x, mean, ref_n, h2h_n, sources))
         for g in same_day:  # o dia só entra no histórico depois de todos os jogos dele
             if g.pending:
                 continue  # jogo a prever (sem resultado): ganha fatores, mas não entra no histórico
             league_totals[g.league].append(g.total)
             if g.home_aux is not None and g.away_aux is not None:
                 league_aux[g.league].append(g.home_aux + g.away_aux)
+            if len(league_totals[g.league]) >= MIN_LEAGUE_GAMES:
+                domestic[g.home] = domestic[g.away] = g.league
             teams[g.home].games.append((g.home_n, g.away_n, g.home_aux, g.away_aux))
             teams[g.away].games.append((g.away_n, g.home_n, g.away_aux, g.home_aux))
             if referee and g.referee:

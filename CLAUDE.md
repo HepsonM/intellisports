@@ -729,3 +729,13 @@ Wizard com barra de progresso, progresso salvo por usuário:
     "Total ShotOnGoal", quase só Bet365): 2,9% melhor que a média da liga na Europa e 1,8% no Brasileirão, bem
     calibrado. Sem pré-registro ainda.
   - 531 testes no backend.
+- **27/11/2026, pré-registro dos chutes no gol e copas nas Linhas:**
+  - **Registrado pelo usuário em 27/11/2026** (`line_value_shots_on_v1`, aba "Valor das linhas" da Observação):
+    mesma regra do valor dos cartões, contra a Bet365 (única casa com o mercado na fonte); resultado pelos chutes no
+    gol da última foto da API-Football. **N de tentativas: 36.** Os dois protocolos usam o mesmo código
+    (`line_value_protocol.Spec`); o dos cartões segue com o código `712fe3fc`.
+  - **Ao vivo:** desde 25/11 só 31 jogos encerrados com odds ao vivo (25 de copa) e 20 com linha de cartões ao vivo
+    (18 da Liga Europa): pouco para um modelo de cartões ao vivo. Revisitar depois de algumas rodadas.
+  - **Copas nas Linhas:** jogo de competição sem histórico próprio usa como média a das ligas nacionais dos dois
+    times (`counts.build_rows`, `Row.league_from`); time sem liga conhecida fica de fora. 82 de 82 jogos da semana
+    projetados (antes 79).
