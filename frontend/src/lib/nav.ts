@@ -10,6 +10,7 @@ import {
   GraduationCap,
   KeyRound,
   LayoutDashboard,
+  ListChecks,
   Bell,
   Newspaper,
   NotebookPen,
@@ -40,6 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/", label: "Painel", icon: LayoutDashboard },
       { href: "/ao-vivo", label: "Ao vivo", icon: Radio, badge: "live" },
+      { href: "/entradas", label: "Entradas", icon: ListChecks },
       { href: "/diario", label: "Diário de entradas", short: "Diário", icon: NotebookPen },
       { href: "/banca", label: "Banca", icon: Wallet },
       { href: "/apostas", label: "Sinais e apostas", short: "Sinais", icon: Signal },
