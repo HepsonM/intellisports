@@ -1,8 +1,16 @@
 /** Tela Linhas: projeção do modelo de cartões, histórico dos times, árbitro e preço da casa (estudo). */
 
+export type MarketKey = "cards" | "corners";
+
+export const MARKETS: { key: MarketKey; label: string; unit: string }[] = [
+  { key: "cards", label: "Cartões no jogo", unit: "cartões" },
+  { key: "corners", label: "Escanteios no jogo", unit: "escanteios" },
+];
+
 export type LadderRow = {
   line: number;
   model: number;
+  fair_odd: number | null;
   over: number | null;
   under: number | null;
   fair: number | null;
@@ -18,6 +26,8 @@ export type LinesSummary = {
   league_name: string;
   home: string;
   away: string;
+  home_api_id: number | null;
+  away_api_id: number | null;
   projection: number;
   league_mean: number;
   referee: string | null;
@@ -41,11 +51,11 @@ export type H2hGame = { date: string; home: boolean; score: string; total: numbe
 
 export type TeamAverages = {
   games: number;
-  cards: number | null;
-  opponent_cards: number | null;
+  for: number | null;
+  against: number | null;
   total: number | null;
-  fouls: number | null;
-  fouls_drawn: number | null;
+  aux: number | null;
+  aux_drawn: number | null;
 };
 
 export type RefereeStats = {
@@ -62,6 +72,11 @@ export type Factor = { key: string; label: string; effect: number; neutral: bool
 export type LinesTeam = { id: number; name: string; api_id: number | null };
 
 export type LinesDetail = {
+  market: MarketKey;
+  market_name: string;
+  unit: string;
+  aux_label: [string, string];
+  uses_referee: boolean;
   match_id: number;
   kickoff: string;
   league: string;

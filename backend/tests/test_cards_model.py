@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from intellisports.forecasting import cards
+from intellisports.forecasting import cards, counts
 
 D0 = date(2020, 1, 1)
 
@@ -32,7 +32,7 @@ def test_features_use_only_previous_days():
     ]
     changed = {r.game.match_id: r for r in cards.build_rows(future)}
     assert changed[120].x == rows[120].x and changed[120].league_mean == rows[120].league_mean
-    assert 999 not in rows and min(rows) == cards.MIN_LEAGUE_GAMES  # os 100 primeiros só formam a média da liga
+    assert 999 not in rows and min(rows) == counts.MIN_LEAGUE_GAMES  # os 100 primeiros só formam a média da liga
 
 
 def test_referee_is_shrunk_to_league_mean():

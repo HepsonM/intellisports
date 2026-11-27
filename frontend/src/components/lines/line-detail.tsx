@@ -1,13 +1,14 @@
 "use client";
 
 import { ChevronDown, Minus, Plus, Scale, Whistle } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { TeamLogo } from "@/components/explore/parts";
 import { Callout } from "@/components/patterns/callout";
 import { Term } from "@/components/term";
 import { cn } from "@/lib/utils";
-import { BOOK_NAMES, br, type LadderRow, type LinesDetail, pct, pts, type TeamAverages } from "@/lib/lines";
+import { BOOK_NAMES, br, type LadderRow, type LinesDetail, MARKETS, pct, pts, type TeamAverages } from "@/lib/lines";
 
 type Scope = "home" | "away";
 type Win = "L5" | "L10" | "L20" | "Temp" | "H2H";
@@ -39,11 +40,13 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
   );
 }
 
-/** Ficha de linha de cartões: projeção, acerto do passado sempre ao lado do preço, médias, árbitro e escada. */
+/** Ficha de linha de um mercado (cartões, escanteios): projeção, acerto do passado sempre ao lado do preço, médias, árbitro e escada. */
 export function LineDetail({ data }: { data: LinesDetail }) {
   const priced = data.ladder.filter((r) => r.fair !== null);
-  const start =
-    data.value_line ?? priced.find((r) => r.line === 4.5) ?? data.ladder.find((r) => r.line === 4.5) ?? data.ladder[0];
+  const nearest = [...data.ladder].sort(
+    (a, b) => Math.abs(a.line - data.projection.lam) - Math.abs(b.line - data.projection.lam),
+  )[0];
+  const start = data.value_line ?? priced.find((r) => r.line === nearest.line) ?? nearest;
   const [lineValue, setLine] = useState<number>(start.line);
   const [scope, setScope] = useState<Scope>("away");
   const [win, setWin] = useState<Win>("L10");
@@ -105,16 +108,19 @@ export function LineDetail({ data }: { data: LinesDetail }) {
             </div>
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Mercado">
-            <button
-              type="button"
-              aria-pressed="true"
-              className="border-primary bg-primary/10 h-9 rounded-lg border px-3 text-sm font-semibold"
-            >
-              Cartões no jogo
-            </button>
-            <button type="button" disabled className="text-muted-foreground h-9 rounded-lg border px-3 text-sm">
-              Escanteios · em breve
-            </button>
+            {MARKETS.map((m) => (
+              <Link
+                key={m.key}
+                href={`/linhas?m=${m.key}&id=${data.match_id}`}
+                aria-current={m.key === data.market ? "page" : undefined}
+                className={cn(
+                  "flex h-9 items-center rounded-lg border px-3 text-sm",
+                  m.key === data.market ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted",
+                )}
+              >
+                {m.label}
+              </Link>
+            ))}
             <button type="button" disabled className="text-muted-foreground h-9 rounded-lg border px-3 text-sm">
               Chutes 1º tempo · em breve
             </button>
@@ -155,6 +161,12 @@ export function LineDetail({ data }: { data: LinesDetail }) {
             ) : (
               <span className="text-muted-foreground text-xs">Sem preço da casa nesta linha.</span>
             )}
+            {row.fair_odd !== null && (
+              <span className="text-xs">
+                Odd justa pelo modelo: <span className="font-semibold">{br(row.fair_odd, 2)}</span>
+                {row.over !== null && (row.over > row.fair_odd ? " · a casa paga mais" : " · a casa paga menos")}
+              </span>
+            )}
           </Panel>
 
           <Panel>
@@ -176,7 +188,8 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                   Mais de {br(value.line)} a {br(value.over ?? 0, 2)}
                 </span>
                 <span className="text-muted-foreground text-xs">
-                  Modelo {pct(value.model)} × casa sem margem {pct(value.fair ?? 0)} ({pts(value.edge ?? 0)})
+                  Modelo {pct(value.model)} (odd justa {br(value.fair_odd ?? 0, 2)}) × casa sem margem{" "}
+                  {pct(value.fair ?? 0)} ({pts(value.edge ?? 0)})
                 </span>
                 <span className={cn("text-xs font-semibold", value.value ? "text-primary" : "text-muted-foreground")}>
                   {value.value
@@ -226,7 +239,7 @@ export function LineDetail({ data }: { data: LinesDetail }) {
         {/* Coluna central: números, gráfico e médias */}
         <div className="flex min-w-0 flex-col gap-4">
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Stat label="Projeção" value={br(lam)} hint={`cartões · liga ${br(league)}`} />
+            <Stat label="Projeção" value={br(lam)} hint={`${data.unit} · liga ${br(league)}`} />
             <Stat
               label="Bateu a linha"
               value={current.text}
@@ -274,13 +287,15 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                   );
                 })}
               </div>
-              <span className="text-muted-foreground text-xs">Cartões no jogo (amarelo 1, vermelho 2)</span>
+              <span className="text-muted-foreground text-xs">
+                {data.market === "cards" ? "Cartões no jogo (amarelo 1, vermelho 2)" : "Escanteios no jogo"}
+              </span>
             </div>
 
             <div
               className="relative flex h-52 items-end gap-1 border-b pl-7"
               role="img"
-              aria-label={`Cartões nos ${bars.length} jogos (${win === "H2H" ? "confronto direto" : teamName}); ${current.hit} passaram da linha ${br(row.line)}`}
+              aria-label={`${data.unit} nos ${bars.length} jogos (${win === "H2H" ? "confronto direto" : teamName}); ${current.hit} passaram da linha ${br(row.line)}`}
             >
               <div
                 className="absolute right-0 left-7 z-10 border-t-2 border-dashed border-current"
@@ -368,11 +383,11 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                   <tr className="text-left">
                     <th className="py-1 font-medium">Time</th>
                     <th className="py-1 font-medium">Jogos</th>
-                    <th className="py-1 font-medium">Recebe</th>
-                    <th className="py-1 font-medium">Adversário recebe</th>
+                    <th className="py-1 font-medium">{data.market === "cards" ? "Recebe" : "A favor"}</th>
+                    <th className="py-1 font-medium">{data.market === "cards" ? "Adversário recebe" : "Contra"}</th>
                     <th className="py-1 font-medium">Total</th>
-                    <th className="py-1 font-medium">Faltas feitas</th>
-                    <th className="py-1 font-medium">Faltas sofridas</th>
+                    <th className="py-1 font-medium">{data.aux_label[0]}</th>
+                    <th className="py-1 font-medium">{data.aux_label[1]}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -389,11 +404,11 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                           </span>
                         </td>
                         <td>{t.games}</td>
-                        <td className="font-semibold">{fmt(t.cards)}</td>
-                        <td>{fmt(t.opponent_cards)}</td>
+                        <td className="font-semibold">{fmt(t.for)}</td>
+                        <td>{fmt(t.against)}</td>
                         <td>{fmt(t.total)}</td>
-                        <td>{fmt(t.fouls)}</td>
-                        <td>{fmt(t.fouls_drawn)}</td>
+                        <td>{fmt(t.aux)}</td>
+                        <td>{fmt(t.aux_drawn)}</td>
                       </tr>
                     );
                   })}
@@ -401,58 +416,60 @@ export function LineDetail({ data }: { data: LinesDetail }) {
               </table>
             </div>
             <span className="text-muted-foreground text-[11px]">
-              Médias por jogo, em qualquer competição do banco. Liga: {br(league)} cartões por jogo.
+              Médias por jogo, em qualquer competição do banco. Liga: {br(league)} {data.unit} por jogo.
             </span>
           </Panel>
         </div>
 
         {/* Coluna da explicação: árbitro e por que */}
         <div className="flex flex-col gap-4">
-          <Panel>
-            <div className="flex items-center gap-2">
-              <Whistle className="text-muted-foreground size-4" aria-hidden="true" />
-              <Label>Árbitro</Label>
-            </div>
-            {data.referee_stats === null ? (
-              <span className="text-muted-foreground text-sm">
-                Ainda não anunciado. Quando a API-Football anunciar, ele entra na projeção na rodada seguinte (a cada 6
-                horas).
-              </span>
-            ) : (
-              <>
-                <span className="font-heading text-lg font-semibold">{data.referee_stats.name}</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-muted/40 rounded-lg p-2">
-                    <span className="text-muted-foreground block text-[11px]">Média dele</span>
-                    <span className="font-heading text-xl font-bold">
-                      {data.referee_stats.avg === null ? "–" : br(data.referee_stats.avg)}
-                    </span>
-                  </div>
-                  <div className="bg-muted/40 rounded-lg p-2">
-                    <span className="text-muted-foreground block text-[11px]">Média da liga</span>
-                    <span className="font-heading text-xl font-bold">{br(data.referee_stats.league_mean)}</span>
-                  </div>
-                </div>
-                <span className="text-muted-foreground text-xs">
-                  {data.referee_stats.games} jogos no histórico ({data.referee_stats.season_games} nesta temporada)
+          {data.uses_referee && (
+            <Panel>
+              <div className="flex items-center gap-2">
+                <Whistle className="text-muted-foreground size-4" aria-hidden="true" />
+                <Label>Árbitro</Label>
+              </div>
+              {data.referee_stats === null ? (
+                <span className="text-muted-foreground text-sm">
+                  Ainda não anunciado. Quando a API-Football anunciar, ele entra na projeção na rodada seguinte (a cada
+                  6 horas).
                 </span>
-                {data.referee_stats.last.length > 0 && (
-                  <ul className="flex flex-col gap-1 text-xs">
-                    {data.referee_stats.last.map((g, i) => (
-                      <li key={i} className="flex justify-between gap-2">
-                        <span className="text-muted-foreground truncate">
-                          {g.date.slice(8, 10)}/{g.date.slice(5, 7)} · {g.home} × {g.away}
-                        </span>
-                        <span className={cn("font-semibold tabular-nums", g.total > row.line && "text-primary")}>
-                          {g.total}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )}
-          </Panel>
+              ) : (
+                <>
+                  <span className="font-heading text-lg font-semibold">{data.referee_stats.name}</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="bg-muted/40 rounded-lg p-2">
+                      <span className="text-muted-foreground block text-[11px]">Média dele</span>
+                      <span className="font-heading text-xl font-bold">
+                        {data.referee_stats.avg === null ? "–" : br(data.referee_stats.avg)}
+                      </span>
+                    </div>
+                    <div className="bg-muted/40 rounded-lg p-2">
+                      <span className="text-muted-foreground block text-[11px]">Média da liga</span>
+                      <span className="font-heading text-xl font-bold">{br(data.referee_stats.league_mean)}</span>
+                    </div>
+                  </div>
+                  <span className="text-muted-foreground text-xs">
+                    {data.referee_stats.games} jogos no histórico ({data.referee_stats.season_games} nesta temporada)
+                  </span>
+                  {data.referee_stats.last.length > 0 && (
+                    <ul className="flex flex-col gap-1 text-xs">
+                      {data.referee_stats.last.map((g, i) => (
+                        <li key={i} className="flex justify-between gap-2">
+                          <span className="text-muted-foreground truncate">
+                            {g.date.slice(8, 10)}/{g.date.slice(5, 7)} · {g.home} × {g.away}
+                          </span>
+                          <span className={cn("font-semibold tabular-nums", g.total > row.line && "text-primary")}>
+                            {g.total}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </Panel>
+          )}
 
           <Panel>
             <button
@@ -463,7 +480,7 @@ export function LineDetail({ data }: { data: LinesDetail }) {
             >
               <span className="flex items-center gap-2">
                 <Scale className="text-muted-foreground size-4" aria-hidden="true" />
-                Por que {br(lam)} cartões?
+                Por que {br(lam)} {data.unit}?
               </span>
               <ChevronDown
                 className={cn("size-4 transition-transform lg:hidden", why && "rotate-180")}

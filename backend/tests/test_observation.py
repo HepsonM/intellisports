@@ -21,7 +21,7 @@ from intellisports.models import (
     Team,
     User,
 )
-from intellisports.services import card_lines, collection, lab, live, live_feed, observation, team_history
+from intellisports.services import collection, lab, lines, live, live_feed, observation, team_history
 from intellisports.services import football_data_org as fdorg
 from intellisports.services.http import HttpResponse
 
@@ -304,7 +304,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
     monkeypatch.setattr(lab, "run", lambda *a, **k: "nada")
     monkeypatch.setattr(team_history, "run", lambda *a, **k: "nada")
     monkeypatch.setattr(collection, "run_plan_status", lambda *a, **k: "nada")
-    monkeypatch.setattr(card_lines, "project", lambda *a, **k: "nada")
+    monkeypatch.setattr(lines, "project", lambda *a, **k: "nada")
     with factory() as db:
         assert collection.run_due(db, settings, NOW.replace(hour=7)) == [
             "calendar",
@@ -314,7 +314,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
             "lab",
             "team_history",
             "plan_status",
-            "card_projections",
+            "line_projections",
         ]
         run = db.get(JobRun, "calendar")
         assert not run.ok and run.detail == "falha da fonte: invalid_token"

@@ -5,21 +5,24 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from intellisports.models import CardProjection, Match, PrematchOdds, Team
-from intellisports.services import card_lines
+from intellisports.models import LineProjection, Match, PrematchOdds, Team
+from intellisports.services import lines
+
+CARDS = lines.MARKETS["cards"]
+CORNERS = lines.MARKETS["corners"]
 
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 
 
 def test_ladder_marks_value_only_with_edge_and_odds_range():
     book = {"4.5": {"over": 2.07, "under": 1.78}, "2.5": {"over": 1.10, "under": 7.0}}
-    rows = {r["line"]: r for r in card_lines.ladder(6.0, 0.06, book)}
+    rows = {r["line"]: r for r in lines.ladder(6.0, 0.06, book, CARDS.lines)}
     assert rows[4.5]["fair"] == pytest.approx((1 / 2.07) / (1 / 2.07 + 1 / 1.78), abs=1e-4)
     assert rows[4.5]["edge"] > 0.05 and rows[4.5]["value"]  # modelo 6 cartões contra casa ~46%
     assert rows[2.5]["edge"] is not None and not rows[2.5]["value"]  # odd 1,10: fora da faixa, nunca valor
     assert rows[6.5]["fair"] is None and not rows[6.5]["value"]  # sem preço, sem valor
-    assert card_lines.value_line(list(rows.values()))["line"] in (2.5, 4.5)
-    assert card_lines.value_line(card_lines.ladder(4.0, 0.06, None)) is None
+    assert lines.value_line(list(rows.values()))["line"] in (2.5, 4.5)
+    assert lines.value_line(lines.ladder(4.0, 0.06, None, CARDS.lines)) is None
 
 
 def _games(db, home, away, n=130):
@@ -44,6 +47,10 @@ def _games(db, home, away, n=130):
                 away_red=0,
                 home_fouls=10,
                 away_fouls=12,
+                home_corners=5,
+                away_corners=4,
+                home_shots=12,
+                away_shots=9,
                 referee="Bruno Arleu de Araujo" if i % 3 == 0 else "Outro Juiz",
             )  # fmt: skip
         )
@@ -71,25 +78,30 @@ def test_project_view_team_and_referee_stats(session_factory):
             )  # fmt: skip
         )
         db.commit()
-        assert card_lines.project(db, NOW) == "1 jogos projetados"
-        proj = db.get(CardProjection, upcoming.id)
+        assert lines.project(db, NOW) == "1 jogos; projetados cartões: 1, escanteios: 1"
+        proj = db.get(LineProjection, (upcoming.id, "cards"))
         assert proj is not None and proj.referee == "Bruno Arleu" and 3.0 < proj.lam < 6.0
 
-        view = card_lines.view(db, upcoming.id)
+        view = lines.view(db, CARDS, upcoming.id)
         assert view is not None and view["book"] == "bet365" and view["value_line"]["line"] == 4.5
         ref = view["referee_stats"]
         assert ref["games"] == len([i for i in range(130) if i % 3 == 0])  # "Bruno Arleu" = "Bruno Arleu de Araujo"
         assert ref["avg"] == pytest.approx(4.5, abs=0.1) and len(ref["last"]) == 10
         stats = view["team_stats"]["home"]
         assert stats["last20"]["games"] == 20 and stats["season"]["games"] == 15
-        assert stats["last20"]["fouls"] == 10.0 and stats["last20"]["fouls_drawn"] == 12.0
+        assert stats["last20"]["aux"] == 10.0 and stats["last20"]["aux_drawn"] == 12.0
         labels = [f["label"] for f in view["factors"]]
         assert any(label.startswith("Árbitro Bruno Arleu") for label in labels)
-        assert [u["match_id"] for u in card_lines.upcoming(db, NOW)] == [upcoming.id]
+        assert [u["match_id"] for u in lines.upcoming(db, CARDS, NOW)] == [upcoming.id]
+        corners = lines.view(db, CORNERS, upcoming.id)
+        assert corners is not None and corners["referee_stats"] is None and corners["uses_referee"] is False
+        assert corners["team_stats"]["home"]["last20"]["for"] == 5.0  # escanteios do mandante nos jogos
+        assert any("escanteios" in f["label"] for f in corners["factors"])
 
 
 def test_api_lines_requires_login_and_404(client, auth_headers):
     assert client.get("/api/lines/cards").status_code == 401
+    assert client.get("/api/lines/passes", headers=auth_headers).status_code == 404
     assert client.get("/api/lines/cards", headers=auth_headers).json() == []
     missing = client.get("/api/lines/cards/999", headers=auth_headers)
     assert missing.status_code == 404 and missing.json()["detail"]["code"] == "projection_not_found"

@@ -11,21 +11,15 @@ diferente, não valor. O teste de valor de verdade precisa de pré-registro.
 Uso: python scripts/compare_cards_model_market.py
 """
 
-import sys
-from pathlib import Path
-
 import numpy as np
 from sklearn.linear_model import PoissonRegressor
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from evaluate_cards_model import load  # noqa: E402
-
-from intellisports.config import get_settings  # noqa: E402
-from intellisports.forecasting import cards  # noqa: E402
-from intellisports.models import LiveOdds, LiveSnapshot, Match, PrematchOdds, Team  # noqa: E402
-from intellisports.services import alerts, card_lines, odds_math  # noqa: E402
+from intellisports.config import get_settings
+from intellisports.forecasting import cards
+from intellisports.models import LiveOdds, LiveSnapshot, Match, PrematchOdds, Team
+from intellisports.services import alerts, lines, odds_math
 
 LIVE_MAX_MINUTE = 5
 
@@ -56,10 +50,10 @@ def book_line(db, match: Match) -> tuple[str, float, float, float] | None:
 
 
 def main() -> None:
-    history = load()
-    known = {g.match_id for g in history}
     factory = sessionmaker(create_engine(get_settings().database_url.get_secret_value()))
     with factory() as db:
+        history = lines.load_games(db, lines.MARKETS["cards"])
+        known = {g.match_id for g in history}
         recorded = {m for (m,) in db.execute(select(LiveOdds.match_id).distinct())}
         recorded |= {m for (m,) in db.execute(select(PrematchOdds.match_id).distinct())}
         targets = []
@@ -79,11 +73,11 @@ def main() -> None:
         ]
         rows = {r.game.match_id: r for r in cards.build_rows([*history, *pending])}
         first_day = min((m.kickoff_utc.date() for m, _, _ in targets), default=None)
-        train = [r for r in rows.values() if r.game.home_cards >= 0 and first_day and r.game.day < first_day]
+        train = [r for r in rows.values() if not r.game.pending and first_day and r.game.day < first_day]
         x = np.array(cards.matrix(train, cards.FEATURES))
         y = np.array([r.game.total for r in train], dtype=float)
         model = PoissonRegressor(alpha=1e-4, max_iter=500).fit(x, y)
-        alpha = card_lines.dispersion(y, model.predict(x))
+        alpha = lines.dispersion(y, model.predict(x))
         out = []
         print(f"{'jogo':38} {'liga':12} {'origem':17} linha  casa  modelo  λ  real")
         for match, (origin, line, over, under), total in sorted(targets, key=lambda t: t[0].kickoff_utc):
