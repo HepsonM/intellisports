@@ -15,6 +15,8 @@ construção do modelo (exploratório): a prova de valor, contra a odd e com pr�
 """
 
 import math
+import re
+import unicodedata
 from collections import defaultdict, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -85,6 +87,33 @@ def _shrunk(values: Iterable[float], prior_mean: float, prior: float) -> tuple[f
     return (sum(vals) + prior * prior_mean) / (len(vals) + prior), len(vals)
 
 
+class RefereeNames:
+    """Um árbitro, um nome. A fonte escreve o mesmo árbitro de vários jeitos ("Bruno Arleu de Araujo", "Bruno Arleu
+    de Araújo", "Bruno Arleu"): sem acento e sem pontuação, e a forma curta vale pelo nome conhecido da mesma liga de
+    que ela é o começo, se houver um só."""
+
+    def __init__(self) -> None:
+        self.by_league: dict[str, set[tuple[str, ...]]] = defaultdict(set)
+
+    @staticmethod
+    def tokens(name: str) -> tuple[str, ...]:
+        text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+        return tuple(t for t in re.split(r"[^a-z]+", text) if t)
+
+    def key(self, league: str, name: str) -> tuple[str, ...]:
+        tokens = self.tokens(name)
+        known = self.by_league[league]
+        if tokens in known or len(tokens) < 2:
+            return tokens
+        related = [
+            k for k in known if min(len(k), len(tokens)) >= 2 and (k[: len(tokens)] == tokens or tokens[: len(k)] == k)
+        ]
+        return related[0] if len(related) == 1 else tokens
+
+    def add(self, league: str, key: tuple[str, ...]) -> None:
+        self.by_league[league].add(key)
+
+
 def _log_ratio(value: float, base: float) -> float:
     return math.log(max(value, 0.05) / max(base, 0.05))
 
@@ -95,7 +124,8 @@ def build_rows(games: list[CardGame]) -> list[Row]:
     league_totals: dict[str, deque[int]] = defaultdict(lambda: deque(maxlen=LEAGUE_GAMES))
     league_fouls: dict[str, deque[int]] = defaultdict(lambda: deque(maxlen=LEAGUE_GAMES))
     teams: dict[int, _Team] = defaultdict(_Team)
-    referees: dict[str, list[int]] = defaultdict(list)
+    referees: dict[tuple[str, ...], list[int]] = defaultdict(list)
+    names = RefereeNames()
     h2h: dict[frozenset[int], deque[int]] = defaultdict(lambda: deque(maxlen=H2H_GAMES))
     rows: list[Row] = []
     i = 0
@@ -127,7 +157,8 @@ def build_rows(games: list[CardGame]) -> list[Row]:
                     x[f"{side}_fouls_drawn"] = _log_ratio(drawn, foul_mean)
                 else:
                     x[f"{side}_fouls"] = x[f"{side}_fouls_drawn"] = 0.0
-            ref_mean, ref_n = _shrunk(referees[g.referee], mean, REFEREE_PRIOR) if g.referee else (mean, 0)
+            ref = names.key(g.league, g.referee) if g.referee else None
+            ref_mean, ref_n = _shrunk(referees[ref], mean, REFEREE_PRIOR) if ref else (mean, 0)
             x["referee"] = _log_ratio(ref_mean, mean)
             pair = h2h[frozenset((g.home, g.away))]
             h2h_mean, h2h_n = _shrunk(pair, mean, H2H_PRIOR)
@@ -140,7 +171,9 @@ def build_rows(games: list[CardGame]) -> list[Row]:
             teams[g.home].games.append((g.home_cards, g.away_cards, g.home_fouls, g.away_fouls))
             teams[g.away].games.append((g.away_cards, g.home_cards, g.away_fouls, g.home_fouls))
             if g.referee:
-                referees[g.referee].append(g.total)
+                ref = names.key(g.league, g.referee)
+                names.add(g.league, ref)
+                referees[ref].append(g.total)
             h2h[frozenset((g.home, g.away))].append(g.total)
     return rows
 

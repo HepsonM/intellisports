@@ -52,3 +52,14 @@ def test_over_probabilities():
     assert cards.poisson_over(4.0, 4.5) == pytest.approx(0.3712, abs=1e-4)
     assert cards.negbin_over(4.0, 0.0, 4.5) == pytest.approx(cards.poisson_over(4.0, 4.5))
     assert cards.negbin_over(4.0, 0.2, 8.5) > cards.poisson_over(4.0, 8.5)  # mais variação: cauda longe mais gorda
+
+
+def test_referee_names_are_unified():
+    names = cards.RefereeNames()
+    full = names.key("BRASILEIRAO", "Bruno Arleu de Araujo")
+    names.add("BRASILEIRAO", full)
+    assert names.key("BRASILEIRAO", "Bruno Arleu de Araújo") == full  # acento
+    assert names.key("BRASILEIRAO", "Bruno Arleu") == full  # forma curta, um só candidato
+    assert names.key("EPL", "Bruno Arleu") != full  # outra liga: sem prova
+    names.add("BRASILEIRAO", names.key("BRASILEIRAO", "Bruno Arleu Silva"))
+    assert names.key("BRASILEIRAO", "Bruno Arleu") == ("bruno", "arleu")  # dois candidatos: não força
