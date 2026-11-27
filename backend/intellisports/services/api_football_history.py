@@ -128,21 +128,30 @@ def stats_from_item(item: dict[str, Any]) -> dict[str, float | int]:
     """
     state = api_football.parse_fixture(item)
     values: dict[str, float | int] = {}
+    cards = [e for e in state.events if e.type == "Card"]
+
+    def from_events(side: str, kind: str) -> int:
+        return sum(1 for e in cards if e.side == side and kind in e.detail.lower())
+
     if state.stats.get("home") or state.stats.get("away"):
+        home, away = state.stats.get("home", {}), state.stats.get("away", {})
         for key, (home_col, away_col) in STAT_COLUMNS.items():
-            if key == "xg" and "xg" not in state.stats.get("home", {}) and "xg" not in state.stats.get("away", {}):
-                continue  # xG só existe nas temporadas recentes
+            if key not in home and key not in away:
+                # Ausente nos dois times: a fonte não mediu (ex.: faltas em parte de 2015), não é zero. Cartões
+                # ausentes nos dois saem dos eventos (jogo sem cartão tem eventos e nenhum cartão).
+                if key in ("yellow", "red") and state.events:
+                    values[home_col], values[away_col] = from_events("home", key), from_events("away", key)
+                continue
             for side, col in (("home", home_col), ("away", away_col)):
                 raw = state.stats.get(side, {}).get(key)
                 values[col] = float(raw) if key == "xg" and raw is not None else int(raw or 0)
         return values
-    cards = [e for e in state.events if e.type == "Card"]
-    if not state.events:
+    # Sem estatísticas (2012–2014): cartões só se os eventos trazem algum cartão. Nesses anos a fonte lista gols e
+    # substituições sem cartões; gravar zero aí seria inventar jogos limpos.
+    if not cards:
         return values
     for side in ("home", "away"):
-        mine = [e for e in cards if e.side == side]
-        values[f"{side}_yellow"] = sum(1 for e in mine if "yellow" in e.detail.lower())
-        values[f"{side}_red"] = sum(1 for e in mine if "red" in e.detail.lower())
+        values[f"{side}_yellow"], values[f"{side}_red"] = from_events(side, "yellow"), from_events(side, "red")
     return values
 
 

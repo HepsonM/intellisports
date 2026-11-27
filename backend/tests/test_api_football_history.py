@@ -47,7 +47,8 @@ def test_parse_list_keeps_finished_and_cleans_referee():
 def test_stats_missing_field_is_zero_and_events_only_give_cards():
     full = h.stats_from_item(_stats(1, {"Corner Kicks": 7, "Fouls": 14, "Yellow Cards": 3}, {"Fouls": 11}))
     assert full["home_corners"] == 7 and full["away_corners"] == 0 and full["away_yellow"] == 0
-    assert full["home_red"] == 0 and "home_xg" not in full
+    assert "home_red" not in full and "home_xg" not in full  # ausente nos dois e sem eventos: não mediu
+    assert "home_fouls" in full and full["away_fouls"] == 11
     events = [
         {"time": {"elapsed": 30}, "team": {"id": 1}, "type": "Card", "detail": "Yellow Card", "player": {"name": "a"}},
         {"time": {"elapsed": 60}, "team": {"id": 2}, "type": "Card", "detail": "Red Card", "player": {"name": "b"}},
@@ -55,6 +56,16 @@ def test_stats_missing_field_is_zero_and_events_only_give_cards():
     old = h.stats_from_item(_stats(2, {}, {}, events))
     assert old == {"home_yellow": 1, "home_red": 0, "away_yellow": 0, "away_red": 1}
     assert h.stats_from_item(_stats(3, {}, {})) == {}  # nada: não inventa zero
+    goal = {
+        "time": {"elapsed": 10},
+        "team": {"id": 1},
+        "type": "Goal",
+        "detail": "Normal Goal",
+        "player": {"name": "c"},
+    }
+    assert h.stats_from_item(_stats(4, {}, {}, [goal])) == {}  # eventos sem cartões (2012–2014): não é jogo limpo
+    no_fouls = h.stats_from_item(_stats(5, {"Corner Kicks": 3}, {"Corner Kicks": 2}, [goal]))
+    assert "home_fouls" not in no_fouls and no_fouls["home_yellow"] == 0  # cartões pelos eventos
 
 
 def test_fill_empty_never_overwrites():
