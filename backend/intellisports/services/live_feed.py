@@ -302,6 +302,7 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
     pinnacle: dict[str, Any] = {}
     card_books: dict[str, dict[str, dict[str, float]]] = {}
     corner_books: dict[str, dict[str, dict[str, float]]] = {}
+    shots_on_books: dict[str, dict[str, dict[str, float]]] = {}
     for book in books:
         bets = {str(b.get("name")): b.get("values") or [] for b in book.get("bets") or []}
         winner = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get("Match Winner", [])}
@@ -321,6 +322,9 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
         corner_lines = _over_under_lines(bets.get(CORNERS_BET, []))
         if corner_lines:
             corner_books[name] = corner_lines
+        shots_on_lines = _over_under_lines(bets.get(SHOTS_ON_BET, []))
+        if shots_on_lines:
+            shots_on_books[name] = shots_on_lines
         if name == "pinnacle":  # linhas de escanteios da casa afiada: referência para estimar o ritmo de escanteios
             for key, bet in (("corners_lines", CORNERS_BET), ("corners_ht_lines", "Total Corners (1st Half)")):
                 lines = _over_under_lines(bets.get(bet, []))
@@ -349,10 +353,13 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
         prices_out["cards_lines"] = card_books
     if corner_books:
         prices_out["corners_books"] = corner_books
+    if shots_on_books:
+        prices_out["shots_on_books"] = shots_on_books
     return (len(collected["1x2"]) if average else 0), prices_out
 
 
 CORNERS_BET = "Corners Over Under"  # linhas de escanteios por casa (a Pinnacle também fica em pinnacle.corners_lines)
+SHOTS_ON_BET = "Total ShotOnGoal"  # chutes no gol no jogo (quase só Bet365), conferido em 27/11/2026
 CARDS_BET = "Cards Over/Under"  # linhas de cartões pré-jogo (Pinnacle, Bet365, Betano...), conferido em 27/11/2026
 EARLY_CORNERS_BET = "Corners. total between 0 and 10m"  # mais/menos 0,5 escanteio nos 10 primeiros minutos
 

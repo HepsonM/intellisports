@@ -18,9 +18,9 @@ const ABOUT = (
   <>
     Para cada jogo dos próximos 7 dias, um modelo por mercado estima quantos eventos saem, só com jogos anteriores.
     Cartões (amarelo vale 1, vermelho vale 2, como as casas contam): times, faltas, árbitro e confronto direto.
-    Escanteios: times, chutes feitos e sofridos e confronto direto. A taxa de acerto do passado aparece sempre ao lado
-    do preço da casa: valor só existe quando o modelo passa do mercado sem margem por pelo menos 5 pontos. O modelo
-    ainda não provou valor contra a odd; é estudo, não sinal.
+    Escanteios e chutes no gol: times, chutes feitos e sofridos e confronto direto. A taxa de acerto do passado aparece
+    sempre ao lado do preço da casa: valor só existe quando o modelo passa do mercado sem margem por pelo menos 5
+    pontos. O modelo ainda não provou valor contra a odd; é estudo, não sinal.
   </>
 );
 
@@ -175,7 +175,7 @@ function Detail({ id, market }: { id: string; market: MarketKey }) {
 function LinesPage() {
   const params = useSearchParams();
   const id = params.get("id");
-  const market: MarketKey = params.get("m") === "corners" ? "corners" : "cards";
+  const market: MarketKey = MARKETS.find((m) => m.key === params.get("m"))?.key ?? "cards";
   return id ? <Detail id={id} market={market} /> : <LinesList market={market} />;
 }
 

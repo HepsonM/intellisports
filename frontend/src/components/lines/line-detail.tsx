@@ -175,9 +175,6 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                 {m.label}
               </Link>
             ))}
-            <button type="button" disabled className="text-muted-foreground h-9 rounded-lg border px-3 text-sm">
-              Chutes 1º tempo · em breve
-            </button>
           </div>
         </div>
       </Panel>
@@ -332,7 +329,7 @@ export function LineDetail({ data }: { data: LinesDetail }) {
                 })}
               </div>
               <span className="text-muted-foreground text-xs">
-                {data.market === "cards" ? "Cartões no jogo (amarelo 1, vermelho 2)" : "Escanteios no jogo"}
+                {data.market === "cards" ? "Cartões no jogo (amarelo 1, vermelho 2)" : data.market_name}
               </span>
             </div>
 

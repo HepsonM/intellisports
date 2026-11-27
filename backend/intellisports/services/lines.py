@@ -51,6 +51,12 @@ def _corners(m: Match) -> tuple[int, int] | None:
     return m.home_corners, m.away_corners
 
 
+def _shots_on(m: Match) -> tuple[int, int] | None:
+    if m.home_shots_on_target is None or m.away_shots_on_target is None:
+        return None
+    return m.home_shots_on_target, m.away_shots_on_target
+
+
 @dataclass(frozen=True)
 class Market:
     key: str
@@ -102,6 +108,24 @@ MARKETS: dict[str, Market] = {
         texts={
             "for": ("{t} ganha mais escanteios", "{t} ganha menos escanteios"),
             "against": ("{t} cede mais escanteios", "{t} cede menos escanteios"),
+            "aux": ("{t} chuta mais", "{t} chuta menos"),
+            "aux_drawn": ("{t} deixa chutar mais", "{t} deixa chutar menos"),
+        },
+        aux_label=("Chutes feitos", "Chutes sofridos"),
+    ),
+    "shots_on": Market(
+        key="shots_on",
+        name="Chutes no gol no jogo",
+        unit="chutes no gol",
+        count=_shots_on,
+        aux="shots",
+        aux_columns=("home_shots", "away_shots"),
+        referee=False,
+        book_key="shots_on_books",
+        lines=(5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5),
+        texts={
+            "for": ("{t} acerta mais o gol", "{t} acerta menos o gol"),
+            "against": ("{t} sofre mais chutes no gol", "{t} sofre menos chutes no gol"),
             "aux": ("{t} chuta mais", "{t} chuta menos"),
             "aux_drawn": ("{t} deixa chutar mais", "{t} deixa chutar menos"),
         },
@@ -172,6 +196,9 @@ def project(db: Session, now: datetime) -> str:
         ]
         rows = counts.build_rows([*load_games(db, market), *pending], market.aux, market.referee)
         train = [r for r in rows if not r.game.pending]
+        if len(train) < 10:
+            parts.append(f"{market.unit}: 0 (histórico insuficiente)")
+            continue
         feats = market.features
         x = np.array(counts.matrix(train, feats))
         y = np.array([r.game.total for r in train], dtype=float)

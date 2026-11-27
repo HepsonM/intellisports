@@ -648,3 +648,15 @@ def test_early_odds_separate_source_refresh_and_quota_floor(world):
         assert live_feed.run_early_odds(db, settings, later + timedelta(hours=3), api, sleep=lambda s: None).startswith(
             "0 de 1"
         )
+
+
+def test_parse_odds_keeps_shots_on_target_lines():
+    body = odds_body()
+    body[0]["bookmakers"][1]["bets"].append(
+        {
+            "name": "Total ShotOnGoal",
+            "values": [{"value": "Over 9.5", "odd": "1.83"}, {"value": "Under 9.5", "odd": "1.83"}],
+        }
+    )
+    _, prices = live_feed.parse_odds(body)
+    assert prices["shots_on_books"] == {"bet365": {"9.5": {"over": 1.83, "under": 1.83}}}

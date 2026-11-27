@@ -78,7 +78,10 @@ def test_project_view_team_and_referee_stats(session_factory):
             )  # fmt: skip
         )
         db.commit()
-        assert lines.project(db, NOW) == "1 jogos; projetados cartões: 1, escanteios: 1"
+        assert (
+            lines.project(db, NOW)
+            == "1 jogos; projetados cartões: 1, escanteios: 1, chutes no gol: 0 (histórico insuficiente)"
+        )
         proj = db.get(LineProjection, (upcoming.id, "cards"))
         assert proj is not None and proj.referee == "Bruno Arleu" and 3.0 < proj.lam < 6.0
 

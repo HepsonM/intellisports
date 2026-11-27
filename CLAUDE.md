@@ -718,3 +718,14 @@ Wizard com barra de progresso, progresso salvo por usuário:
     contra a Pinnacle, nos dois sentidos. Diferença grande contra a casa mais afiada sugere erro do modelo ou
     critério de contagem diferente, não presente; o teste de valor precisa de pré-registro e jogos novos.
   - 526 testes no backend.
+- **27/11/2026, pré-registro do valor dos cartões e chutes no gol:**
+  - **Registrado pelo usuário em 27/11/2026, 16:39 de Brasília** (código `712fe3fc`, `services/line_value_protocol.py`,
+    aba "Valor dos cartões" da Observação). **N de tentativas: 35.** Só Pinnacle; uma entrada por jogo (maior
+    diferença com +5 pts e odd 1,40–5,00), decisão congelada na foto antecipada até 70 min antes (tarefa
+    `line_value`, a cada 15 min, sem requisição); liquidação pela conta da casa; CLV contra a foto de 1 h antes;
+    300 entradas; aprovação: lucro médio > 0 (p < 0,05) e CLV médio > 0; prazo 31/05/2027. Escanteios só descritivos.
+  - **Chutes no 1º tempo descartados por agora:** a API-Football só tem estatística por tempo desde 2024/25 e não
+    tem mercado desse tipo nas odds. **Chutes no gol no jogo** entram como 3º mercado da tela Linhas (preço
+    "Total ShotOnGoal", quase só Bet365): 2,9% melhor que a média da liga na Europa e 1,8% no Brasileirão, bem
+    calibrado. Sem pré-registro ainda.
+  - 531 testes no backend.

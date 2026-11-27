@@ -1,10 +1,11 @@
 /** Tela Linhas: projeção do modelo de cartões, histórico dos times, árbitro e preço da casa (estudo). */
 
-export type MarketKey = "cards" | "corners";
+export type MarketKey = "cards" | "corners" | "shots_on";
 
 export const MARKETS: { key: MarketKey; label: string; unit: string }[] = [
   { key: "cards", label: "Cartões no jogo", unit: "cartões" },
   { key: "corners", label: "Escanteios no jogo", unit: "escanteios" },
+  { key: "shots_on", label: "Chutes no gol no jogo", unit: "chutes no gol" },
 ];
 
 export type LadderRow = {
