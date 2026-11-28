@@ -534,3 +534,21 @@ retorno com margem de erro (95%), acerto contra a chance da casa, CLV, maior que
 pequena" abaixo de 50 entradas; "ainda pode ser sorte" quando a margem cruza o zero). Liderar não gera sinal. Os estudos
 aparecem com o saldo à mostra por decisão do usuário: desvio anotado em cada estudo; tamanho fixo e critério inalterados.
 As famílias de gols e resultado do Diário e das Múltiplas trazem a marca "reprovado no histórico" (modelo 4).
+
+## 23. Especialistas de modelagem e a casa lenta contra a Pinnacle (28/11/2026)
+
+Relatórios dos especialistas (pré-live e ao vivo) no scratchpad da sessão; resumo:
+- **Ao vivo:** 61 jogos com fotos por minuto (58 com odds ao vivo). Margem ao vivo: próximo gol 10,9%, 1x2 6,7%,
+  mais/menos na linha principal 4,1%, escanteios 7,6%, cartões 7,9%. A odd ao vivo explica 85–97% com força pré-jogo,
+  placar e relógio; pressão, chutes e escanteios não mostraram valor; único sinal a pré-registrar: xG dos últimos 10 min
+  no "mais". **O Poisson ao vivo atual tem viés** (ritmo de gols uniforme: "menos" com valor em 41 de 41 jogos).
+- **Pré-live:** forma, confronto direto, descanso e tabela não acrescentam ao fechamento. O único efeito consistente
+  da exploração (2016/17–2022/23) foi a casa lenta contra a Pinnacle.
+
+**Estratégia 4 (casa lenta contra a Pinnacle)**, pré-registrada em `backend/trials/estrategia_4_casa_lenta_pinnacle.json`
+e rodada só nas temporadas reservadas 2023/24–2025/26 (15 ligas): melhor odd entre Bet365, William Hill, BetVictor e
+Bwin 2% acima da chance justa da Pinnacle de sexta. **Reprovada só no Sharpe deflacionado** (0,10 × 0,95, com N = 40):
+603 apostas, **CLV +1,77% contra o fechamento da Pinnacle (p < 10⁻⁷, 65% das apostas com CLV positivo)**, ROI +5,6%
+(IC −7,1% a +19,1%), 2 de 3 temporadas positivas, odd média 3,63. É o primeiro componente que vence o fechamento da
+Pinnacle fora da amostra. Pela regra, não vira sinal; segue como estudo daqui para frente, em todos os mercados.
+**N de tentativas: 40.**
