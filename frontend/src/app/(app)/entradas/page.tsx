@@ -91,10 +91,14 @@ function StatusBadge({ entry }: { entry: Entry }) {
 }
 
 function Ficha({ entry, onClose }: { entry: Entry; onClose?: () => void }) {
-  const gameHref =
+  const linesHref =
     entry.market && LINE_MARKETS.has(entry.market)
       ? `/linhas?m=${entry.market}&id=${entry.match_id}`
       : `/linhas?m=cards&id=${entry.match_id}`;
+  // Jogo em andamento ou encerrado (ou entrada decidida ao vivo): o que interessa é o acompanhamento do jogo;
+  // a tela Linhas é a análise de antes do apito.
+  const started = entry.minute !== null || entry.match_status === "live" || entry.match_status === "finished";
+  const liveHref = `/ao-vivo?jogo=${entry.match_id}`;
   const rows: [string, React.ReactNode][] = [
     [
       "Decisão",
@@ -170,13 +174,21 @@ function Ficha({ entry, onClose }: { entry: Entry; onClose?: () => void }) {
           placar parcial.
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Link
-          href={gameHref}
-          className="border-primary bg-primary/10 flex h-10 flex-1 items-center justify-center rounded-lg border text-sm font-semibold"
+          href={started ? liveHref : linesHref}
+          className="border-primary bg-primary/10 flex h-10 flex-1 items-center justify-center rounded-lg border px-3 text-sm font-semibold"
         >
-          Abrir o jogo
+          {started ? "Ver o jogo" : "Análise pré-jogo"}
         </Link>
+        {started && (
+          <Link
+            href={linesHref}
+            className="hover:bg-muted flex h-10 flex-1 items-center justify-center rounded-lg border px-3 text-sm"
+          >
+            Análise pré-jogo
+          </Link>
+        )}
         {entry.origin === "study" && (
           <Link
             href="/observacao?aba=linhas"

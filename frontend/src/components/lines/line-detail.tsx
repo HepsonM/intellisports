@@ -148,6 +148,17 @@ export function LineDetail({ data }: { data: LinesDetail }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {data.status !== "scheduled" && (
+        <div className="border-warning/50 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
+          <span>
+            {data.status === "finished" ? "Este jogo já terminou." : "Este jogo já começou."} Esta é a análise de antes
+            do apito (projeção e preço pré-jogo).
+          </span>
+          <Link href={`/ao-vivo?jogo=${data.match_id}`} className="text-primary font-semibold hover:underline">
+            Ver o acompanhamento do jogo
+          </Link>
+        </div>
+      )}
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
