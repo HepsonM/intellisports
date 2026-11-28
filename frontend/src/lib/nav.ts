@@ -11,7 +11,7 @@ import {
   KeyRound,
   Layers,
   Medal,
-  LayoutDashboard,
+  House,
   ListChecks,
   Bell,
   Newspaper,
@@ -41,7 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Principal",
     items: [
-      { href: "/", label: "Painel", icon: LayoutDashboard },
+      { href: "/", label: "Início", icon: House },
       { href: "/ao-vivo", label: "Ao vivo", icon: Radio, badge: "live" },
       { href: "/entradas", label: "Entradas", icon: ListChecks },
       { href: "/banca", label: "Banca", icon: Wallet },

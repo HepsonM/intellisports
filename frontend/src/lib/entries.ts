@@ -1,6 +1,6 @@
 /** Entradas num formato único (estudos, apostas no papel, palpites e regras antigas). */
 
-export type EntryOrigin = "study" | "journal" | "signal" | "manual" | "rule";
+export type EntryOrigin = "study" | "journal" | "multiple" | "signal" | "manual" | "rule";
 export type EntryStatus = "pending" | "settled" | "void";
 
 export type Entry = {
@@ -38,6 +38,11 @@ export type Entry = {
   result_hidden: boolean;
   profit: number | null;
   result_text: string | null;
+  kind?: EntryOrigin;
+  moment?: "pre" | "live";
+  moment_label?: string;
+  family?: string | null;
+  family_label?: string;
   stake?: number;
 };
 

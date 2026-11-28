@@ -1,0 +1,101 @@
+/** Jogos de hoje e entradas de agora (o centro do Início e da tela Entradas). */
+
+import type { Entry } from "@/lib/entries";
+
+export type Game = {
+  match_id: number;
+  league: string;
+  league_name: string;
+  kickoff: string;
+  home: string;
+  away: string;
+  home_api_id: number | null;
+  away_api_id: number | null;
+  neutral: boolean;
+  status: "scheduled" | "live" | "finished";
+  period: string | null;
+  minute: number | null;
+  home_goals: number | null;
+  away_goals: number | null;
+  entries: Entry[];
+  entry_counts: { pending: number; settled: number; void: number };
+  in_multiple: boolean;
+};
+
+export type TodayView = {
+  day_start: string;
+  day_end: string;
+  games: Game[];
+  counts: { live: number; scheduled: number; finished: number };
+};
+
+export type NowView = {
+  games: Game[];
+  counts: { pre_waiting: number; live: number; finished_recent: number; entries: number };
+};
+
+/** Famílias de mercado: mesma ordem, mesmo rótulo e mesmo parâmetro de URL (`familia=`) em todas as telas. */
+export const FAMILIES: { key: string; label: string }[] = [
+  { key: "resultado", label: "Resultado" },
+  { key: "gols", label: "Gols" },
+  { key: "escanteios", label: "Escanteios" },
+  { key: "cartoes", label: "Cartões" },
+  { key: "chutes", label: "Chutes" },
+];
+
+/** Tipos de entrada, com a explicação de uma frase (a mesma de `domain/markets.py`). */
+export const KINDS: { key: string; label: string; about: string }[] = [
+  {
+    key: "study",
+    label: "Estudo",
+    about:
+      "Regra escrita e trancada antes; o sistema aplica sozinho até juntar a amostra. É a única que pode virar prova.",
+  },
+  {
+    key: "journal",
+    label: "Diário",
+    about: "Quando o modelo vê diferença contra a casa antes do jogo, anota 1 unidade para aprender. Não é prova.",
+  },
+  {
+    key: "multiple",
+    label: "Múltipla",
+    about: "Combinação de 2 ou 3 jogos próximos que paga acima da odd justa do modelo, anotada 70 min antes.",
+  },
+  {
+    key: "signal",
+    label: "Aposta no papel",
+    about: "Aposta fictícia na banca, vinda de um modelo aprovado e liberada pelo Agente de Risco.",
+  },
+  {
+    key: "manual",
+    label: "Palpite",
+    about: "Palpite seu, com 1% da banca fictícia, para medir o seu próprio CLV.",
+  },
+  { key: "rule", label: "Regra antiga", about: "Alertas ao vivo de 25 a 27/11, já desligados; ficam como histórico." },
+];
+
+export const KIND_LABEL: Record<string, string> = Object.fromEntries(KINDS.map((k) => [k.key, k.label]));
+
+export function kickoffTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+}
+
+/** "Sábado, 28/11" no horário de Brasília. */
+export function dayTitle(iso: string) {
+  const text = new Date(iso).toLocaleDateString("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Link do jogo: ao vivo abre na aba Ao vivo; os demais no Resumo. */
+export function gameHref(game: Pick<Game, "match_id" | "status">) {
+  return `/jogo?id=${game.match_id}${game.status === "live" ? "&aba=aovivo" : ""}`;
+}
