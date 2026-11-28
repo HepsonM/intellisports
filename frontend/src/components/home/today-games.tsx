@@ -270,7 +270,7 @@ export function TodayGames() {
         <Link href="/ao-vivo" className="text-primary hover:underline">
           Ver o ao vivo ›
         </Link>
-        <Link href="/entradas?periodo=hoje" className="text-primary hover:underline">
+        <Link href="/entradas?aba=agora" className="text-primary hover:underline">
           Ver todas as entradas ›
         </Link>
       </div>

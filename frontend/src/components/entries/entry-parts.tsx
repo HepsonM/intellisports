@@ -55,7 +55,7 @@ export function StatusBadge({ entry }: { entry: Entry }) {
     >
       {entry.result_hidden && entry.status === "settled" && <Lock className="size-3" aria-hidden="true" />}
       {text}
-      {entry.descriptive ? " · descritivo" : ""}
+      {entry.descriptive && entry.origin === "study" ? " · descritivo" : ""}
     </span>
   );
 }
