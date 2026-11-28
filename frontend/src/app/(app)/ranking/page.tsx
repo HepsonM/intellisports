@@ -40,8 +40,12 @@ type Strategy = {
   confidence_label: string;
 };
 
+type Season = { id: number; started_at: string; note: string | null };
+
 type Ranking = {
-  season: { id: number; started_at: string; note: string | null };
+  season: Season & { ended_at: string | null; current: boolean };
+  all_time: boolean;
+  seasons: Season[];
   initial: number;
   stake: number;
   strategies: Strategy[];
@@ -84,15 +88,24 @@ function when(iso: string) {
 export default function Page() {
   const client = useQueryClient();
   const [confirming, setConfirming] = useState(false);
+  // "atual", o id de uma temporada anterior, ou "tudo" (histórico completo, todas as temporadas somadas).
+  const [view, setView] = useState<string>("atual");
+  const path =
+    view === "tudo"
+      ? "/api/strategies?all_time=true"
+      : view === "atual"
+        ? "/api/strategies"
+        : `/api/strategies?season=${view}`;
   const query = useQuery({
-    queryKey: ["strategies"],
-    queryFn: () => api<Ranking>("/api/strategies"),
+    queryKey: ["strategies", view],
+    queryFn: () => api<Ranking>(path),
     refetchInterval: 120_000,
   });
   const reset = useMutation({
     mutationFn: () => api<Ranking>("/api/strategies/season", { method: "POST", body: {} }),
-    onSuccess: (data) => {
-      client.setQueryData(["strategies"], data);
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["strategies"] });
+      setView("atual");
       setConfirming(false);
     },
   });
@@ -113,12 +126,36 @@ export default function Page() {
       {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
       {data && (
         <>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Temporada">
+            {[
+              { key: "atual", label: "Temporada atual" },
+              ...data.seasons
+                .slice(0, -1)
+                .map((x) => ({ key: String(x.id), label: `Temporada ${x.id} (${when(x.started_at).slice(0, 5)})` })),
+              { key: "tudo", label: "Histórico completo" },
+            ].map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                aria-pressed={view === o.key}
+                onClick={() => setView(o.key)}
+                className={cn(
+                  "h-9 rounded-lg border px-3 text-sm",
+                  view === o.key ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted",
+                )}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-muted-foreground text-sm">
-              Temporada {data.season.id} · desde {when(data.season.started_at)} · aposta fixa de {money(data.stake)} por
-              entrada
+              {data.all_time
+                ? "Histórico completo: todas as temporadas somadas"
+                : `Temporada ${data.season.id} · desde ${when(data.season.started_at)}${data.season.ended_at ? ` até ${when(data.season.ended_at)}` : ""}`}{" "}
+              · aposta fixa de {money(data.stake)} por entrada · zerar não apaga nenhuma entrada (green ou red)
             </p>
-            {confirming ? (
+            {!data.season.current || data.all_time ? null : confirming ? (
               <div className="flex items-center gap-2 text-sm">
                 <span>Começar uma temporada nova? A atual fica guardada.</span>
                 <button
