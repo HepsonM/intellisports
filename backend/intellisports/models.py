@@ -921,3 +921,22 @@ class CalibrationShift(Base):
     brier_model: Mapped[float] = mapped_column(Double)
     brier_fixed: Mapped[float] = mapped_column(Double)  # depois da correção (na mesma amostra)
     brier_market: Mapped[float] = mapped_column(Double)
+
+
+class MultipleEntry(Base):
+    """Múltipla simulada (estudo, fora da banca e do N): 2 ou 3 jogos próximos no horário, de uma família (gols,
+    vitória, escanteios), congelada 70 min antes do primeiro apito. Perde quando uma perna perde; ganha com todas."""
+
+    __tablename__ = "multiples"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    family: Mapped[str] = mapped_column(String(16), index=True)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    first_kickoff: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    legs: Mapped[list[dict[str, Any]]] = mapped_column(JSON)  # jogo, mercado, linha, lado, odd, chances, resultado
+    odd: Mapped[float] = mapped_column(Double)
+    model_prob: Mapped[float] = mapped_column(Double)
+    market_prob: Mapped[float] = mapped_column(Double)
+    profit: Mapped[float | None] = mapped_column(Double)
+    void: Mapped[str | None] = mapped_column(String(80))
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

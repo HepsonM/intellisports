@@ -22,6 +22,7 @@ from intellisports.api import (
     lines,
     live,
     matches,
+    multiples,
     notifications,
     observation,
     odds,
@@ -90,6 +91,7 @@ def create_app() -> FastAPI:
     app.include_router(lines.router)
     app.include_router(entries.router)
     app.include_router(matches.router)
+    app.include_router(multiples.router)
     return app
 
 

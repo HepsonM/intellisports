@@ -478,3 +478,21 @@ Final de jogo único (Libertadores, Champions, Liga Europa; a fonte manda a fase
 mando e visita da liga e os fatores "neste mando" ficam neutros; os mercados da matriz se ajustam sozinhos. Primeiro
 caso: Palmeiras × Estudiantes, final da Libertadores em Montevidéu (escanteios do Palmeiras 5,97 → 5,42, do
 Estudiantes 4,09 → 4,56; as escolhas de escanteios passaram do Palmeiras para o Estudiantes).
+
+## 20. Múltiplas pré-live (28/11/2026)
+
+Pedido do usuário: "até 3 jogos seguros, próximos dos horários", para validar múltiplas de gols, vitória e
+escanteios. Tela `/multiplas` (menu Estudo), `services/multiples.py`, tabela `multiples` (migração 0030), tarefa junto
+do diário (a cada 5 min). Estudo: fora da banca, do Agente de Risco e do N; sem notificação (regra 5).
+
+- **Não existe múltipla segura:** a tela mostra a chance combinada do modelo e a da casa sem margem; a margem se
+  multiplica (~5% por perna vira ~15% na múltipla).
+- **Regra:** pernas de jogos diferentes, apito dentro de 3 h; gols = mais de 1,5 ou 2,5; vitória = mandante ou
+  visitante; escanteios = mais de X; cada perna com 70%+ pelo modelo (com a correção de calibração), odd 1,15–1,70 e
+  modelo não abaixo da casa; em cada família, 3 jogos (senão 2) com a maior chance combinada e odd total 1,40+;
+  registrada 70 min antes do primeiro apito (foto antecipada); antes disso, prévia.
+- **Liquidação:** perde quando uma perna perde; ganha com todas; "mais de" garantido ao vivo conta na hora; perna
+  anulada sai da conta.
+- **Primeira leitura (28/11, 15:44):** 21 jogos nas 24 h seguintes; só 2 pernas de gols, 2 de vitória e nenhuma de
+  escanteios passaram (a maioria cai na odd fora de 1,15–1,70 ou no modelo abaixo de 70%). Prévia: vitória com
+  La Coruña × Barcelona (Barcelona) e Roma × Monza (Roma), odd 1,44, modelo 65% × casa 62%.
