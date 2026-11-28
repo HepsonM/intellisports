@@ -362,7 +362,9 @@ def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
             entry["void"] = "jogo cancelado ou adiado"
             changed += 1
             continue
-        if match.status != "finished" or not _ready(db, match, kickoff, now):
+        snap = _last_snapshot(db, match.id)
+        final = snap is not None and snap.status in FINAL_STATUSES  # o calendário das ligas atualiza de hora em hora
+        if (match.status != "finished" and not final) or not _ready(db, match, kickoff, now):
             continue
         total = _total(db, match, entry["market"])
         if total is None:

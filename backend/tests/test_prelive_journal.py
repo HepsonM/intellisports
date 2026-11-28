@@ -266,3 +266,28 @@ def test_predictions_are_logged_once_and_settled(session_factory):
         assert calibration.fit(db, final + timedelta(days=1)).startswith("0 mercados")  # amostra pequena
         report = {r["market"]: r for r in calibration.report(db)}
         assert report["goals_ou"]["status"] == "small" and report["goals_ou"]["settled"] == 1
+
+
+def test_settles_from_the_final_live_snapshot_before_the_calendar(session_factory):
+    with session_factory() as db:
+        match = _setup(db)
+        prelive_journal.freeze(db, NOW)
+        final = KICKOFF + timedelta(minutes=112)
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match.id,
+                captured_at=final,
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=0,
+                away_goals=1,
+                stats={},
+            )  # fmt: skip
+        )
+        match.status = "live"  # o calendário ainda não soube
+        db.commit()
+        assert prelive_journal.settle(db, final + timedelta(minutes=16)) == 2
+        got = {e.market: e for e in db.query(PreliveJournalEntry)}
+        assert got["goals_1x2"].profit == -1.0 and (got["goals_1x2"].home_n, got["goals_1x2"].away_n) == (0, 1)

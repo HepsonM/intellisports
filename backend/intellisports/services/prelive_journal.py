@@ -191,7 +191,8 @@ def settle(db: Session, now: datetime) -> int:
             changed += 1
             continue
         snap = _last_snapshot(db, match.id)
-        if match.status != "finished":
+        # Encerrado pelo calendário ou pela foto final do ao vivo (o calendário das ligas atualiza de hora em hora).
+        if match.status != "finished" and not (snap is not None and snap.status in ("FT", "AET", "PEN")):
             if now > kickoff + GIVE_UP_AFTER:
                 entry.void, entry.settled_at = "sem resultado em 7 dias", now
                 changed += 1

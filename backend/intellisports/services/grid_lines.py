@@ -13,11 +13,12 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from intellisports.evaluation import settlement
 from intellisports.forecasting import grid_markets
-from intellisports.models import LineProjection, Match, PrematchOdds, as_utc
+from intellisports.models import LineProjection, LiveSnapshot, Match, PrematchOdds, as_utc
 from intellisports.services import alerts, lines, odds_math
 
 # Dependência entre as contagens dos dois times. Escanteios: σ escolhido em 2019–2021 e avaliado em 2022–2026
@@ -145,9 +146,23 @@ def picks(market: GridMarket, grid: np.ndarray, quotes: Any) -> list[dict[str, A
     return out
 
 
+def final_snapshot(db: Session, match_id: int) -> LiveSnapshot | None:
+    """A foto final do ao vivo (status FT), se a última foto do jogo for ela."""
+    last = db.scalars(
+        select(LiveSnapshot)
+        .where(LiveSnapshot.match_id == match_id, LiveSnapshot.source == "api_football")
+        .order_by(LiveSnapshot.captured_at.desc())
+        .limit(1)
+    ).first()
+    return last if last is not None and last.status == "FT" else None
+
+
 def actual_counts(db: Session, match: Match, base: str) -> tuple[int, int] | None:
     """Contagem real de cada time, como a casa liquida (90 minutos; cartões: amarelo 1, vermelho 2)."""
     if base == "goals":
+        final = final_snapshot(db, match.id)
+        if final is not None and final.home_goals is not None and final.away_goals is not None:
+            return final.home_goals, final.away_goals  # placar da foto final do ao vivo (o calendário atrasa até 1 h)
         if match.home_goals is None or match.away_goals is None:
             return None
         return match.home_goals, match.away_goals

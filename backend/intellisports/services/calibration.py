@@ -134,6 +134,12 @@ def log_match(db: Session, match: Match, source: str, now: datetime) -> int:
     return added
 
 
+def grid_final(db: Session, match_id: int) -> LiveSnapshot | None:
+    """Foto final do ao vivo (FT, AET ou PEN): o jogo acabou mesmo antes de o calendário saber."""
+    last = _last_snapshot(db, match_id)
+    return last if last is not None and last.status in ("FT", "AET", "PEN") else None
+
+
 def _last_snapshot(db: Session, match_id: int) -> LiveSnapshot | None:
     return db.scalars(
         select(LiveSnapshot)
@@ -194,7 +200,7 @@ def settle(db: Session, now: datetime) -> int:
         reason = None
         if match is None or match.status in ("cancelled", "postponed"):
             reason = "jogo cancelado ou adiado"
-        elif match.status != "finished":
+        elif match.status != "finished" and grid_final(db, match_id) is None:
             if now > kickoff + GIVE_UP_AFTER:
                 reason = "sem resultado em 7 dias"
             else:
