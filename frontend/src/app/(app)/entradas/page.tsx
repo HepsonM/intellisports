@@ -19,8 +19,9 @@ const ABOUT = (
   <>
     Todas as entradas num lugar só, venham de onde vierem: estudos pré-registrados, apostas no papel aprovadas pelo
     Agente de Risco, palpites manuais e as regras de alerta antigas (desligadas em 27/11). Cada uma tem a mesma ficha:
-    decisão, preço, por quê, fechamento e resultado. O resultado de um estudo fica guardado até a regra de parada: ver
-    ganhou ou perdeu um a um é o mesmo que espiar o placar parcial.
+    decisão, preço, por quê, fechamento e resultado. Nos estudos, cada entrada mostra o resultado assim que o jogo
+    termina, mas o total do estudo (lucro, acerto, p) só aparece na regra de parada (decisão de 28/11/2026, anotada no
+    registro de cada estudo).
   </>
 );
 
@@ -119,7 +120,7 @@ function EntriesPage() {
                 </span>
                 <span className="text-muted-foreground text-xs">
                   {s.hidden > 0
-                    ? `${s.entries} entradas · resultados guardados`
+                    ? `${s.entries} entradas · total guardado até a regra de parada`
                     : s.profit !== null
                       ? `${s.settled} liquidadas · acerto ${pct(s.hit_rate ?? 0)}`
                       : "nenhuma no período"}

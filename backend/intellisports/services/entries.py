@@ -4,9 +4,9 @@ Antes, cada origem tinha tela e formato próprios (Diário, Sinais e apostas, co
 a mesma ficha: jogo, mercado, linha e lado, quando foi decidida, odd e casa, chance do modelo × casa sem margem,
 fechamento e CLV, situação e resultado.
 
-Regra que não pode quebrar: **resultado de estudo fica guardado** até a regra de parada do protocolo. A ficha mostra a
-decisão (o que, a que preço, por quê), mas não o ganhou/perdeu: ver o resultado entrada por entrada permitiria somar o
-placar parcial, o que é o mesmo que espiar. Apostas no papel, palpites e regras antigas mostram o resultado.
+Estudos: desde 28/11/2026, por decisão do usuário, cada entrada mostra o ganhou/perdeu assim que liquida, mas o
+acumulado do estudo (lucro, acerto, p) segue guardado até a regra de parada; a mudança está anotada no registro de cada
+estudo como desvio. O tamanho fixo (300) continua: ver entradas não muda quando o estudo termina.
 """
 
 import uuid
@@ -71,7 +71,10 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     regs = db.scalars(select(ProtocolRegistration).where(ProtocolRegistration.user_id == user_id)).all()
     for reg in regs:
-        hidden = reg.finished_at is None
+        # Decisão do usuário em 28/11/2026: cada entrada mostra o resultado assim que liquida; o acumulado do estudo
+        # (lucro, acerto, p) continua guardado até a regra de parada (anotado no registro como desvio).
+        hidden = False
+        aggregate_hidden = reg.finished_at is None
         name = STUDY_SHORT.get(reg.key, (reg.protocol or {}).get("name", reg.key))
         title = (reg.protocol or {}).get("name", name)
         state = reg.result or {}
@@ -103,6 +106,7 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                         "clv": e.get("clv"),
                         "status": "void" if e.get("void") else ("settled" if settled else "pending"),
                         "result_hidden": hidden,
+                        "aggregate_hidden": aggregate_hidden,
                         "profit": None if hidden else e.get("profit"),
                         "result_text": e.get("void")
                         or (None if hidden else _result_text(e.get("profit"), e.get("total"))),
@@ -133,6 +137,7 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                         "clv": None,
                         "status": "settled",
                         "result_hidden": hidden,
+                        "aggregate_hidden": aggregate_hidden,
                         "profit": None if hidden else e.get("profit"),
                         "result_text": None if hidden else _result_text(e.get("profit"), None),
                     }
@@ -310,13 +315,20 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, label in ORIGINS.items():
         mine = [r for r in rows if r["origin"] == key]
-        visible = [r for r in mine if not r["result_hidden"] and r["status"] == "settled" and r["profit"] is not None]
+        visible = [
+            r
+            for r in mine
+            if not r["result_hidden"]
+            and not r.get("aggregate_hidden")
+            and r["status"] == "settled"
+            and r["profit"] is not None
+        ]
         clvs = [r["clv"] for r in mine if r["clv"] is not None]
         out[key] = {
             "label": label,
             "entries": len(mine),
             "settled": sum(1 for r in mine if r["status"] == "settled"),
-            "hidden": sum(1 for r in mine if r["result_hidden"]),
+            "hidden": sum(1 for r in mine if r["result_hidden"] or r.get("aggregate_hidden")),
             "profit": round(sum(r["profit"] for r in visible), 2) if visible else None,
             "hit_rate": round(sum(1 for r in visible if r["profit"] > 0) / len(visible), 3) if visible else None,
             "clv": round(sum(clvs) / len(clvs), 4) if clvs else None,

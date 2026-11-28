@@ -433,3 +433,10 @@ Pedido do usuário: "se vale para o ao vivo, vale para o pré-live", e todos os 
   Diário pré-live): registro de previsões em todas as linhas com preço no momento da decisão, liquidação depois do
   jogo, correção no logit por mercado com 300+ previsões liquidadas (só jogos passados, janela de 2.000, limite de ±1),
   aplicada dali para frente no quadro de valor e no diário; cada ajuste fica gravado em `calibration_shifts`.
+
+### 18.2 Resultado por entrada nos estudos (28/11/2026, 11:00 de Brasília)
+
+Decisão do usuário: cada entrada de estudo mostra o ganhou/perdeu assim que liquida; o total do estudo (lucro, acerto,
+p) segue guardado até a regra de parada. É um desvio do registro, anotado em `result.deviations` de cada estudo em
+andamento (cartões, chutes no gol, escanteios por time, pressão contra a odd ao vivo). O tamanho fixo (300) não muda:
+ver as entradas não muda quando o estudo termina.

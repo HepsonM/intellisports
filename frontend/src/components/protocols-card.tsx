@@ -40,8 +40,8 @@ export function ProtocolsCard() {
         </CardTitle>
         <CardDescription className="flex items-start gap-1.5">
           <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          Só o andamento: cada resultado fica escondido até a regra de parada registrada, para ninguém parar quando o
-          placar parcial agrada.
+          Só o andamento: o total de cada estudo fica guardado até a regra de parada registrada, para ninguém parar
+          quando o placar parcial agrada.
         </CardDescription>
       </CardHeader>
       <CardContent>

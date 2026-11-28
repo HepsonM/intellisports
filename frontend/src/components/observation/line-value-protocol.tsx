@@ -135,8 +135,9 @@ export function LineValueProtocolCard({
               <p className="text-muted-foreground flex items-start gap-2">
                 <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <span>
-                  Resultado escondido até {target} entradas (ou {String(p.deadline ?? "o prazo")}). Com tamanho fixo,
-                  não dá para parar quando o placar parcial agrada.
+                  Total guardado até {target} entradas (ou {String(p.deadline ?? "o prazo")}); cada entrada mostra o
+                  resultado em Entradas desde 28/11/2026, por decisão do usuário. Com tamanho fixo, não dá para parar
+                  antes.
                 </span>
               </p>
             ) : (

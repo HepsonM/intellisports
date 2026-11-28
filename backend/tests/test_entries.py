@@ -42,19 +42,22 @@ def _world(db):
     return user, reg, match
 
 
-def test_study_result_is_hidden_until_the_stop_rule(session_factory):
+def test_study_entry_shows_its_result_but_the_total_waits_for_the_stop_rule(session_factory):
     with session_factory() as db:
         user, reg, _ = _world(db)
-        study = entries.listing(db, user.id, origin="study")["entries"]
-        assert len(study) == 1
-        row = study[0]
-        assert row["result_hidden"] and row["profit"] is None and row["result_text"] is None
+        listed = entries.listing(db, user.id, origin="study")
+        assert len(listed["entries"]) == 1
+        row = listed["entries"][0]
+        # Decisão do usuário em 28/11/2026: a entrada mostra o resultado; o acumulado segue guardado.
+        assert not row["result_hidden"] and row["profit"] == 1.05 and "ganhou" in row["result_text"]
+        assert row["aggregate_hidden"]
+        assert listed["summary"]["study"]["profit"] is None and listed["summary"]["study"]["hit_rate"] is None
         assert row["selection_label"] == "Mais de 4,5" and row["odd"] == 2.05 and row["status"] == "settled"
         assert row["home"] == "Fluminense" and row["origin_label"] == "Estudos"
         reg.finished_at = NOW
         db.commit()
-        row = entries.listing(db, user.id, origin="study")["entries"][0]
-        assert not row["result_hidden"] and row["profit"] == 1.05 and "ganhou" in row["result_text"]
+        listed = entries.listing(db, user.id, origin="study")
+        assert not listed["entries"][0]["aggregate_hidden"] and listed["summary"]["study"]["profit"] == 1.05
 
 
 def test_filters_by_date_origin_and_summary(session_factory):

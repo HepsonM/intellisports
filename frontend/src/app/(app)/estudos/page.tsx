@@ -56,7 +56,7 @@ export default function StudiesPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-muted-foreground flex items-center gap-2 text-sm">
               <Lock className="size-4" aria-hidden="true" />
-              Resultados guardados até a regra de parada de cada estudo.
+              Total de cada estudo guardado até a regra de parada; cada entrada mostra o resultado em Entradas.
             </p>
             <span className="font-heading rounded-lg border px-3 py-1.5 text-sm font-semibold">
               N de tentativas: {query.data.trials_in_n}

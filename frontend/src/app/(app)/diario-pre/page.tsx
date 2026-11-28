@@ -266,8 +266,8 @@ export default function Page() {
             <div className="bg-card flex flex-col gap-2 rounded-xl border p-4">
               <h2 className="text-sm font-semibold">Fora do diário: em estudo</h2>
               <p className="text-muted-foreground text-xs">
-                Estes mercados já estão em estudos pré-registrados, com o resultado guardado até a regra de parada.
-                Mostrar o resultado aqui revelaria o placar dos estudos antes da hora.
+                Estes mercados já estão em estudos pré-registrados, com o total guardado até a regra de parada. Mostrar
+                o resultado aqui revelaria o placar dos estudos antes da hora.
               </p>
               <p className="text-xs">{data.in_study.map((m) => m.market_name).join(" · ")}</p>
             </div>

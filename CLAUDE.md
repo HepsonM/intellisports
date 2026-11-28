@@ -780,3 +780,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
     time batem com a realidade). Gols mais/menos e cartões por time voltaram ao diário; só o handicap de cartões segue
     em calibração. **Calibração contínua** (`services/calibration.py`, migração 0027): registro de previsões em todas
     as linhas, liquidação e correção diária por mercado com 300+ previsões (só jogos passados). 555 testes.
+  - **Resultado por entrada nos estudos** (decisão do usuário, 28/11/2026): cada entrada de estudo mostra o
+    ganhou/perdeu ao liquidar; o total (lucro, acerto, p) segue guardado até a regra de parada. Desvio anotado no
+    registro de cada estudo (`deviations`); o tamanho fixo de 300 não muda.
