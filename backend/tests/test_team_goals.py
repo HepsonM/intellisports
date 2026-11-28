@@ -54,3 +54,21 @@ def test_model_learns_then_predicts_a_score_matrix():
         model.update(MatchResult(info, g.home_n, g.away_n, stats))
     assert 0 < predicted < 900  # só depois de juntar histórico
     assert set(model.describe()) == {"home", "away"}
+
+
+def test_best_named_price_takes_the_best_odd_of_the_named_books_only():
+    from intellisports.evaluation.forecast import Forecast
+    from intellisports.evaluation.staking import BettingConfig, decide
+
+    kickoff = datetime(2024, 1, 6, 15, tzinfo=UTC)
+    book = {
+        ("pinnacle", "1x2", 0.0): {"home": 2.00, "draw": 3.60, "away": 4.00},
+        ("bet365", "1x2", 0.0): {"home": 2.10, "draw": 3.40, "away": 3.80},
+        ("williamhill", "1x2", 0.0): {"home": 2.05, "draw": 3.50, "away": 4.20},
+        ("market_max", "1x2", 0.0): {"home": 3.00, "draw": 9.00, "away": 9.00},  # não conta
+    }
+    info = MatchInfo(1, "EPL", "2023/24", kickoff, kickoff, 1, 2, "H", "A", 1, 38, pre_closing=book)
+    fair = {"home": 0.5, "draw": 0.27, "away": 0.23}  # chance justa (referência)
+    forecast = Forecast(probabilities={("1x2", 0.0): fair})
+    (bet,) = decide(BettingConfig(price_source="best_named", min_edge=0.02), info, forecast, 1000.0, 1000.0)
+    assert bet.selection == "home" and bet.odd == 2.10  # 0,5 × 2,10 − 1 = +5%; fora 0,23 × 4,20 − 1 = −3,4%

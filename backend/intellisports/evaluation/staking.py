@@ -24,7 +24,10 @@ SelectionRule = Literal["value", "pick", "favorite", "longshot", "home"]
 Staking = Literal["flat", "kelly"]
 # A "máxima do mercado" não entra: ela soma menos de 100% em 45% dos jogos (preços velhos e casas obscuras) e faria
 # qualquer backtest parecer lucrativo.
-PRICE_SOURCES = ("market_avg", "pinnacle", "bet365")
+PRICE_SOURCES = ("market_avg", "pinnacle", "bet365", "best_named")
+# "best_named": a melhor odd entre casas grandes e nomeadas (não a máxima do mercado, que mistura preços velhos de
+# casas obscuras), seleção a seleção, na mesma foto de sexta/terça. Usada no teste da "casa lenta contra a Pinnacle".
+NAMED_BOOKS = ("bet365", "williamhill", "betvictor", "betandwin")
 
 
 @dataclass(frozen=True)
@@ -89,11 +92,23 @@ def decide(
     decisions: list[BetDecision] = []
     prices_at_decision = (closing or {}) if config.price_phase == "closing" else info.pre_closing
     for market in config.markets:
-        books = [
-            (line, prices)
-            for (book, m, line), prices in prices_at_decision.items()
-            if book == config.price_source and m == market
-        ]
+        if config.price_source == "best_named":
+            named = [
+                (line, prices)
+                for (book, m, line), prices in prices_at_decision.items()
+                if book in NAMED_BOOKS and m == market and set(prices) == set(SELECTIONS[market])
+            ]
+            best: dict[str, float] = {}
+            for _, prices in named:
+                for selection, odd in prices.items():
+                    best[selection] = max(best.get(selection, 0.0), odd)
+            books = [(named[0][0], best)] if named else []
+        else:
+            books = [
+                (line, prices)
+                for (book, m, line), prices in prices_at_decision.items()
+                if book == config.price_source and m == market
+            ]
         if not books:
             continue
         line, prices = books[0]  # o football-data.co.uk tem uma linha por mercado e momento

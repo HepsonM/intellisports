@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from intellisports.evaluation import dataset, engine, metrics
 from intellisports.evaluation.config import TrialConfig, build_model
+from intellisports.evaluation.staking import NAMED_BOOKS
 from intellisports.models import AlertRule, BacktestRun, Observation, ProtocolRegistration, RuleExploration, Trial
 
 logger = logging.getLogger("intellisports.evaluation")
@@ -153,6 +154,10 @@ def execute(db: Session, trial: Trial, run: BacktestRun) -> BacktestRun:
         config = TrialConfig.model_validate(trial.config)
         betting = config.betting_config()
         bookmakers = {*CLV_BOOKMAKERS, betting.price_source, str(config.model.params.get("bookmaker", "market_avg"))}
+        if betting.price_source == "best_named":
+            bookmakers |= set(NAMED_BOOKS)
+        if config.model.name == "sharp_reference":
+            bookmakers.add("pinnacle")
         markets = {*betting.markets, "1x2", "ou"}
         matches = dataset.load(
             db, config.leagues, config.warmup_seasons + config.evaluation_seasons, bookmakers, markets

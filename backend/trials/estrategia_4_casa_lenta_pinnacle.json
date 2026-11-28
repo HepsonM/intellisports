@@ -1,0 +1,12 @@
+{
+  "name": "Estratégia 4: casa lenta contra a Pinnacle (1X2, reserva 2023/24–2025/26)",
+  "hypothesis": "Quando a melhor odd entre casas grandes e nomeadas (Bet365, William Hill, BetVictor, Bwin) paga mais de 2% acima da chance justa da Pinnacle na mesma foto de sexta/terça (margem tirada proporcionalmente; odd 1,40–5,00), a aposta tem CLV positivo contra o fechamento da Pinnacle: as casas comuns demoram a copiar a casa afiada. Achado na exploração do especialista de pré-live em 2016/17–2022/23 (2.886 apostas, CLV +1,89%, t = 11, positivo nas 7 temporadas e nas 15 ligas); este teste usa só as temporadas reservadas 2023/24–2025/26, nunca olhadas para esta hipótese.",
+  "expected_result": "Palpite honesto antes de rodar (28/11/2026): CLV positivo e provavelmente significativo, porque o efeito é mecânico (atraso de preço), mas menor que na exploração e com menos apostas, porque as oportunidades vêm caindo (557 em 2016/17, 185 em 2022/23). O ROI deve ser pequeno e talvez não passe no Sharpe deflacionado nem em 2 de 3 temporadas positivas. O fechamento da Pinnacle no football-data.co.uk some a partir de 17/01/2026, então 2025/26 tem CLV só até essa data. Mesmo aprovada, é estudo no papel: na vida real as casas limitam contas que ganham assim, e apostar no Brasil hoje é proibido pela MP 1.394.",
+  "config": {
+    "kind": "strategy",
+    "model": {"name": "sharp_reference"},
+    "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA", "LIGUE_1", "EREDIVISIE", "PRIMEIRA_LIGA", "SUPER_LIG", "CHAMPIONSHIP", "LEAGUE_ONE", "LEAGUE_TWO", "SERIE_B", "SEGUNDA", "BUNDESLIGA_2", "LIGUE_2"],
+    "evaluation_seasons": ["2023/24", "2024/25", "2025/26"],
+    "betting": {"markets": ["1x2"], "price_source": "best_named", "min_edge": 0.02}
+  }
+}
