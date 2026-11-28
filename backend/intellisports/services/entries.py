@@ -83,6 +83,11 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
             for e in state.get("entries") or []:
                 market = lines.MARKETS.get(e["market"])
                 settled = "profit" in e
+                early = not settled and "early_profit" in e  # garantido ao vivo; o apito final confere de novo
+                profit = e.get("profit") if settled else e.get("early_profit")
+                text = _result_text(profit, e.get("total") if settled else e.get("live_total"))
+                if early and text:
+                    text += f" · decidida aos {e.get('decided_minute')}'"
                 out.append(
                     {
                         "id": f"{reg.key}:{e['match_id']}:{e['market']}",
@@ -104,12 +109,11 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                         "edge": e.get("edge"),
                         "closing_odd": e.get("closing_odd"),
                         "clv": e.get("clv"),
-                        "status": "void" if e.get("void") else ("settled" if settled else "pending"),
+                        "status": "void" if e.get("void") else ("settled" if settled or early else "pending"),
                         "result_hidden": hidden,
                         "aggregate_hidden": aggregate_hidden,
-                        "profit": None if hidden else e.get("profit"),
-                        "result_text": e.get("void")
-                        or (None if hidden else _result_text(e.get("profit"), e.get("total"))),
+                        "profit": None if hidden else profit,
+                        "result_text": e.get("void") or (None if hidden else text),
                     }
                 )
         elif reg.key == PRESSURE_ODDS_KEY:

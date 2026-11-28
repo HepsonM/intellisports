@@ -365,6 +365,19 @@ def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
         snap = _last_snapshot(db, match.id)
         final = snap is not None and snap.status in FINAL_STATUSES  # o calendário das ligas atualiza de hora em hora
         if (match.status != "finished" and not final) or not _ready(db, match, kickoff, now):
+            if not final and snap is not None and "early_profit" not in entry:
+                # Ao vivo: o que já está garantido aparece na hora (contagens só sobem: no "mais", o ganho máximo; no
+                # "menos", a perda). Não conta na amostra: só a liquidação no apito final, que confere de novo, conta.
+                total = _total(db, match, entry["market"])
+                if total is not None:
+                    now_profit = settlement.profit("ou", entry["line"], entry["side"], entry["odd"], total, 0)
+                    won = entry["side"] == "over" and now_profit == entry["odd"] - 1.0
+                    lost = entry["side"] == "under" and now_profit == -1.0
+                    if won or lost:
+                        entry["early_profit"] = round(now_profit, 4)
+                        entry["decided_minute"] = int(snap.minute or 0)
+                        entry["live_total"] = total
+                        changed += 1
             continue
         total = _total(db, match, entry["market"])
         if total is None:

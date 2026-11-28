@@ -284,3 +284,41 @@ def test_settles_15_minutes_after_the_final_snapshot(session_factory):
         assert saved is not None
         assert all("profit" in e for e in saved.result["entries"])
         assert lvp.settle(db, saved, final + timedelta(minutes=30)) == 0
+
+
+def test_study_entry_decided_live_does_not_count_until_the_final_whistle(session_factory):
+    from intellisports.models import LiveSnapshot, ProtocolRegistration
+    from intellisports.services import entries
+
+    with session_factory() as db:
+        user, match = _setup(db)
+        reg = lvp.register(db, user, NOW - timedelta(days=1))
+        lvp.freeze(db, reg, NOW)  # mais de 4,5 cartões
+        match.status = "live"
+        for minute, cards in ((30, 2), (70, 5)):
+            for i in range(cards - (2 if minute == 70 else 0)):
+                db.add(LiveEvent(match_id=match.id, minute=minute, side="home", type="Card", detail="Yellow Card",
+                                 player=f"Jogador {minute}{i}"))  # fmt: skip
+            db.add(
+                LiveSnapshot(
+                    source="api_football",
+                    match_id=match.id,
+                    captured_at=KICKOFF + timedelta(minutes=minute + 15),
+                    status="2H",
+                    minute=minute,
+                    extra=None,
+                    home_goals=0,
+                    away_goals=0,
+                    stats={},
+                )  # fmt: skip
+            )
+            db.commit()
+            lvp.settle(db, reg, KICKOFF + timedelta(minutes=minute + 16))
+        reg_id = reg.id
+    with session_factory() as db:
+        saved = db.get(ProtocolRegistration, reg_id)
+        entry = saved.result["entries"][0]
+        assert entry["early_profit"] == pytest.approx(1.07) and entry["decided_minute"] == 70
+        assert "profit" not in entry  # não conta na amostra antes do apito final
+        row = entries.listing(db, user.id, origin="study")["entries"][0]
+        assert row["status"] == "settled" and "decidida aos 70'" in row["result_text"]
