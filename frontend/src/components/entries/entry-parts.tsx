@@ -60,6 +60,26 @@ export function StatusBadge({ entry }: { entry: Entry }) {
   );
 }
 
+/** A tela "dona" de cada tipo de entrada: onde se explica e se avalia o conjunto. */
+const STUDY_HOME: Record<string, string> = {
+  line_value_cards_v1: "/observacao?aba=linhas",
+  line_value_shots_on_v1: "/observacao?aba=linhas",
+  line_value_team_corners_v1: "/observacao?aba=linhas",
+  pressure_vs_live_odds_v1: "/observacao?aba=pressao",
+};
+
+export function homeOf(entry: Entry): { href: string; label: string } | null {
+  if (entry.origin === "study") {
+    const key = entry.study_key ?? "";
+    return { href: STUDY_HOME[key] ?? `/entradas?aba=todas&estudo=${key}&periodo=tudo`, label: "Ver o estudo" };
+  }
+  if (entry.origin === "journal") return { href: "/diario-pre", label: "Ver o Diário" };
+  if (entry.origin === "multiple") return { href: "/multiplas", label: "Ver as múltiplas" };
+  if (entry.origin === "signal" || entry.origin === "manual") return { href: "/banca", label: "Ver a banca" };
+  if (entry.origin === "rule") return { href: "/diario", label: "Ver as regras (arquivo)" };
+  return null;
+}
+
 export function Ficha({ entry, onClose, inGame = false }: { entry: Entry; onClose?: () => void; inGame?: boolean }) {
   const linesHref = `/jogo?id=${entry.match_id}&aba=pre${entry.market && LINE_MARKETS.has(entry.market) ? `&m=${entry.market}` : ""}`;
   // Jogo em andamento ou encerrado (ou entrada decidida ao vivo): o que interessa é o acompanhamento do jogo;
@@ -141,7 +161,7 @@ export function Ficha({ entry, onClose, inGame = false }: { entry: Entry; onClos
           placar parcial.
         </p>
       )}
-      <div className={cn("flex flex-wrap gap-2", inGame && entry.origin !== "study" && "hidden")}>
+      <div className="flex flex-wrap gap-2">
         {!inGame && (
           <Link
             href={started ? liveHref : linesHref}
@@ -158,12 +178,12 @@ export function Ficha({ entry, onClose, inGame = false }: { entry: Entry; onClos
             Análise pré-jogo
           </Link>
         )}
-        {entry.origin === "study" && (
+        {homeOf(entry) && (
           <Link
-            href="/observacao?aba=linhas"
+            href={homeOf(entry)!.href}
             className="hover:bg-muted flex h-10 flex-1 items-center justify-center rounded-lg border text-sm"
           >
-            Ver o estudo
+            {homeOf(entry)!.label}
           </Link>
         )}
       </div>

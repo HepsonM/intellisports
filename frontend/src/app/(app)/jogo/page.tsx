@@ -340,7 +340,11 @@ function GamePage() {
     <div className="flex flex-col gap-4">
       <button
         type="button"
-        onClick={() => router.back()}
+        onClick={() => {
+          const fromHere = document.referrer.startsWith(window.location.origin) && window.history.length > 1;
+          if (fromHere) router.back();
+          else router.push("/");
+        }}
         className="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 text-sm"
       >
         <ArrowLeft className="size-4" aria-hidden="true" /> Voltar
@@ -406,7 +410,7 @@ function GamePage() {
       {tab === "pre" && <PreGame game={game} market={market} liveHref={`/jogo?id=${id}&aba=aovivo`} />}
       {tab === "aovivo" &&
         (game.has_live ? (
-          <MatchPanel matchId={game.match_id} />
+          <MatchPanel matchId={game.match_id} gameLink={false} />
         ) : (
           <EmptyState title={game.status === "scheduled" ? "O jogo ainda não começou" : "Sem acompanhamento ao vivo"}>
             {game.status === "scheduled"

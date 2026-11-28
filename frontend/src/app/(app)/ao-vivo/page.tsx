@@ -75,9 +75,9 @@ function LivePageContent() {
         actions={
           <Link
             href="/ao-vivo/regras"
-            className="hover:bg-muted inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium"
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
           >
-            <Bell className="size-4" aria-hidden="true" /> Regras de alerta
+            <Bell className="size-3.5" aria-hidden="true" /> Regras de alerta (arquivo)
           </Link>
         }
         about={

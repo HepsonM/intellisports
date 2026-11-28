@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Bell, MonitorPlay } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { Chips } from "@/components/patterns/chips";
@@ -586,7 +587,7 @@ const MATCH_TABS = [
 ] as const;
 
 /** Tudo de um jogo gravado ao vivo: placar, pressão, estatísticas, eventos, escalação, jogadores e odds ao vivo. */
-export function MatchPanel({ matchId }: { matchId: number }) {
+export function MatchPanel({ matchId, gameLink = true }: { matchId: number; gameLink?: boolean }) {
   const [source, setSource] = useState<string | null>(null);
   const [tab, setTab] = useState<string>("resumo");
   const query = useQuery({
@@ -627,6 +628,11 @@ export function MatchPanel({ matchId }: { matchId: number }) {
   const current = available.some((t) => t.value === tab) ? tab : "resumo";
   return (
     <div className="flex flex-col gap-3">
+      {gameLink && (
+        <Link href={`/jogo?id=${matchId}`} className="text-primary w-fit text-sm hover:underline">
+          Abrir o jogo completo (pré-jogo, entradas, notícias) ›
+        </Link>
+      )}
       <Scoreboard d={d} onSource={setSource} />
       {d.alerts.length > 0 && (
         <div
