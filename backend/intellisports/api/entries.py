@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 
 from intellisports.api.deps import DbDep, UserDep
-from intellisports.services import entries, prelive_journal
+from intellisports.services import calibration, entries, prelive_journal
 
 router = APIRouter(prefix="/api/entries", tags=["entries"])
 
@@ -31,3 +31,9 @@ def listing(
 def journal_evaluation(db: DbDep, _: UserDep) -> dict[str, Any]:
     """Avaliação do diário pré-live por mercado: acerto × chance do modelo e da casa, ROI, p e CLV."""
     return prelive_journal.evaluation(db)
+
+
+@router.get("/journal/calibration")
+def journal_calibration(db: DbDep, _: UserDep) -> list[dict[str, Any]]:
+    """Calibração contínua por mercado: previsões registradas e liquidadas, médias, Brier e correção em vigor."""
+    return calibration.report(db)

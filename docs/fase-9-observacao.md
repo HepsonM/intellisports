@@ -419,3 +419,17 @@ Pedido do usuário: "se vale para o ao vivo, vale para o pré-live", e todos os 
     no "menos") e handicap de cartões (mandante superestimado). Candidatos num lado só são viés, não valor.
 - **Primeira leitura (não é achado):** 591 lados "com valor" na semana. Valor demais contra a Pinnacle quer dizer,
   antes de tudo, que o modelo erra; o diário vai mostrar isso com números.
+
+### 18.1 Correção do diagnóstico e calibração contínua (28/11/2026, manhã)
+
+- **O σ negativo de gols e cartões estava errado para os totais** (`scripts/diagnose_totals.py`, 2022–2026): ele foi
+  escolhido pelo 1x2 e pelo handicap e alargava demais o total (gols mais de 0,5: 88,9% previsto × 92,8% real com
+  σ −0,4). Com σ = 0, o total bate com a realidade em todas as linhas (gols mais de 4,5: 13,6% × 13,6%; cartões mais
+  de 4,5: 46,6% × 46,1%) e os cartões de cada time também (até 1 ponto). Gols e cartões voltaram a σ = 0.
+- **"Candidatos num lado só" não prova viés do modelo:** o modelo pode bater com a realidade e a casa puxar um lado.
+  O critério passou a ser o modelo contra o resultado real. Gols mais/menos e cartões por time voltaram ao diário;
+  só o handicap de cartões segue em calibração (mandante superestimado em 1–3 pontos).
+- **Calibração contínua** (`services/calibration.py`, migração 0027, tarefa diária `calibration`, seção na tela
+  Diário pré-live): registro de previsões em todas as linhas com preço no momento da decisão, liquidação depois do
+  jogo, correção no logit por mercado com 300+ previsões liquidadas (só jogos passados, janela de 2.000, limite de ±1),
+  aplicada dali para frente no quadro de valor e no diário; cada ajuste fica gravado em `calibration_shifts`.

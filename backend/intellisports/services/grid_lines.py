@@ -20,8 +20,10 @@ from intellisports.forecasting import grid_markets
 from intellisports.models import LineProjection, Match, PrematchOdds, as_utc
 from intellisports.services import alerts, lines, odds_math
 
-# Dependência entre as contagens dos dois times, escolhida em 2019–2021 e avaliada em 2022–2026 (28/11/2026).
-SIGMA = {"corners": 0.15, "cards": -0.6, "goals": -0.4}  # negativo: os dois lados sobem juntos
+# Dependência entre as contagens dos dois times. Escanteios: σ escolhido em 2019–2021 e avaliado em 2022–2026
+# (correlação dos resíduos −0,19). Gols e cartões: σ = 0; o σ negativo melhorava o 1x2 só na 4ª casa decimal e
+# estragava os totais (gols mais de 0,5: 88,9% previsto × 92,8% real com σ −0,4), `scripts/diagnose_totals.py`.
+SIGMA = {"corners": 0.15, "cards": 0.0, "goals": 0.0}
 GRID_SIZE = {"corners": 31, "cards": 16, "goals": 11}
 
 
@@ -177,8 +179,12 @@ def profit(market: GridMarket, line: float | None, side: str, odd: float, home: 
     return odd - 1.0 if (side == "yes") == both else -1.0
 
 
-def board(db: Session, match_id: int) -> list[dict[str, Any]]:
-    """Todos os mercados por placar de um jogo com preço: as escolhas, com a casa e o horário do preço."""
+def board(db: Session, match_id: int, shifts: dict[str, float] | None = None) -> list[dict[str, Any]]:
+    """Todos os mercados por placar de um jogo com preço: as escolhas (com a correção de calibração em vigor), com
+    a casa e o horário do preço."""
+    from intellisports.services import calibration  # tardia: a calibração importa este módulo
+
+    shifts = calibration.shifts(db) if shifts is None else shifts
     out = []
     grids: dict[str, np.ndarray | None] = {}
     for market in GRID_MARKETS.values():
@@ -191,7 +197,7 @@ def board(db: Session, match_id: int) -> list[dict[str, Any]]:
         grid = grids[market.base]
         if grid is None:
             continue
-        for p in picks(market, grid, quotes):
+        for p in calibration.adjust(market.key, picks(market, grid, quotes), shifts.get(market.key, 0.0)):
             out.append(
                 {
                     **p,

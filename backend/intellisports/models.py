@@ -876,3 +876,46 @@ class PreliveJournalEntry(Base):
     clv: Mapped[float | None] = mapped_column(Double)
     void: Mapped[str | None] = mapped_column(String(80))
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PredictionLog(Base):
+    """Registro de previsões para a calibração contínua: em cada jogo, no momento da decisão do diário pré-live, a
+    chance do modelo e a da casa sem margem em cada linha com preço; depois do jogo, a fração ganha e perdida do lado
+    (devolução e meia aposta contam). Lado canônico por linha (mais, mandante, sim; no 1x2 e na dupla chance, todos)."""
+
+    __tablename__ = "prediction_log"
+    __table_args__ = (UniqueConstraint("match_id", "market", "line", "side"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), index=True)
+    market: Mapped[str] = mapped_column(String(32))
+    line: Mapped[float] = mapped_column(Double, default=0.0)  # 0 nos mercados sem linha (1x2, dupla chance...)
+    side: Mapped[str] = mapped_column(String(8))
+    model: Mapped[float] = mapped_column(Double)  # chance do modelo antes da correção de calibração
+    market_prob: Mapped[float] = mapped_column(Double)
+    book: Mapped[str] = mapped_column(String(32))
+    kickoff: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    logged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    won: Mapped[float | None] = mapped_column(Double)
+    lost: Mapped[float | None] = mapped_column(Double)
+    void: Mapped[str | None] = mapped_column(String(80))
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CalibrationShift(Base):
+    """Correção de calibração de um mercado (deslocamento no logit da chance do modelo), ajustada só com previsões já
+    liquidadas. Uma linha por ajuste: o histórico mostra quando e quanto a correção mudou."""
+
+    __tablename__ = "calibration_shifts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    market: Mapped[str] = mapped_column(String(32), index=True)
+    fitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    samples: Mapped[int] = mapped_column(Integer)
+    shift: Mapped[float] = mapped_column(Double)
+    model_mean: Mapped[float] = mapped_column(Double)
+    real_mean: Mapped[float] = mapped_column(Double)
+    market_mean: Mapped[float] = mapped_column(Double)
+    brier_model: Mapped[float] = mapped_column(Double)
+    brier_fixed: Mapped[float] = mapped_column(Double)  # depois da correção (na mesma amostra)
+    brier_market: Mapped[float] = mapped_column(Double)

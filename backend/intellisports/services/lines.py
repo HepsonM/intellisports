@@ -572,8 +572,9 @@ GAME_FIELDS = ("match_id", "kickoff", "league_name", "home", "away", "home_api_i
 def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[str, Any]]:
     """Todas as entradas com preço da semana, de todos os mercados (linhas e mercados por placar), da maior diferença
     para a menor."""
-    from intellisports.services import grid_lines  # tardia: os mercados por placar importam este módulo
+    from intellisports.services import calibration, grid_lines  # tardia: os dois importam este módulo
 
+    shifts = calibration.shifts(db)
     out = []
     games: dict[int, dict[str, Any]] = {}
     for market in MARKETS.values():
@@ -584,7 +585,7 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
                 continue
             books = _book_lines(db, game["match_id"], market)
             rows = ladder(proj.lam, proj.alpha, books.get(game["book"]), market.lines)
-            for pick in picks(rows):
+            for pick in calibration.adjust(market.key, picks(rows), shifts.get(market.key, 0.0)):
                 if pick["edge"] < min_edge:
                     continue
                 side = "Mais" if pick["side"] == "over" else "Menos"
@@ -602,7 +603,7 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
                     }
                 )
     for match_id, game in games.items():
-        for pick in grid_lines.board(db, match_id):
+        for pick in grid_lines.board(db, match_id, shifts):
             if pick["edge"] < min_edge:
                 continue
             out.append({**pick, "unit": "", "projection": None, **{k: game[k] for k in GAME_FIELDS}})

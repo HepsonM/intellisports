@@ -22,6 +22,7 @@ from intellisports.models import (
     User,
 )
 from intellisports.services import (
+    calibration,
     collection,
     lab,
     line_value_protocol,
@@ -318,6 +319,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
     monkeypatch.setattr(live_feed, "run_early_odds", lambda *a, **k: "nada")
     monkeypatch.setattr(line_value_protocol, "run", lambda *a, **k: "nada")
     monkeypatch.setattr(prelive_journal, "run", lambda *a, **k: "nada")
+    monkeypatch.setattr(calibration, "fit", lambda *a, **k: "nada")
     with factory() as db:
         assert collection.run_due(db, settings, NOW.replace(hour=7)) == [
             "calendar",
@@ -330,6 +332,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
             "early_odds",
             "line_value",
             "prelive_journal",
+            "calibration",
             "line_projections",
         ]
         run = db.get(JobRun, "calendar")
@@ -343,7 +346,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
 def test_api_start_report_and_finish(client, auth_headers):
     view = client.get("/api/observation", headers=auth_headers).json()
     assert view["started"] is False and view["protocol"]["version"] == 1
-    assert len(view["collection"]) == len(collection.JOBS) == 11
+    assert len(view["collection"]) == len(collection.JOBS) == 12
     started = client.post("/api/observation/start", headers=auth_headers).json()
     assert started["started"] and started["report"]["pressure"]["result"] is None
     assert started["report"]["bets"]["all"]["bets"] == 0 and not started["can_finish"]

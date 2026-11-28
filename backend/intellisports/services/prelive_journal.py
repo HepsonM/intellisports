@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from intellisports.evaluation import settlement, stats
 from intellisports.models import LineProjection, LiveSnapshot, Match, PreliveJournalEntry, PrematchOdds, as_utc
-from intellisports.services import grid_lines, lines
+from intellisports.services import calibration, grid_lines, lines
 
 FREEZE_BEFORE = timedelta(minutes=70)
 SETTLE_AFTER = timedelta(hours=3)
@@ -34,13 +34,11 @@ DECISION_SOURCE = "api_football_early"
 CLOSING_SOURCE = "api_football"
 LINE_MARKETS = ("home_cards", "away_cards", "home_goals", "away_goals")  # mais/menos de um time só
 STUDY_MARKETS = ("cards", "corners", "shots_on", "home_corners", "away_corners")  # já em estudo (resultado guardado)
-# Em calibração (28/11/2026): candidatos concentrados num lado só, sinal de viés do modelo, não de valor. Ficam
-# visíveis nas telas, mas fora do diário até a calibração ser corrigida e conferida fora da amostra.
+# Em calibração: o modelo não bate com o resultado real fora da amostra (não basta os candidatos caírem num lado só:
+# a casa também pode puxar um lado). Fica visível nas telas, mas fora do diário. O monitor contínuo
+# (`services/calibration.py`) põe e tira mercados daqui conforme o registro de previsões.
 CALIBRATING = {
-    "goals_ou": "56 de 76 candidatos no 'menos' das linhas altas: a cauda do total de gols está estreita no modelo",
-    "home_cards": "quase todos no 'menos': modelo ou contagem da casa (Bet365) por time diferente",
-    "away_cards": "quase todos no 'menos': modelo ou contagem da casa (Bet365) por time diferente",
-    "cards_ah": "P(mandante com mais cartões) superestimada em 2–3 pontos fora da amostra",
+    "cards_ah": "P(mandante com mais cartões) superestimada em 1–3 pontos fora da amostra (2022–2026)",
 }
 
 
@@ -53,6 +51,11 @@ def market_name(key: str) -> str:
 
 def market_keys() -> list[str]:
     return [*LINE_MARKETS, *grid_lines.GRID_MARKETS]
+
+
+def all_market_keys() -> list[str]:
+    """Todos os mercados com previsão (os do diário, os em estudo e os em calibração): base da calibração."""
+    return [*lines.MARKETS, *grid_lines.GRID_MARKETS]
 
 
 def _line_picks(
@@ -71,11 +74,13 @@ def _line_picks(
     return ref, out
 
 
-def candidates(db: Session, match_id: int, source: str) -> dict[str, tuple[str, list[dict[str, Any]]]]:
-    """mercado → (casa, escolhas) com o preço de uma foto (`source`)."""
+def candidates(
+    db: Session, match_id: int, source: str, keys: tuple[str, ...] = LINE_MARKETS
+) -> dict[str, tuple[str, list[dict[str, Any]]]]:
+    """mercado → (casa, escolhas) com o preço de uma foto (`source`), sem a correção de calibração."""
     row = db.get(PrematchOdds, (match_id, source))
     out: dict[str, tuple[str, list[dict[str, Any]]]] = {}
-    for key in LINE_MARKETS:
+    for key in keys:
         ref, found = _line_picks(db, match_id, key, row)
         if ref and found:
             out[key] = (ref, found)
@@ -102,15 +107,19 @@ def freeze(db: Session, now: datetime) -> int:
             Match.status == "scheduled", Match.kickoff_utc > now, Match.kickoff_utc <= now + FREEZE_BEFORE
         )
     ).all()
-    added = 0
+    added = logged = 0
+    shifts = calibration.shifts(db)
     for match in soon:
         done = set(db.scalars(select(PreliveJournalEntry.market).where(PreliveJournalEntry.match_id == match.id)))
         row = db.get(PrematchOdds, (match.id, DECISION_SOURCE))
         if row is None:
             continue
-        for key, (book, found) in candidates(db, match.id, DECISION_SOURCE).items():
-            if key in done or key in CALIBRATING:
+        logged += calibration.log_match(db, match, DECISION_SOURCE, now)
+        for key, (book, raw) in candidates(db, match.id, DECISION_SOURCE).items():
+            # Em calibração sem correção ajustada: fora. Com a correção em vigor, as chances já vêm corrigidas.
+            if key in done or (key in CALIBRATING and key not in shifts):
                 continue
+            found = calibration.adjust(key, raw, shifts.get(key, 0.0))
             best = [p for p in found if p["value"]]
             if not best:
                 continue
@@ -133,7 +142,7 @@ def freeze(db: Session, now: datetime) -> int:
                 )
             )
             added += 1
-    if added:
+    if added or logged:
         db.commit()
     return added
 
@@ -218,7 +227,8 @@ def settle(db: Session, now: datetime) -> int:
 def run(db: Session, now: datetime) -> str:
     frozen = freeze(db, now)
     settled = settle(db, now)
-    return f"{frozen} entradas decididas, {settled} liquidadas"
+    predictions = calibration.settle(db, now)
+    return f"{frozen} entradas decididas, {settled} liquidadas; {predictions} previsões liquidadas (calibração)"
 
 
 def _summary(rows: list[PreliveJournalEntry]) -> dict[str, Any]:

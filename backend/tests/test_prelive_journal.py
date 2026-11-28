@@ -205,3 +205,64 @@ def test_extra_time_is_void(session_factory):
         db.commit()
         prelive_journal.settle(db, final + timedelta(minutes=20))
         assert all(e.void and "prorrogação" in e.void for e in db.query(PreliveJournalEntry))
+
+
+def test_shift_recovers_a_known_bias_and_adjust_keeps_both_sides_consistent():
+    from types import SimpleNamespace
+
+    from intellisports.services import calibration
+
+    rng = np.random.default_rng(7)
+    true = rng.uniform(0.3, 0.7, 4000)
+    # Modelo 6 pontos acima da realidade (no logit, ~0,25): a correção precisa trazer a média de volta.
+    model = 1 / (1 + np.exp(-(np.log(true / (1 - true)) + 0.25)))
+    won = (rng.uniform(size=4000) < true).astype(float)
+    rows = [SimpleNamespace(model=m, won=w, lost=1 - w) for m, w in zip(model, won, strict=True)]
+    shift = calibration.fit_shift(rows)  # type: ignore[arg-type]
+    assert shift == pytest.approx(-0.25, abs=0.08)
+    picks = [
+        {"line": 2.5, "side": "over", "odd": 2.0, "model": 0.6, "market_prob": 0.5, "edge": 0.1, "value": True},
+        {"line": 2.5, "side": "under", "odd": 1.9, "model": 0.4, "market_prob": 0.5, "edge": -0.1, "value": False},
+    ]
+    fixed = calibration.adjust("goals_ou", picks, -0.5)
+    assert fixed[0]["model"] + fixed[1]["model"] == pytest.approx(1.0)
+    assert fixed[0]["model"] < 0.6 and fixed[0]["value"] is False  # a correção tirou o valor
+    assert calibration.adjust("goals_1x2", picks, -0.5) == picks  # 1x2 não é corrigido por deslocamento
+
+
+def test_predictions_are_logged_once_and_settled(session_factory):
+    from intellisports.models import PredictionLog
+    from intellisports.services import calibration
+
+    with session_factory() as db:
+        match = _setup(db)
+        prelive_journal.freeze(db, NOW)
+        prelive_journal.freeze(db, NOW + timedelta(minutes=5))
+        rows = db.query(PredictionLog).all()
+        assert {(r.market, r.side) for r in rows} >= {("goals_1x2", "home"), ("goals_ou", "over")}
+        assert not any(r.market == "goals_ou" and r.side == "under" for r in rows)  # só o lado canônico
+        assert len(rows) == len({(r.market, r.line, r.side) for r in rows})  # uma vez por jogo
+        final = KICKOFF + timedelta(minutes=112)
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match.id,
+                captured_at=final,
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=2,
+                away_goals=1,
+                stats={},
+            )  # fmt: skip
+        )
+        match.status, match.home_goals, match.away_goals = "finished", 2, 1
+        db.commit()
+        assert calibration.settle(db, final + timedelta(minutes=16)) == len(rows)
+        over = next(r for r in db.query(PredictionLog) if r.market == "goals_ou" and r.side == "over")
+        assert (over.won, over.lost) == (1.0, 0.0)  # 3 gols: mais de 2,5
+        home = next(r for r in db.query(PredictionLog) if r.market == "goals_1x2" and r.side == "home")
+        assert (home.won, home.lost) == (1.0, 0.0)
+        assert calibration.fit(db, final + timedelta(days=1)).startswith("0 mercados")  # amostra pequena
+        report = {r["market"]: r for r in calibration.report(db)}
+        assert report["goals_ou"]["status"] == "small" and report["goals_ou"]["settled"] == 1

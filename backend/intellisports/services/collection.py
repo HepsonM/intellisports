@@ -53,6 +53,7 @@ LAB_EVERY = timedelta(hours=20)
 PLAN_STATUS_EVERY = timedelta(hours=20)  # `/status` não gasta cota
 LINE_PROJECTIONS_EVERY = timedelta(hours=6)  # sem requisição: só o banco (árbitro anunciado entra na rodada seguinte)
 LINE_VALUE_EVERY = timedelta(minutes=15)  # sem requisição: congela as decisões até 70 min antes e liquida
+CALIBRATION_EVERY = timedelta(hours=24)  # sem requisição: só as previsões já liquidadas
 EARLY_ODDS_EVERY = timedelta(hours=3)  # ~1 requisição por jogo das próximas 48 h; para no piso do ao vivo
 TEAM_HISTORY_EVERY = timedelta(hours=6)  # 1 requisição por time sem amostra, no máximo 1 por dia
 LAB_HOURS_UTC = range(7, 10)  # madrugada no Brasil e manhã na Europa: nenhum jogo coletado para atrasar
@@ -78,6 +79,7 @@ JOBS = (
     Job("early_odds", "Odds pré-jogo antecipadas, próximas 48 h (API-Football Pro)", EARLY_ODDS_EVERY),
     Job("line_value", "Pré-registro do valor dos cartões (decisões e liquidação)", LINE_VALUE_EVERY),
     Job("prelive_journal", "Diário pré-live: candidatos de valor de todos os mercados", LINE_VALUE_EVERY),
+    Job("calibration", "Calibração contínua: correção por mercado com as previsões liquidadas", CALIBRATION_EVERY),
     Job(
         "line_projections",
         "Projeção de cartões, escanteios e gols dos próximos jogos (modelos de contagem)",
@@ -303,6 +305,10 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                 from intellisports.services import prelive_journal
 
                 detail = prelive_journal.run(db, now)
+            elif job.name == "calibration":
+                from intellisports.services import calibration
+
+                detail = calibration.fit(db, now)
             elif job.name == "line_projections":
                 detail = lines.project(db, now)
             elif job.name == "team_history":

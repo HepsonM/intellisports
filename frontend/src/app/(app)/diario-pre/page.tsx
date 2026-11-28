@@ -30,6 +30,94 @@ type Summary = {
   clv_entries: number;
 };
 
+type Calibration = {
+  market: string;
+  market_name: string;
+  logged: number;
+  settled: number;
+  shift: number;
+  fitted_at: string | null;
+  status: "small" | "calibrated" | "corrected";
+  model_mean?: number;
+  real_mean?: number;
+  market_mean?: number;
+  brier_model?: number;
+  brier_market?: number;
+};
+
+const CAL_STATUS: Record<Calibration["status"], string> = {
+  small: "amostra pequena",
+  calibrated: "calibrado",
+  corrected: "corrigido",
+};
+
+function CalibrationSection() {
+  const query = useQuery({
+    queryKey: ["entries", "journal-calibration"],
+    queryFn: () => api<Calibration[]>("/api/entries/journal/calibration"),
+    refetchInterval: 300_000,
+  });
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-semibold">Calibração contínua</h2>
+      <p className="text-muted-foreground text-xs leading-relaxed">
+        Em cada jogo, a chance do modelo e a da casa sem margem em todas as linhas com preço ficam registradas; depois
+        do jogo, o que aconteceu. Uma vez por dia, cada mercado com 300 ou mais previsões liquidadas recebe uma correção
+        (só com jogos passados) que iguala a média prevista à real, e ela passa a valer nas chances do quadro e do
+        diário. Brier menor é melhor: o do modelo abaixo do da casa quer dizer que ele prevê melhor que ela.
+      </p>
+      {query.isPending && <Skeleton className="h-40 rounded-xl" />}
+      {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
+      {query.data && (
+        <div className="bg-card overflow-x-auto rounded-xl border">
+          <table className="w-full min-w-[44rem] text-sm">
+            <thead className="text-muted-foreground text-[11px]">
+              <tr className="border-b text-left">
+                <th className="px-3 py-2 font-medium">Mercado</th>
+                <th className="px-3 py-2 font-medium">Previsões</th>
+                <th className="px-3 py-2 font-medium">Modelo · real · casa</th>
+                <th className="px-3 py-2 font-medium">Brier modelo × casa</th>
+                <th className="px-3 py-2 font-medium">Correção</th>
+                <th className="px-3 py-2 font-medium">Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {query.data.map((c) => (
+                <tr key={c.market} className="border-b last:border-0">
+                  <td className="px-3 py-2">{c.market_name}</td>
+                  <td className="px-3 py-2 tabular-nums">
+                    {c.settled}
+                    <span className="text-muted-foreground text-xs"> de {c.logged}</span>
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">
+                    {c.model_mean === undefined
+                      ? "–"
+                      : `${pct(c.model_mean)} · ${pct(c.real_mean ?? 0)} · ${pct(c.market_mean ?? 0)}`}
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">
+                    {c.brier_model === undefined ? "–" : `${br(c.brier_model, 3)} × ${br(c.brier_market ?? 0, 3)}`}
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">{c.shift ? br(c.shift, 2) : "–"}</td>
+                  <td className="px-3 py-2">
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-xs",
+                        c.status === "corrected" ? "border-primary text-primary" : "text-muted-foreground",
+                      )}
+                    >
+                      {CAL_STATUS[c.status]}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 type Evaluation = {
   total: Summary;
   markets: (Summary & { market: string; market_name: string })[];
@@ -163,6 +251,7 @@ export default function Page() {
               ))}
             </div>
           )}
+          <CalibrationSection />
           <section className="grid gap-3 md:grid-cols-2">
             <div className="bg-card flex flex-col gap-2 rounded-xl border p-4">
               <h2 className="text-sm font-semibold">Fora do diário: em calibração</h2>

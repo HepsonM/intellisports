@@ -776,3 +776,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
     calibração (gols mais/menos, cartões por time, handicap de cartões) ficam de fora.
   - **Liquidação dos estudos corrigida:** `settle` alterava o JSON no lugar e não gravava (teste em outra sessão).
   - Projeção com pico de 352 MB. 553 testes no backend. Permissões locais do Claude em `.claude/settings.local.json`.
+  - **Correção na mesma manhã:** o σ negativo de gols e cartões estragava os totais; voltou a 0 (totais e cartões por
+    time batem com a realidade). Gols mais/menos e cartões por time voltaram ao diário; só o handicap de cartões segue
+    em calibração. **Calibração contínua** (`services/calibration.py`, migração 0027): registro de previsões em todas
+    as linhas, liquidação e correção diária por mercado com 300+ previsões (só jogos passados). 555 testes.
