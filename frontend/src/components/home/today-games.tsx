@@ -63,7 +63,7 @@ function GameRow({ game, board, family }: { game: Game; board: BoardRow | undefi
           )}
         </div>
         <Link href={gameHref(game)} className="group flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <TeamLogo apiId={game.home_api_id} name={game.home} size={18} />
             <span className="truncate text-sm font-medium group-hover:underline">{game.home}</span>
             <span className="text-muted-foreground text-xs">×</span>
@@ -81,29 +81,33 @@ function GameRow({ game, board, family }: { game: Game; board: BoardRow | undefi
             </span>
           )}
         </Link>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          {game.status !== "scheduled" && <Score game={game} />}
-          <div className="flex flex-wrap justify-end gap-1">
-            {shown.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setOpen((v) => !v)}
-                aria-expanded={open}
-                className="hover:bg-muted flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
-              >
-                {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-                {shown.length} entrada{shown.length > 1 ? "s" : ""}
-                {settled.length ? ` · ${won}/${settled.length} certas` : pending ? " · aguardando" : ""}
-              </button>
-            )}
-            {game.in_multiple && (
-              <span className="text-muted-foreground flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]">
-                <Layers className="size-3" aria-hidden="true" /> múltipla
-              </span>
-            )}
+        {game.status !== "scheduled" && (
+          <div className="shrink-0 pt-0.5">
+            <Score game={game} />
           </div>
-        </div>
+        )}
       </div>
+      {(shown.length > 0 || game.in_multiple) && (
+        <div className="ml-12 flex flex-wrap gap-1">
+          {shown.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-expanded={open}
+              className="hover:bg-muted flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+            >
+              {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+              {shown.length} entrada{shown.length > 1 ? "s" : ""}
+              {settled.length ? ` · ${won}/${settled.length} certas` : pending ? " · aguardando" : ""}
+            </button>
+          )}
+          {game.in_multiple && (
+            <span className="text-muted-foreground flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]">
+              <Layers className="size-3" aria-hidden="true" /> múltipla
+            </span>
+          )}
+        </div>
+      )}
       {open && (
         <ul className="bg-muted/40 ml-12 flex flex-col divide-y rounded-lg border">
           {shown.map((e) => (
