@@ -144,7 +144,12 @@ export default function HowItWorksPage() {
             Ranking das estratégias
           </Link>{" "}
           mostra cada estratégia com a sua banca fictícia: liderar o ranking não é prova, e a margem de erro aparece ao
-          lado.
+          lado. Na{" "}
+          <Link href="/maquina-do-tempo" className="text-primary hover:underline">
+            Máquina do tempo
+          </Link>{" "}
+          você monta uma estratégia pré-jogo por condições, vê como teria ido nas temporadas passadas e valida uma vez
+          em temporadas reservadas.
         </p>
       </section>
 

@@ -580,3 +580,25 @@ Proposta dos agentes de UX e de arquitetura (relatórios no scratchpad da sessã
 - **Jogadores:** a tela abre com Em campo agora, Destaques de hoje e Líderes da amostra (do banco, sem requisição); a aba
   Jogadores do ao vivo tem "Quem está decidindo", times lado a lado por posição, ícones, participação e nota.
 - **Lição:** o painel (`web-dev`) não percebe mudanças de arquivo no Windows: reiniciar depois de editar.
+
+## 25. Máquina do tempo, versão pré-jogo (28/11/2026)
+
+Tela `/maquina-do-tempo` (menu Provas), pedida pelo usuário a partir da ideia do "Time Machine" do CornerPro, sem
+copiar nada dele: montar uma estratégia pré-jogo por condições e ver como ela teria ido no passado.
+
+- **Condições** (`forecasting/conditions.py`, modelo `conditions` do Avaliador): mercado e seleção (1X2, mais/menos 2,5,
+  handicap asiático), fonte do preço (média, Pinnacle, Bet365, melhor casa grande), faixa de odd dentro de 1,40–5,00,
+  chance sem margem, valor contra a Pinnacle, forma (pontos nos últimos 5), gols feitos e sofridos (média dos últimos
+  10), descanso, diferença de posição na tabela (só depois da 3ª rodada) e vitórias nos últimos 5 confrontos. Tudo
+  calculado jogo a jogo pelo motor, só com jogos já terminados.
+- **Explorar** (`services/time_machine.py`): temporadas 2016/17 a 2022/23 das ligas europeias com odd de sexta/terça,
+  CLV contra o fechamento. Cada configuração nova é um teste registrado e **soma 1 no N**; a mesma configuração devolve
+  a exploração que já existe. O veredito da exploração é sempre "exploração": nunca vira componente aprovado nem gera
+  sinais.
+- **Validar:** uma única vez por estratégia, nas temporadas reservadas 2023/24 a 2025/26 (aquecida em 2022/23, sem
+  apostar), com o critério de sempre. Também soma 1 no N.
+- **Ranking:** explorações com 100+ apostas, pelo CLV contra a Pinnacle, e validadas em lista própria.
+- Uma execução por vez (~25 s e ~350 MB para ~41 mil jogos; duas juntas estourariam os 768 MB da API). Tabela
+  `time_machine_runs` (migração 0032). Teste de fumaça sem registro: "mandante com 10+ pontos contra visitante com 5 ou
+  menos" deu 2.142 apostas, CLV −4,9% e ROI −3,6%, como esperado.
+- **Ao vivo:** fica para quando houver ~150 jogos gravados fora da amostra de exploração.

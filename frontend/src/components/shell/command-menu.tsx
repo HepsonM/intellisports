@@ -48,6 +48,11 @@ const SHORTCUTS = [
   { label: "Jogos de hoje", href: "/", words: "início painel agenda" },
   { label: "Caminho até a banca", href: "/estudos", words: "quando começa banca aprovado" },
   { label: "Ranking das estratégias", href: "/ranking", words: "banca por estratégia disputa" },
+  {
+    label: "Máquina do tempo",
+    href: "/maquina-do-tempo",
+    words: "time machine backtest estratégia histórico condições",
+  },
   { label: "Como funciona", href: "/como-funciona", words: "ajuda mapa onde fica" },
 ];
 

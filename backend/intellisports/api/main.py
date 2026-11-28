@@ -30,6 +30,7 @@ from intellisports.api import (
     onboarding,
     responsible,
     strategies,
+    time_machine,
 )
 from intellisports.api.deps import DbDep, SettingsDep
 from intellisports.logging_config import configure_logging
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(matches.router)
     app.include_router(multiples.router)
     app.include_router(strategies.router)
+    app.include_router(time_machine.router)
     app.include_router(games.router)
     return app
 

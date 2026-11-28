@@ -801,3 +801,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   contra o fechamento da Pinnacle (p < 10⁻⁷), ROI +5,6% (IC −7% a +19%), reprovada só no Sharpe deflacionado. Estudo
   daqui para frente em todos os mercados registrado às 17:02 (`slow_book_pinnacle_v1`, código `37198ce4`).
   **N de tentativas: 41.** Bancas por estratégia e ranking em `/ranking` (temporadas; zerar não apaga nada).
+- **28/11/2026, Máquina do tempo pré-jogo** (`/maquina-do-tempo`; `docs/fase-9-observacao.md`, seção 25; migração
+  0032): estratégia por condições (preço, forma, gols, descanso, tabela, confronto) explorada em 2016/17–2022/23 (cada
+  configuração nova soma 1 no N; exploração nunca é aprovada) e validada uma única vez em 2023/24–2025/26. Ranking das
+  explorações pelo CLV e das validadas. Versão ao vivo depois de ~150 jogos novos. 586 testes no backend.

@@ -950,3 +950,18 @@ class StrategySeason(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     note: Mapped[str | None] = mapped_column(String(200))
+
+
+class TimeMachineRun(Base):
+    """Uma exploração ou validação da Máquina do tempo. O teste (`trial_id`) já soma no N; nada é apagado."""
+
+    __tablename__ = "time_machine_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    trial_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trials.id"), unique=True)
+    role: Mapped[str] = mapped_column(String(12))  # explore | validate
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("time_machine_runs.id"), unique=True)
+    title: Mapped[str] = mapped_column(String(120))
+    conditions: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
