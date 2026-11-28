@@ -1,6 +1,6 @@
 /** Entradas num formato único (estudos, apostas no papel, palpites e regras antigas). */
 
-export type EntryOrigin = "study" | "signal" | "manual" | "rule";
+export type EntryOrigin = "study" | "journal" | "signal" | "manual" | "rule";
 export type EntryStatus = "pending" | "settled" | "void";
 
 export type Entry = {
@@ -56,6 +56,7 @@ export type EntriesResponse = { summary: Record<EntryOrigin, OriginSummary>; ent
 export const ORIGIN_OPTIONS: { key: EntryOrigin | ""; label: string }[] = [
   { key: "", label: "Todas" },
   { key: "study", label: "Estudos" },
+  { key: "journal", label: "Diário pré-live" },
   { key: "signal", label: "Apostas no papel" },
   { key: "manual", label: "Palpites" },
   { key: "rule", label: "Regras antigas" },

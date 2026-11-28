@@ -1,6 +1,15 @@
 /** Tela Linhas: projeção do modelo de cartões, histórico dos times, árbitro e preço da casa (estudo). */
 
-export type MarketKey = "cards" | "corners" | "shots_on" | "home_corners" | "away_corners";
+export type MarketKey =
+  | "cards"
+  | "corners"
+  | "shots_on"
+  | "home_corners"
+  | "away_corners"
+  | "home_cards"
+  | "away_cards"
+  | "home_goals"
+  | "away_goals";
 
 export const MARKETS: { key: MarketKey; label: string; unit: string }[] = [
   { key: "cards", label: "Cartões no jogo", unit: "cartões" },
@@ -8,7 +17,48 @@ export const MARKETS: { key: MarketKey; label: string; unit: string }[] = [
   { key: "shots_on", label: "Chutes no gol no jogo", unit: "chutes no gol" },
   { key: "home_corners", label: "Escanteios do mandante", unit: "escanteios do mandante" },
   { key: "away_corners", label: "Escanteios do visitante", unit: "escanteios do visitante" },
+  { key: "home_cards", label: "Cartões do mandante", unit: "cartões do mandante" },
+  { key: "away_cards", label: "Cartões do visitante", unit: "cartões do visitante" },
+  { key: "home_goals", label: "Gols do mandante", unit: "gols do mandante" },
+  { key: "away_goals", label: "Gols do visitante", unit: "gols do visitante" },
 ];
+
+export type MarketGroup = "goals" | "corners" | "cards" | "shots";
+export type MarketStatus = "journal" | "study" | "calibrating";
+
+/** Família e situação de cada mercado do quadro de valor (a mesma divisão do diário pré-live no backend). */
+export const MARKET_INFO: Record<string, { group: MarketGroup; status: MarketStatus }> = {
+  goals_1x2: { group: "goals", status: "journal" },
+  goals_dc: { group: "goals", status: "journal" },
+  goals_ah: { group: "goals", status: "journal" },
+  goals_ou: { group: "goals", status: "calibrating" },
+  btts: { group: "goals", status: "journal" },
+  home_goals: { group: "goals", status: "journal" },
+  away_goals: { group: "goals", status: "journal" },
+  corners: { group: "corners", status: "study" },
+  home_corners: { group: "corners", status: "study" },
+  away_corners: { group: "corners", status: "study" },
+  corners_ah: { group: "corners", status: "journal" },
+  corners_1x2: { group: "corners", status: "journal" },
+  cards: { group: "cards", status: "study" },
+  home_cards: { group: "cards", status: "calibrating" },
+  away_cards: { group: "cards", status: "calibrating" },
+  cards_ah: { group: "cards", status: "calibrating" },
+  shots_on: { group: "shots", status: "study" },
+};
+
+export const GROUPS: { key: MarketGroup; label: string }[] = [
+  { key: "goals", label: "Gols" },
+  { key: "corners", label: "Escanteios" },
+  { key: "cards", label: "Cartões" },
+  { key: "shots", label: "Chutes no gol" },
+];
+
+export const STATUS_LABEL: Record<MarketStatus, string> = {
+  journal: "no diário",
+  study: "em estudo",
+  calibrating: "em calibração",
+};
 
 export type LadderRow = {
   line: number;
@@ -141,14 +191,15 @@ export type ValuePick = {
   away: string;
   home_api_id: number | null;
   away_api_id: number | null;
-  market: MarketKey;
+  market: string;
   market_name: string;
   unit: string;
-  projection: number;
+  projection: number | null;
   book: string;
   price_at: string | null;
-  line: number;
-  side: "over" | "under";
+  line: number | null;
+  side: string;
+  selection_label: string;
   odd: number | null;
   model: number;
   fair_odd: number | null;

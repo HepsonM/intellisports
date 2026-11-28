@@ -304,6 +304,7 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
     corner_books: dict[str, dict[str, dict[str, float]]] = {}
     shots_on_books: dict[str, dict[str, dict[str, float]]] = {}
     team_corner_books: dict[str, dict[str, dict[str, dict[str, float]]]] = {"home": {}, "away": {}}
+    extra_books: dict[str, dict[str, Any]] = {}
     for book in books:
         bets = {str(b.get("name")): b.get("values") or [] for b in book.get("bets") or []}
         winner = {str(v.get("value")): api_football._number(v.get("odd")) for v in bets.get("Match Winner", [])}
@@ -330,6 +331,10 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
             side_lines = _over_under_lines(bets.get(bet, []))
             if side_lines:
                 team_corner_books[side][name] = side_lines
+        for key, (bet, reader) in EXTRA_BETS.items():  # demais mercados por casa (diário pré-live)
+            found = reader(bets.get(bet, []))
+            if found:
+                extra_books.setdefault(key, {})[name] = found
         if name == "pinnacle":  # linhas de escanteios da casa afiada: referência para estimar o ritmo de escanteios
             for key, bet in (("corners_lines", CORNERS_BET), ("corners_ht_lines", "Total Corners (1st Half)")):
                 lines = _over_under_lines(bets.get(bet, []))
@@ -363,6 +368,7 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
     for side, by_book in team_corner_books.items():
         if by_book:
             prices_out[f"{side}_corners_books"] = by_book
+    prices_out.update(extra_books)
     return (len(collected["1x2"]) if average else 0), prices_out
 
 
@@ -374,6 +380,63 @@ CARDS_BET = "Cards Over/Under"  # linhas de cartões pré-jogo (Pinnacle, Bet365
 EARLY_CORNERS_BET = "Corners. total between 0 and 10m"  # mais/menos 0,5 escanteio nos 10 primeiros minutos
 
 
+def _extra_bets() -> dict[str, tuple[str, Callable[[list[dict[str, Any]]], Any]]]:
+    """Chave nas odds pré-jogo → (nome do mercado na API-Football, leitor). Nomes conferidos em 28/11/2026."""
+    return {
+        "home_cards_books": ("Home Team Total Cards", _over_under_lines),
+        "away_cards_books": ("Away Team Total Cards", _over_under_lines),
+        "home_goals_books": ("Total - Home", _over_under_lines),
+        "away_goals_books": ("Total - Away", _over_under_lines),
+        "goals_ou_books": ("Goals Over/Under", _over_under_lines),
+        "goals_ah_books": ("Asian Handicap", _handicap_lines),
+        "goals_1x2_books": ("Match Winner", _three_way),
+        "goals_dc_books": ("Double Chance", _double_chance),
+        "btts_books": ("Both Teams Score", _yes_no),
+        "corners_ah_books": ("Corners Asian Handicap", _handicap_lines),
+        "corners_1x2_books": ("Corners 1x2", _three_way),
+        "cards_ah_books": ("Cards Asian Handicap", _handicap_lines),
+    }
+
+
+def _handicap_lines(values: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """{"-1": {"home", "away"}} pela linha do mandante: a fonte escreve "Home -1" e "Away -1" para a mesma linha
+    (o visitante com +1), conferido com a Pinnacle em 28/11/2026."""
+    lines: dict[str, dict[str, float]] = {}
+    for v in values:
+        side, _, line = str(v.get("value") or "").partition(" ")
+        odd = api_football._number(v.get("odd"))
+        if side in ("Home", "Away") and odd and odd > 1 and line:
+            try:
+                key = f"{float(line):g}"
+            except ValueError:
+                continue
+            lines.setdefault(key, {})[side.lower()] = float(odd)
+    return {k: v for k, v in lines.items() if len(v) == 2}
+
+
+def _named(values: list[dict[str, Any]], names: dict[str, str]) -> dict[str, float]:
+    """Mercado de seleções nomeadas (1x2, dupla chance, ambos marcam), só completo."""
+    out = {}
+    for v in values:
+        key = names.get(str(v.get("value") or ""))
+        odd = api_football._number(v.get("odd"))
+        if key and odd and odd > 1:
+            out[key] = float(odd)
+    return out if len(out) == len(names) else {}
+
+
+def _three_way(values: list[dict[str, Any]]) -> dict[str, float]:
+    return _named(values, {"Home": "home", "Draw": "draw", "Away": "away"})
+
+
+def _double_chance(values: list[dict[str, Any]]) -> dict[str, float]:
+    return _named(values, {"Home/Draw": "1x", "Home/Away": "12", "Draw/Away": "x2"})
+
+
+def _yes_no(values: list[dict[str, Any]]) -> dict[str, float]:
+    return _named(values, {"Yes": "yes", "No": "no"})
+
+
 def _over_under_lines(values: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
     """{"9.5": {"over", "under"}} só com as linhas que têm os dois lados (sem "Exactly")."""
     lines: dict[str, dict[str, float]] = {}
@@ -383,6 +446,9 @@ def _over_under_lines(values: list[dict[str, Any]]) -> dict[str, dict[str, float
         if side in ("Over", "Under") and odd and odd > 1 and line:
             lines.setdefault(line, {})[side.lower()] = float(odd)
     return {k: v for k, v in lines.items() if len(v) == 2}
+
+
+EXTRA_BETS = _extra_bets()
 
 
 def _odds_due(db: Session, match: Match, now: datetime) -> bool:

@@ -12,6 +12,7 @@ Estudo: nada aqui é sinal de aposta (nenhum modelo provou valor contra a odd; i
 """
 
 import math
+from array import array
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -49,6 +50,12 @@ def _corners(m: Any) -> tuple[int, int] | None:
     if m.home_corners is None or m.away_corners is None:
         return None
     return m.home_corners, m.away_corners
+
+
+def _goals(m: Any) -> tuple[int, int] | None:
+    if m.home_goals is None or m.away_goals is None:
+        return None
+    return m.home_goals, m.away_goals
 
 
 def _shots_on(m: Any) -> tuple[int, int] | None:
@@ -145,30 +152,105 @@ TEAM_TEXTS = {
     "sup": ("O mercado vê {t} como favorito", "O mercado vê {t} como azarão"),
     "open": ("O mercado espera jogo aberto", "O mercado espera jogo fechado"),
 }
-for _side, _name, _lines in (
-    ("home", "Escanteios do mandante", (2.5, 3.5, 4.5, 5.5, 6.5, 7.5)),
-    ("away", "Escanteios do visitante", (1.5, 2.5, 3.5, 4.5, 5.5, 6.5)),
-):
-    MARKETS[f"{_side}_corners"] = Market(
-        key=f"{_side}_corners",
-        name=_name,
-        unit=_name[0].lower() + _name[1:],
-        count=_corners,
-        aux="shots",
-        aux_columns=("home_shots", "away_shots"),
-        referee=False,
-        book_key=f"{_side}_corners_books",
-        lines=_lines,
-        texts=TEAM_TEXTS,
-        aux_label=("Chutes feitos", "Chutes sofridos"),
-        side=_side,
-    )
+TEAM_CARD_TEXTS = {
+    "for": ("{t} recebe mais cartões", "{t} recebe menos cartões"),
+    "opp_against": ("Adversários do {o} recebem mais cartões", "Adversários do {o} recebem menos cartões"),
+    "aux": ("{t} comete mais faltas", "{t} comete menos faltas"),
+    "opp_aux_drawn": ("{o} sofre mais faltas", "{o} sofre menos faltas"),
+    "venue_for": ("{t} recebe mais cartões neste mando", "{t} recebe menos cartões neste mando"),
+    "venue_opp_against": (
+        "Adversários do {o} recebem mais cartões neste mando",
+        "Adversários do {o} recebem menos cartões neste mando",
+    ),
+    "sup": ("O mercado vê {t} como favorito", "O mercado vê {t} como azarão"),
+    "open": ("O mercado espera jogo aberto", "O mercado espera jogo fechado"),
+}
+TEAM_GOAL_TEXTS = {
+    "for": ("{t} marca mais gols", "{t} marca menos gols"),
+    "opp_against": ("{o} sofre mais gols", "{o} sofre menos gols"),
+    "aux": ("{t} acerta mais o gol", "{t} acerta menos o gol"),
+    "opp_aux_drawn": ("{o} deixa acertar mais o gol", "{o} deixa acertar menos o gol"),
+    "venue_for": ("{t} marca mais neste mando", "{t} marca menos neste mando"),
+    "venue_opp_against": ("{o} sofre mais neste mando", "{o} sofre menos neste mando"),
+    "sup": ("O mercado vê {t} como favorito", "O mercado vê {t} como azarão"),
+    "open": ("O mercado espera jogo aberto", "O mercado espera jogo fechado"),
+}
+
+# Base de cada modelo por time: o que se conta e a estatística de estilo. Os gols não têm mercado de total aqui (o
+# total sai da matriz dos dois times, em `grid_lines`), então a base fica fora de MARKETS.
+GOALS_BASE = Market(
+    key="goals",
+    name="Gols no jogo",
+    unit="gols",
+    count=_goals,
+    aux="shots_on",
+    aux_columns=("home_shots_on_target", "away_shots_on_target"),
+    referee=False,
+    book_key="",
+    lines=(),
+    texts={},
+    aux_label=("Chutes no gol feitos", "Chutes no gol sofridos"),
+)
+TEAM_BASES: dict[str, Market] = {"corners": MARKETS["corners"], "cards": MARKETS["cards"], "goals": GOALS_BASE}
+_TEAM_SPECS: tuple[
+    tuple[str, dict[str, tuple[str, str]], tuple[str, str], tuple[tuple[str, str, tuple[float, ...]], ...]], ...
+] = (
+    (
+        "corners",
+        TEAM_TEXTS,
+        ("Chutes feitos", "Chutes sofridos"),
+        (
+            ("home", "Escanteios do mandante", (2.5, 3.5, 4.5, 5.5, 6.5, 7.5)),
+            ("away", "Escanteios do visitante", (1.5, 2.5, 3.5, 4.5, 5.5, 6.5)),
+        ),
+    ),
+    (
+        "cards",
+        TEAM_CARD_TEXTS,
+        ("Faltas feitas", "Faltas sofridas"),
+        (
+            ("home", "Cartões do mandante", (0.5, 1.5, 2.5, 3.5)),
+            ("away", "Cartões do visitante", (0.5, 1.5, 2.5, 3.5)),
+        ),
+    ),
+    (
+        "goals",
+        TEAM_GOAL_TEXTS,
+        ("Chutes no gol feitos", "Chutes no gol sofridos"),
+        (
+            ("home", "Gols do mandante", (0.5, 1.5, 2.5)),
+            ("away", "Gols do visitante", (0.5, 1.5, 2.5)),
+        ),
+    ),
+)
+for _base, _texts, _aux_label, _sides in _TEAM_SPECS:
+    for _side, _name, _lines in _sides:
+        _b = TEAM_BASES[_base]
+        MARKETS[f"{_side}_{_base}"] = Market(
+            key=f"{_side}_{_base}",
+            name=_name,
+            unit=_name[0].lower() + _name[1:],
+            count=_b.count,
+            aux=_b.aux,
+            aux_columns=_b.aux_columns,
+            referee=False,
+            book_key=f"{_side}_{_base}_books",
+            lines=_lines,
+            texts=_texts,
+            aux_label=_aux_label,
+            side=_side,
+        )
+
+
+def team_market(market: Market) -> str | None:
+    """A base ("corners", "cards", "goals") de um mercado de um time só."""
+    return market.key.split("_", 1)[1] if market.side else None
 
 
 HISTORY_COLUMNS = (
     "id", "league", "kickoff_utc", "home_team_id", "away_team_id", "referee", "home_yellow", "away_yellow",
     "home_red", "away_red", "home_corners", "away_corners", "home_shots", "away_shots", "home_shots_on_target",
-    "away_shots_on_target", "home_fouls", "away_fouls",
+    "away_shots_on_target", "home_fouls", "away_fouls", "home_goals", "away_goals",
 )  # fmt: skip
 
 
@@ -272,6 +354,7 @@ def project(db: Session, now: datetime) -> str:
             done += 1
         db.commit()
         parts.append(f"{market.unit}: {done}")
+        del rows, train, x, y
     parts.extend(_project_teams(db, now, upcoming, PoissonRegressor, history))
     del history
     return f"{len(upcoming)} jogos; projetados " + ", ".join(parts)
@@ -323,8 +406,7 @@ def upcoming_market_features(db: Session, match_ids: list[int]) -> dict[int, tea
 def _project_teams(
     db: Session, now: datetime, upcoming: list[Match], regressor: Any, history: list[Any] | None = None
 ) -> list[str]:
-    """Escanteios do mandante e do visitante: um modelo por lado, com a força relativa do mercado."""
-    corners = MARKETS["corners"]
+    """Escanteios, cartões e gols de cada time: um modelo por lado e por base, com a força relativa do mercado."""
     pending = [
         counts.CountGame(
             m.id, m.league, as_utc(m.kickoff_utc).date(), m.home_team_id, m.away_team_id, -1, -1, None, None, None
@@ -333,34 +415,45 @@ def _project_teams(
     ]
     feats = history_market_features(db)
     feats.update(upcoming_market_features(db, [m.id for m in upcoming]))
-    rows = team_counts.build_rows([*load_games(db, corners, history), *pending], feats)
     parts = []
-    for side in team_counts.SIDES:
-        market = MARKETS[f"{side}_corners"]
-        train = [r for r in rows if r.side == side and not r.game.pending]
-        if len(train) < 10:
-            parts.append(f"{market.unit}: 0 (histórico insuficiente)")
-            continue
-        x = np.array(team_counts.matrix(train))
-        y = np.array([r.target for r in train], dtype=float)
-        model = regressor(alpha=1e-4, max_iter=800).fit(x, y)
-        alpha = dispersion(y, model.predict(x))
-        weights = dict(zip(team_counts.FEATURES, (float(c) for c in model.coef_), strict=True))
-        done = 0
-        for row in rows:
-            if row.side != side or not row.game.pending:
+    for base_key, base in TEAM_BASES.items():
+        # Treino em arrays compactos (9 números por lado de jogo); só os jogos futuros ficam como objeto.
+        train_x: dict[str, array[float]] = {side: array("d") for side in team_counts.SIDES}
+        train_y: dict[str, array[float]] = {side: array("d") for side in team_counts.SIDES}
+        future: list[team_counts.SideRow] = []
+        for row in team_counts.iter_rows([*load_games(db, base, history), *pending], feats):
+            if row.game.pending:
+                future.append(row)
                 continue
-            lam = float(model.predict(np.array(team_counts.matrix([row])))[0])
-            proj = db.get(LineProjection, (row.game.match_id, market.key)) or LineProjection(
-                match_id=row.game.match_id, market=market.key
-            )
-            proj.computed_at, proj.lam, proj.alpha, proj.league_mean = now, lam, alpha, row.league_mean
-            proj.referee, proj.referee_games, proj.h2h_games = None, 0, 0
-            proj.factors = {f: {"x": round(row.x[f], 4), "w": round(weights[f], 4)} for f in team_counts.FEATURES}
-            db.merge(proj)
-            done += 1
-        db.commit()
-        parts.append(f"{market.unit}: {done}")
+            train_x[row.side].extend(row.x[f] for f in team_counts.FEATURES)
+            train_y[row.side].append(row.target)
+        for side in team_counts.SIDES:
+            market = MARKETS[f"{side}_{base_key}"]
+            if len(train_y[side]) < 10:
+                parts.append(f"{market.unit}: 0 (histórico insuficiente)")
+                continue
+            x = np.frombuffer(train_x[side], dtype=float).reshape(-1, len(team_counts.FEATURES))
+            y = np.frombuffer(train_y[side], dtype=float)
+            model = regressor(alpha=1e-4, max_iter=800).fit(x, y)
+            alpha = dispersion(y, model.predict(x))
+            weights = dict(zip(team_counts.FEATURES, (float(c) for c in model.coef_), strict=True))
+            del x, y
+            done = 0
+            for row in future:
+                if row.side != side:
+                    continue
+                lam = float(model.predict(np.array(team_counts.matrix([row])))[0])
+                proj = db.get(LineProjection, (row.game.match_id, market.key)) or LineProjection(
+                    match_id=row.game.match_id, market=market.key
+                )
+                proj.computed_at, proj.lam, proj.alpha, proj.league_mean = now, lam, alpha, row.league_mean
+                proj.referee, proj.referee_games, proj.h2h_games = None, 0, 0
+                proj.factors = {f: {"x": round(row.x[f], 4), "w": round(weights[f], 4)} for f in team_counts.FEATURES}
+                db.merge(proj)
+                done += 1
+            db.commit()
+            parts.append(f"{market.unit}: {done}")
+        del train_x, train_y, future
     return parts
 
 
@@ -473,11 +566,19 @@ def picks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+GAME_FIELDS = ("match_id", "kickoff", "league_name", "home", "away", "home_api_id", "away_api_id")
+
+
 def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[str, Any]]:
-    """Todas as entradas com preço da semana, de todos os mercados, da maior diferença para a menor."""
+    """Todas as entradas com preço da semana, de todos os mercados (linhas e mercados por placar), da maior diferença
+    para a menor."""
+    from intellisports.services import grid_lines  # tardia: os mercados por placar importam este módulo
+
     out = []
+    games: dict[int, dict[str, Any]] = {}
     for market in MARKETS.values():
         for game in upcoming(db, market, now):
+            games.setdefault(game["match_id"], game)
             proj = db.get(LineProjection, (game["match_id"], market.key))
             if proj is None or game["book"] is None:
                 continue
@@ -486,29 +587,25 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
             for pick in picks(rows):
                 if pick["edge"] < min_edge:
                     continue
+                side = "Mais" if pick["side"] == "over" else "Menos"
                 out.append(
                     {
                         **pick,
+                        "selection_label": f"{side} de {_br(pick['line'], 1)}",
                         "market": market.key,
                         "market_name": market.name,
                         "unit": market.unit,
                         "projection": game["projection"],
                         "book": game["book"],
                         "price_at": game["price_at"],
-                        **{
-                            k: game[k]
-                            for k in (
-                                "match_id",
-                                "kickoff",
-                                "league_name",
-                                "home",
-                                "away",
-                                "home_api_id",
-                                "away_api_id",
-                            )
-                        },
+                        **{k: game[k] for k in GAME_FIELDS},
                     }
                 )
+    for match_id, game in games.items():
+        for pick in grid_lines.board(db, match_id):
+            if pick["edge"] < min_edge:
+                continue
+            out.append({**pick, "unit": "", "projection": None, **{k: game[k] for k in GAME_FIELDS}})
     out.sort(key=lambda p: -p["edge"])
     return out
 

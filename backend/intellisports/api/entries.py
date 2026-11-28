@@ -1,4 +1,4 @@
-"""Entradas num formato único (estudos, apostas no papel, palpites e regras antigas), com filtros."""
+"""Entradas num formato único (estudos, diário pré-live, apostas no papel, palpites e regras antigas), com filtros."""
 
 from datetime import date
 from typing import Any
@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 
 from intellisports.api.deps import DbDep, UserDep
-from intellisports.services import entries
+from intellisports.services import entries, prelive_journal
 
 router = APIRouter(prefix="/api/entries", tags=["entries"])
 
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/entries", tags=["entries"])
 def listing(
     db: DbDep,
     user: UserDep,
-    origin: str | None = Query(default=None, pattern="^(study|signal|manual|rule)$"),
+    origin: str | None = Query(default=None, pattern="^(study|journal|signal|manual|rule)$"),
     status: str | None = Query(default=None, pattern="^(pending|settled|void)$"),
     market: str | None = Query(default=None, max_length=32),
     date_from: date | None = None,
@@ -25,3 +25,9 @@ def listing(
 ) -> dict[str, Any]:
     """Datas pelo dia do jogo em Brasília (inclusive). Resultado de estudo vem guardado até a regra de parada."""
     return entries.listing(db, user.id, origin, status, market, date_from, date_to, match_id, study)
+
+
+@router.get("/journal/evaluation")
+def journal_evaluation(db: DbDep, _: UserDep) -> dict[str, Any]:
+    """Avaliação do diário pré-live por mercado: acerto × chance do modelo e da casa, ROI, p e CLV."""
+    return prelive_journal.evaluation(db)

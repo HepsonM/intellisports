@@ -77,9 +77,10 @@ JOBS = (
     Job("plan_status", "Plano e vencimento da API-Football (aviso antes de vencer)", PLAN_STATUS_EVERY),
     Job("early_odds", "Odds pré-jogo antecipadas, próximas 48 h (API-Football Pro)", EARLY_ODDS_EVERY),
     Job("line_value", "Pré-registro do valor dos cartões (decisões e liquidação)", LINE_VALUE_EVERY),
+    Job("prelive_journal", "Diário pré-live: candidatos de valor de todos os mercados", LINE_VALUE_EVERY),
     Job(
         "line_projections",
-        "Projeção de cartões e escanteios dos próximos jogos (modelos de contagem)",
+        "Projeção de cartões, escanteios e gols dos próximos jogos (modelos de contagem)",
         LINE_PROJECTIONS_EVERY,
     ),
 )
@@ -298,6 +299,10 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                 from intellisports.services import line_value_protocol
 
                 detail = line_value_protocol.run(db, now)
+            elif job.name == "prelive_journal":
+                from intellisports.services import prelive_journal
+
+                detail = prelive_journal.run(db, now)
             elif job.name == "line_projections":
                 detail = lines.project(db, now)
             elif job.name == "team_history":

@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from intellisports.api.deps import DbDep, UserDep, fail
 from intellisports.models import LineProjection, LiveSnapshot, Match, Team, as_utc
-from intellisports.services import entries, lines
+from intellisports.services import entries, grid_lines, lines
 from intellisports.services import line_value_protocol as lvp
 from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES
 
@@ -42,6 +42,16 @@ def match_view(match_id: int, db: DbDep, user: UserDep) -> dict[str, Any]:
                 "value_lines": sum(1 for p in lines.picks(rows) if p["value"]),
             }
         )
+    # Mercados por placar (handicap, resultado, dupla chance, ambos marcam...): o lado com valor de maior diferença,
+    # senão o de maior diferença.
+    grid: list[dict[str, Any]] = []
+    board = grid_lines.board(db, match_id)
+    for key in grid_lines.GRID_MARKETS:
+        options = [p for p in board if p["market"] == key]
+        if options:
+            with_value = [p for p in options if p["value"]]
+            best = max(with_value or options, key=lambda p: p["edge"])
+            grid.append({**best, "value_lines": len(with_value)})
     match_entries = entries.listing(db, user.id, match_id=match_id)["entries"]
     started = match.status in ("live", "finished")
     last = (
@@ -80,5 +90,6 @@ def match_view(match_id: int, db: DbDep, user: UserDep) -> dict[str, Any]:
         "referee": match.referee,
         "has_live": snapshots > 0,
         "markets": markets,
+        "grid": grid,
         "entries": len(match_entries),
     }

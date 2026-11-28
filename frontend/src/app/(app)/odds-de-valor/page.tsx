@@ -11,15 +11,32 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { BOOK_NAMES, br, type MarketKey, MARKETS, pct, priceTime, pts, type ValuePick } from "@/lib/lines";
+import {
+  BOOK_NAMES,
+  br,
+  GROUPS,
+  MARKET_INFO,
+  type MarketGroup,
+  pct,
+  priceTime,
+  pts,
+  STATUS_LABEL,
+  type ValuePick,
+} from "@/lib/lines";
 import { cn } from "@/lib/utils";
 
 const ABOUT = (
   <>
-    Junta os modelos de cartões e de escanteios de todos os jogos da semana e compara cada linha, nos dois lados (mais e
-    menos), com o preço da casa sem a margem. A odd justa é 1 dividido pela chance do modelo: quando a casa paga mais
-    que ela, a diferença aparece. Só ganha a etiqueta de valor o que passa de +5 pontos com odd entre 1,40 e 5,00.
-    Nenhum destes modelos provou valor contra a odd ainda: a prova exige pré-registro e centenas de jogos novos.
+    Junta os modelos de gols, escanteios, cartões e chutes no gol de todos os jogos da semana e compara cada lado de
+    cada linha (mais e menos, handicap, resultado, dupla chance, ambos marcam) com o preço da casa sem a margem. A odd
+    justa é 1 dividido pela chance do modelo: quando a casa paga mais que ela, a diferença aparece. Só ganha a etiqueta
+    de valor o que passa de +5 pontos com odd entre 1,40 e 5,00. Nenhum destes modelos provou valor contra a odd ainda:
+    a prova exige pré-registro e centenas de jogos novos.
+    <br />
+    <br />
+    Cada mercado tem uma situação: &quot;no diário&quot; (o candidato vira entrada simulada do Diário pré-live),
+    &quot;em estudo&quot; (já está num estudo pré-registrado, com o resultado guardado) ou &quot;em calibração&quot; (os
+    candidatos caem quase todos num lado só, sinal de viés do modelo; fica fora do diário até ser corrigido).
   </>
 );
 
@@ -35,14 +52,16 @@ function when(iso: string) {
 }
 
 export default function Page() {
-  const [market, setMarket] = useState<MarketKey | "all">("all");
+  const [group, setGroup] = useState<MarketGroup | "all">("all");
   const [onlyValue, setOnlyValue] = useState(false);
   const query = useQuery({
     queryKey: ["lines", "value-board"],
     queryFn: () => api<ValuePick[]>("/api/lines/value/board"),
     refetchInterval: 120_000,
   });
-  const rows = (query.data ?? []).filter((p) => (market === "all" || p.market === market) && (!onlyValue || p.value));
+  const rows = (query.data ?? []).filter(
+    (p) => (group === "all" || MARKET_INFO[p.market]?.group === group) && (!onlyValue || p.value),
+  );
   const withValue = (query.data ?? []).filter((p) => p.value).length;
 
   return (
@@ -60,15 +79,15 @@ export default function Page() {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Mercado">
-          {[{ key: "all" as const, label: "Todos" }, ...MARKETS].map((m) => (
+          {[{ key: "all" as const, label: "Todos" }, ...GROUPS].map((m) => (
             <button
               key={m.key}
               type="button"
-              aria-pressed={market === m.key}
-              onClick={() => setMarket(m.key)}
+              aria-pressed={group === m.key}
+              onClick={() => setGroup(m.key)}
               className={cn(
                 "h-10 rounded-lg border px-4 text-sm",
-                market === m.key ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted",
+                group === m.key ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted",
               )}
             >
               {m.label}
@@ -97,7 +116,7 @@ export default function Page() {
       {query.data && rows.length === 0 && (
         <EmptyState title={query.data.length === 0 ? "Ainda sem preço da casa" : "Nada neste filtro"}>
           {query.data.length === 0
-            ? "As linhas de cartões e escanteios das casas dos jogos das próximas 48 horas são buscadas a cada 3 horas, e de novo 1 hora antes do apito."
+            ? "Os preços das casas dos jogos das próximas 48 horas são buscados a cada 3 horas, e de novo 1 hora antes do apito."
             : "Nenhuma entrada passa neste filtro agora."}
         </EmptyState>
       )}
@@ -116,7 +135,7 @@ export default function Page() {
           {rows.slice(0, 150).map((p) => (
             <Link
               key={`${p.match_id}-${p.market}-${p.line}-${p.side}`}
-              href={`/jogo?id=${p.match_id}&aba=pre&m=${p.market}`}
+              href={`/jogo?id=${p.match_id}&aba=pre${p.projection !== null ? `&m=${p.market}` : ""}`}
               className={cn(
                 "bg-card hover:border-primary/60 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl border p-3 transition-colors lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_4.5rem_5rem_5.5rem_6rem_6rem] lg:items-center",
                 p.value && "border-primary/60",
@@ -138,9 +157,12 @@ export default function Page() {
               </span>
               <span className="flex flex-col">
                 <span className="text-sm font-semibold">
-                  {p.side === "over" ? "Mais" : "Menos"} de {br(p.line)} {p.unit}
+                  {p.selection_label} {p.unit}
                 </span>
-                <span className="text-muted-foreground text-xs">projeção {br(p.projection)}</span>
+                <span className="text-muted-foreground text-xs">
+                  {p.projection !== null ? `projeção ${br(p.projection)}` : p.market_name}
+                  {MARKET_INFO[p.market] ? ` · ${STATUS_LABEL[MARKET_INFO[p.market].status]}` : ""}
+                </span>
               </span>
               <span className="text-sm tabular-nums">
                 <span className="text-muted-foreground text-[11px] lg:hidden">Modelo </span>

@@ -14,7 +14,16 @@ import { MatchContextPanel } from "@/components/match-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { api } from "@/lib/api";
 import type { EntriesResponse } from "@/lib/entries";
-import { BOOK_NAMES, br, type LinesDetail, type Pick, pct, pts } from "@/lib/lines";
+import {
+  BOOK_NAMES,
+  br,
+  type LinesDetail,
+  MARKET_INFO,
+  type Pick,
+  pct,
+  pts,
+  STATUS_LABEL as MARKET_STATUS,
+} from "@/lib/lines";
 import { cn } from "@/lib/utils";
 
 type GameMarket = {
@@ -44,7 +53,21 @@ type Game = {
   referee: string | null;
   has_live: boolean;
   markets: GameMarket[];
+  grid: GridPick[];
   entries: number;
+};
+
+type GridPick = {
+  market: string;
+  market_name: string;
+  selection_label: string;
+  odd: number;
+  model: number;
+  market_prob: number;
+  edge: number;
+  value: boolean;
+  value_lines: number;
+  book: string | null;
 };
 
 const TABS = [
@@ -128,6 +151,42 @@ function Summary({ game, go }: { game: Game; go: (tab: Tab, market?: string) => 
               );
             })}
           </div>
+        )}
+        {game.grid.length > 0 && (
+          <>
+            <span className="text-muted-foreground mt-2 text-[11px] font-medium tracking-wider uppercase">
+              Mercados por placar · modelo × casa sem margem
+            </span>
+            <ul className="bg-card divide-y rounded-xl border">
+              {game.grid.map((g) => {
+                const status = MARKET_INFO[g.market]?.status;
+                return (
+                  <li
+                    key={g.market}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto]"
+                  >
+                    <span className="flex flex-col">
+                      <span className="font-medium">{g.market_name}</span>
+                      {status && <span className="text-muted-foreground text-[11px]">{MARKET_STATUS[status]}</span>}
+                    </span>
+                    <span className="text-muted-foreground col-span-2 row-start-2 text-xs sm:col-span-1 sm:row-start-auto sm:text-sm">
+                      <span className="text-foreground">{g.selection_label}</span> a {odd(g.odd)}: {pct(g.model)} ×{" "}
+                      {pct(g.market_prob)}
+                    </span>
+                    <span
+                      className={cn(
+                        "w-fit rounded-full border px-2 py-0.5 text-xs font-semibold",
+                        g.value ? "border-primary text-primary" : "text-muted-foreground",
+                      )}
+                    >
+                      {g.value ? `valor ${pts(g.edge)}` : "sem valor"}
+                      {g.book ? ` · ${BOOK_NAMES[g.book] ?? g.book}` : ""}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </section>
       <aside className="flex flex-col gap-3">

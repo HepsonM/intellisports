@@ -7,7 +7,17 @@ import type { Entry } from "@/lib/entries";
 import { BOOK_NAMES, br, pct } from "@/lib/lines";
 import { cn } from "@/lib/utils";
 
-export const LINE_MARKETS = new Set(["cards", "corners", "shots_on", "home_corners", "away_corners"]);
+export const LINE_MARKETS = new Set([
+  "cards",
+  "corners",
+  "shots_on",
+  "home_corners",
+  "away_corners",
+  "home_cards",
+  "away_cards",
+  "home_goals",
+  "away_goals",
+]);
 
 export function when(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", {

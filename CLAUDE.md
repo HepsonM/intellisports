@@ -766,3 +766,13 @@ Wizard com barra de progresso, progresso salvo por usuário:
     mais 9,5 a 1,83) e Vila Nova × Atlético GO (chutes no gol menos 9,5 a 2,00).
   - **Lição:** depois de mudar o leitor de odds, reiniciar o coletor antes da coleta seguinte (a rodada das 18:25 de
     27/11 saiu sem os escanteios por time e foi refeita à mão, 50 requisições).
+- **28/11/2026, todos os mercados e Diário pré-live** (`docs/fase-9-observacao.md`, seção 18; migração 0026):
+  - **Mercados novos:** cartões e gols por time, e da matriz dos dois times (`services/grid_lines.py`) handicap
+    asiático, 1x2, dupla chance, ambos marcam e mais/menos de gols, handicap e 1x2 de escanteios, handicap de cartões.
+    Fator de dependência σ escolhido em 2019–2021 e avaliado em 2022–2026: escanteios bem calibrados (handicap 6,7%
+    melhor que a média de mando), gols bons (10,4%), cartões por time fracos e descalibrados.
+  - **Diário pré-live** (`/diario-pre`, tarefa a cada 15 min): o candidato de valor de cada mercado vira entrada
+    simulada de 1 unidade, congelada até 70 min antes; descritiva, fora da banca e do N. Mercados em estudo e em
+    calibração (gols mais/menos, cartões por time, handicap de cartões) ficam de fora.
+  - **Liquidação dos estudos corrigida:** `settle` alterava o JSON no lugar e não gravava (teste em outra sessão).
+  - Projeção com pico de 352 MB. 553 testes no backend. Permissões locais do Claude em `.claude/settings.local.json`.

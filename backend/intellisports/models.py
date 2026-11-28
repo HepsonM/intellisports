@@ -845,3 +845,34 @@ class ApiCache(Base):
     key: Mapped[str] = mapped_column(String(200), primary_key=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     payload: Mapped[list[Any]] = mapped_column(JSON, default=list)
+
+
+class PreliveJournalEntry(Base):
+    """Diário pré-live: o candidato de valor de cada mercado num jogo, congelado 70 min antes do apito à odd da foto
+    antecipada, e liquidado depois do jogo. Entrada simulada de 1 unidade para estudo e aprendizado: fora da banca,
+    do Agente de Risco e do N (descritivo; escolher depois o que deu certo exige pré-registro novo)."""
+
+    __tablename__ = "prelive_journal"
+    __table_args__ = (UniqueConstraint("match_id", "market"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), index=True)
+    market: Mapped[str] = mapped_column(String(32))
+    line: Mapped[float | None] = mapped_column(Double)
+    side: Mapped[str] = mapped_column(String(8))
+    selection_label: Mapped[str] = mapped_column(String(80))
+    odd: Mapped[float] = mapped_column(Double)
+    book: Mapped[str] = mapped_column(String(32))
+    model: Mapped[float] = mapped_column(Double)
+    market_prob: Mapped[float] = mapped_column(Double)
+    edge: Mapped[float] = mapped_column(Double)
+    kickoff: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    price_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    home_n: Mapped[int | None] = mapped_column(Integer)
+    away_n: Mapped[int | None] = mapped_column(Integer)
+    profit: Mapped[float | None] = mapped_column(Double)
+    closing_odd: Mapped[float | None] = mapped_column(Double)
+    clv: Mapped[float | None] = mapped_column(Double)
+    void: Mapped[str | None] = mapped_column(String(80))
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

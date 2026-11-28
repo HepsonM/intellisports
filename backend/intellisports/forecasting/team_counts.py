@@ -17,7 +17,7 @@ Competição sem histórico próprio (copa): a média de mando vem das ligas nac
 
 import math
 from collections import defaultdict, deque
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
 from intellisports.forecasting.counts import CountGame
@@ -70,12 +70,16 @@ def _ratio(value: float, base: float) -> float:
 
 def build_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> list[SideRow]:
     """Duas linhas por jogo (mandante e visitante), só com os jogos de dias anteriores."""
+    return list(iter_rows(games, market))
+
+
+def iter_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> Iterator[SideRow]:
+    """Como `build_rows`, uma linha por vez: a projeção guarda só os números do treino (memória do coletor)."""
     games = sorted(games, key=lambda g: (g.day, g.match_id))
     league_sides: dict[str, deque[tuple[int, int]]] = defaultdict(lambda: deque(maxlen=LEAGUE_GAMES))
     league_aux: dict[str, deque[int]] = defaultdict(lambda: deque(maxlen=LEAGUE_GAMES))
     teams: dict[int, _Team] = defaultdict(_Team)
     domestic: dict[int, str] = {}
-    rows: list[SideRow] = []
     i = 0
     while i < len(games):
         day = games[i].day
@@ -118,7 +122,7 @@ def build_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> lis
                 x["venue_opp_against"] = _ratio(_shrunk([v[1] for v in venue_theirs], mean, VENUE_PRIOR), mean)
                 x["sup"] = mk.sup if side == "home" else -mk.sup
                 x["open"] = mk.open
-                rows.append(SideRow(g, side, x, mean, sources))
+                yield SideRow(g, side, x, mean, sources)
         for g in batch:
             if g.pending:
                 continue
@@ -131,7 +135,6 @@ def build_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> lis
             teams[g.away].games.append((g.away_n, g.home_n, g.away_aux, g.home_aux))
             teams[g.home].at_home.append((g.home_n, g.away_n))
             teams[g.away].away.append((g.away_n, g.home_n))
-    return rows
 
 
 def matrix(rows: list[SideRow]) -> list[list[float]]:

@@ -386,3 +386,36 @@ a cada 15 min, sem requisição):
   que meça de verdade exige outro protocolo (decidir com a odd de 24 a 48 h antes), que somaria no N.
 - **Lição:** depois de mudar o leitor de odds, reiniciar o coletor antes da coleta seguinte (a rodada das 18:25 saiu
   sem os escanteios por time e foi refeita à mão, 50 requisições).
+
+## 18. Todos os mercados e Diário pré-live (28/11/2026)
+
+Pedido do usuário: "se vale para o ao vivo, vale para o pré-live", e todos os mercados possíveis.
+
+- **Mercados por time** (`lines.TEAM_BASES`): escanteios, cartões e gols do mandante e do visitante, no mesmo molde
+  (`forecasting/team_counts.py`: times, mando, estilo e força relativa do mercado). Projeção dos 7 dias com pico de
+  352 MB (antes 427 MB com só os escanteios): o treino vai para arrays compactos (`team_counts.iter_rows`).
+- **Mercados por placar** (`forecasting/grid_markets.py`, `services/grid_lines.py`): da matriz "mandante i ×
+  visitante j" saem handicap asiático (com devolução e quarto de linha pela liquidação do Avaliador), 1x2, dupla
+  chance, ambos marcam e mais/menos de gols. Chance efetiva com devolução = ganha / (ganha + perde).
+- **Dependência entre os dois times** (fator de domínio σ, escolhido em 2019–2021 e avaliado em 2022–2026,
+  `scripts/evaluate_corners_handicap.py`):
+
+  | Base | Correlação dos resíduos | σ | Ganho sobre a média de mando (fora da escolha) | Calibração |
+  |---|---|---|---|---|
+  | Escanteios | −0,19 | +0,15 (opostos) | 1x2 5,2%, handicap 6,7% | boa (até 1,4 ponto) |
+  | Gols | — | −0,40 (juntos) | 1x2 6,9%, handicap 10,4% | boa; o favorito forte é subestimado em 2–4 pontos |
+  | Cartões | — | −0,60 (no limite da grade) | 1x2 1,5%, handicap 2,1% | mandante superestimado em 1–3 pontos |
+
+- **Odds novas** (`live_feed.EXTRA_BETS`): cartões e gols por time, gols mais/menos (todas as linhas), handicap,
+  resultado, dupla chance, ambos marcam, handicap e 1x2 de escanteios, handicap de cartões.
+- **Diário pré-live** (`services/prelive_journal.py`, tabela `prelive_journal`, migração 0026, tarefa a cada 15 min,
+  tela `/diario-pre`, origem "Diário pré-live" em Entradas): o candidato de valor de cada mercado vira entrada de 1
+  unidade, congelada até 70 min antes do apito na foto antecipada, liquidada pela regra da casa (prorrogação =
+  anulada), CLV contra a foto de 1 h antes. Descritivo: fora da banca, do Agente de Risco e do N.
+- **Fora do diário:**
+  - em estudo (cartões, escanteios, chutes no gol, escanteios por time): mostrar o resultado revelaria o placar
+    guardado dos estudos;
+  - em calibração: gols mais/menos (56 de 76 candidatos no "menos" das linhas altas), cartões por time (quase todos
+    no "menos") e handicap de cartões (mandante superestimado). Candidatos num lado só são viés, não valor.
+- **Primeira leitura (não é achado):** 591 lados "com valor" na semana. Valor demais contra a Pinnacle quer dizer,
+  antes de tudo, que o modelo erra; o diário vai mostrar isso com números.

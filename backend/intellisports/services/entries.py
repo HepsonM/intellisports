@@ -17,12 +17,18 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from intellisports.models import Match, PaperBet, ProtocolRegistration, Team, as_utc
+from intellisports.models import Match, PaperBet, PreliveJournalEntry, ProtocolRegistration, Team, as_utc
 from intellisports.services import alerts, journal, lines, paper_betting
 from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES
 
 BRASILIA = ZoneInfo("America/Sao_Paulo")
-ORIGINS = {"study": "Estudos", "signal": "Apostas no papel", "manual": "Palpites", "rule": "Regras antigas"}
+ORIGINS = {
+    "study": "Estudos",
+    "journal": "Diário pré-live",
+    "signal": "Apostas no papel",
+    "manual": "Palpites",
+    "rule": "Regras antigas",
+}
 STATUS = {"pending": "Aguardando o fim", "settled": "Liquidada", "void": "Anulada"}
 PRESSURE_ODDS_KEY = "pressure_vs_live_odds_v1"
 STUDY_SHORT = {
@@ -176,6 +182,45 @@ def _rule_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     return out
 
 
+def _journal_entries(db: Session) -> list[dict[str, Any]]:
+    """Diário pré-live: candidatos de valor congelados antes do apito (descritivo, resultado à mostra)."""
+    from intellisports.services import prelive_journal  # tardia: o diário importa as linhas
+
+    out = []
+    for e in db.scalars(select(PreliveJournalEntry)):
+        total = None if e.home_n is None else f"{e.home_n} × {e.away_n}"
+        status = "void" if e.void else ("settled" if e.settled_at else "pending")
+        result = _result_text(e.profit, None)
+        text = e.void or (f"{result} · {total}" if result and total else result)
+        out.append(
+            {
+                "id": f"journal:{e.id}",
+                "origin": "journal",
+                "study_key": None,
+                "study_name": "Diário pré-live",
+                "descriptive": True,
+                "match_id": e.match_id,
+                "market": e.market,
+                "market_label": prelive_journal.market_name(e.market),
+                "selection_label": e.selection_label,
+                "odd": e.odd,
+                "book": e.book,
+                "decided_at": as_utc(e.decided_at).isoformat(),
+                "minute": None,
+                "model_prob": e.model,
+                "market_prob": e.market_prob,
+                "edge": e.edge,
+                "closing_odd": e.closing_odd,
+                "clv": e.clv,
+                "status": status,
+                "result_hidden": False,
+                "profit": e.profit,
+                "result_text": text,
+            }
+        )
+    return out
+
+
 def _bet_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     out = []
     for bet in db.scalars(select(PaperBet).where(PaperBet.user_id == user_id)):
@@ -229,7 +274,12 @@ def listing(
     study: str | None = None,
 ) -> dict[str, Any]:
     """Todas as entradas no formato único, filtradas, da mais recente para a mais antiga, com o resumo."""
-    rows = [*_study_entries(db, user_id), *_bet_entries(db, user_id), *_rule_entries(db, user_id)]
+    rows = [
+        *_study_entries(db, user_id),
+        *_journal_entries(db),
+        *_bet_entries(db, user_id),
+        *_rule_entries(db, user_id),
+    ]
     info = _match_info(db, {r["match_id"] for r in rows})
     out = []
     for r in rows:
