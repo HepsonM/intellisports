@@ -21,6 +21,7 @@ import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, formatDateTime, formatPct } from "@/lib/api";
+import { DATE_PRESETS } from "@/lib/entries";
 import { LEAGUE_NAMES } from "@/lib/football";
 import type { AlertRuleConfig, AlertRuleView } from "@/lib/types";
 import { usePrefs } from "@/lib/stores";
@@ -591,6 +592,18 @@ function JournalContent() {
     stake ? (units * stake).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : `${num(units)} u`;
   const [ruleId, setRuleId] = useState<number | null>(null);
   const [status, setStatus] = useState<string>("all");
+  // Período pelo dia do alerta em Brasília ("" = sem limite).
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const inPeriod = (iso: string) => {
+    const d = dayOf(iso);
+    return (!from || d >= from) && (!to || d <= to);
+  };
+  const preset = DATE_PRESETS.find((p) => {
+    const r = p.range();
+    return r ? r[0] === from && r[1] === to : !from && !to;
+  })?.key;
   const query = useQuery({
     queryKey: ["journal"],
     queryFn: () => api<Journal>("/api/live/journal"),
@@ -598,7 +611,7 @@ function JournalContent() {
     placeholderData: keepPreviousData,
   });
   const data = query.data;
-  const byRule = (data?.entries ?? []).filter((e) => ruleId === null || e.rule_id === ruleId);
+  const byRule = (data?.entries ?? []).filter((e) => (ruleId === null || e.rule_id === ruleId) && inPeriod(e.at));
   const rows = byRule.filter((e) => status === "all" || e.status === status);
   const decided = byRule.filter((e) => e.profit !== null);
   const wins = decided.filter((e) => (e.profit ?? 0) > 0).length;
@@ -701,6 +714,46 @@ function JournalContent() {
                       </option>
                     ))}
                   </select>
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Período">
+                {DATE_PRESETS.map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    aria-pressed={preset === p.key}
+                    onClick={() => {
+                      const r = p.range();
+                      setFrom(r ? r[0] : "");
+                      setTo(r ? r[1] : "");
+                    }}
+                    className={
+                      "h-8 rounded-lg border px-3 text-sm " +
+                      (preset === p.key ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted")
+                    }
+                  >
+                    {p.label}
+                  </button>
+                ))}
+                <label className="flex h-8 items-center gap-2 rounded-lg border px-2 text-sm">
+                  <span className="text-muted-foreground">de</span>
+                  <input
+                    type="date"
+                    value={from}
+                    onChange={(e) => setFrom(e.target.value)}
+                    className="bg-transparent text-sm"
+                    aria-label="Data inicial"
+                  />
+                </label>
+                <label className="flex h-8 items-center gap-2 rounded-lg border px-2 text-sm">
+                  <span className="text-muted-foreground">até</span>
+                  <input
+                    type="date"
+                    value={to}
+                    onChange={(e) => setTo(e.target.value)}
+                    className="bg-transparent text-sm"
+                    aria-label="Data final"
+                  />
                 </label>
               </div>
               <Chips
