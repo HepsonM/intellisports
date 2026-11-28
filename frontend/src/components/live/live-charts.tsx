@@ -81,7 +81,7 @@ export function PressureChart({ data }: { data: MatchLive }) {
         z: 5,
         // Escanteio: bandeirinha (mastro + bandeira), maior que as bolinhas de chute para não se perder entre elas.
         symbol: kind === "corner" ? CORNER_FLAG : "circle",
-        symbolSize: kind === "shot_on" ? 9 : kind === "shot_off" ? 7 : [11, 15],
+        symbolSize: kind === "shot_on" ? 9 : kind === "shot_off" ? 7 : [15, 20],
         symbolKeepAspect: true,
         data: data.actions
           .filter((a) => a.kind === kind)
