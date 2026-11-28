@@ -26,7 +26,16 @@ type Leg = {
   result?: "won" | "lost" | "void";
 };
 
-type Combo = { family: string; name: string; legs: Leg[]; odd: number; model_prob: number; market_prob: number };
+type Combo = {
+  family: string;
+  name: string;
+  legs: Leg[];
+  odd: number;
+  model_prob: number;
+  market_prob: number;
+  fair_odd: number | null;
+  value: number;
+};
 
 type Entry = Combo & {
   id: number;
@@ -55,11 +64,12 @@ type View = { previews: Combo[]; entries: Entry[]; evaluation: Evaluation[] };
 
 const ABOUT = (
   <>
-    Em cada família (gols, vitória, escanteios), a combinação de até 3 jogos com apito dentro de 3 horas que o modelo
-    acha mais provável. Cada perna precisa de 70% ou mais pelo modelo, odd de 1,15 a 1,70 e o modelo não abaixo da casa
-    sem margem; a odd total precisa chegar a 1,40. A múltipla fica registrada 70 minutos antes do primeiro apito, com as
-    odds da foto antecipada; antes disso é só prévia e pode mudar. Perde quando uma perna perde e ganha quando todas
-    ganham. É estudo: fora da banca, do Agente de Risco e do N.
+    Em cada família (gols, vitória, escanteios), a múltipla de 2 ou 3 jogos com apito dentro de 3 horas que paga acima
+    da odd justa do modelo. Cada perna precisa de valor: chance do modelo de 55% ou mais, pelo menos 3 pontos acima da
+    casa sem margem e odd de 1,25 a 2,30. A múltipla precisa pagar 10% ou mais acima da odd justa (1 ÷ chance combinada
+    do modelo), com odd total de 1,60 a 8,00; entre as que passam, fica a de maior chance. Ela é registrada 70 minutos
+    antes do primeiro apito, com as odds da foto antecipada; antes disso é só prévia e pode mudar. Perde quando uma
+    perna perde e ganha quando todas ganham. É estudo: fora da banca, do Agente de Risco e do N.
   </>
 );
 
@@ -103,20 +113,24 @@ function Legs({ legs }: { legs: Leg[] }) {
 }
 
 function Totals({ c }: { c: Combo }) {
+  const boxes: [string, string, boolean][] = [
+    ["Odd total", br(c.odd, 2), false],
+    ["Odd justa (modelo)", c.fair_odd === null ? "–" : br(c.fair_odd, 2), false],
+    ["Valor pelo modelo", `${c.value >= 0 ? "+" : "−"}${br(Math.abs(c.value) * 100, 1)}%`, c.value > 0],
+  ];
   return (
-    <div className="grid grid-cols-3 gap-2 text-center">
-      <div className="rounded-lg border p-2">
-        <div className="text-muted-foreground text-[11px]">Odd total</div>
-        <div className="font-heading text-lg font-bold tabular-nums">{br(c.odd, 2)}</div>
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        {boxes.map(([label, value, good]) => (
+          <div key={label} className="rounded-lg border p-2">
+            <div className="text-muted-foreground text-[11px]">{label}</div>
+            <div className={cn("font-heading text-lg font-bold tabular-nums", good && "text-primary")}>{value}</div>
+          </div>
+        ))}
       </div>
-      <div className="rounded-lg border p-2">
-        <div className="text-muted-foreground text-[11px]">Chance pelo modelo</div>
-        <div className="font-heading text-lg font-bold tabular-nums">{pct(c.model_prob)}</div>
-      </div>
-      <div className="rounded-lg border p-2">
-        <div className="text-muted-foreground text-[11px]">Chance pela casa</div>
-        <div className="font-heading text-lg font-bold tabular-nums">{pct(c.market_prob)}</div>
-      </div>
+      <p className="text-muted-foreground text-xs">
+        Chance combinada: modelo {pct(c.model_prob)} × casa sem margem {pct(c.market_prob)}
+      </p>
     </div>
   );
 }
@@ -133,13 +147,13 @@ export default function Page() {
       <PageHeader
         icon={Layers}
         title="Múltiplas"
-        summary="As combinações mais prováveis pelo modelo, registradas para ver se se pagam."
+        summary="Múltiplas de 2 ou 3 jogos próximos que pagam acima da odd justa do modelo."
         about={ABOUT}
       />
-      <Callout tone="honest" title="Não existe múltipla segura">
-        Três pernas de 75% cada dão 42% juntas, e a margem da casa se multiplica: uns 5% por perna viram uns 15% na
-        múltipla. Por isso a maioria das múltiplas perde no longo prazo. Compare a chance combinada do modelo com a da
-        casa e, com o tempo, com o acerto real.
+      <Callout tone="honest" title="Valor é a opinião do modelo, não garantia">
+        A margem da casa se multiplica: uns 5% por perna viram uns 15% na múltipla, e por isso a maioria das múltiplas
+        perde no longo prazo. Aqui só entra a que paga acima da odd justa do modelo, mas o modelo pode estar errado (e,
+        contra a Pinnacle, costuma estar). O registro e o acerto real ao longo das semanas dizem se o valor se confirma.
       </Callout>
       {query.isPending && <Skeleton className="h-72 rounded-xl" />}
       {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
@@ -149,8 +163,8 @@ export default function Page() {
             <h2 className="text-sm font-semibold">Próximas (prévia)</h2>
             {data.previews.length === 0 ? (
               <EmptyState title="Nenhuma combinação agora">
-                Nenhum grupo de 2 ou 3 jogos das próximas 24 horas passa nas regras (70%+ pelo modelo em cada perna, odd
-                1,15–1,70, jogos dentro de 3 horas).
+                Nenhum grupo de 2 ou 3 jogos das próximas 24 horas passa nas regras: cada perna com valor pelo modelo e
+                a múltipla pagando 10% ou mais acima da odd justa, com os jogos dentro de 3 horas.
               </EmptyState>
             ) : (
               <div className="grid gap-3 lg:grid-cols-3">

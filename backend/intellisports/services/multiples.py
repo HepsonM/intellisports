@@ -1,16 +1,19 @@
-"""Múltiplas pré-live (gols, vitória, escanteios): as mais prováveis pelo modelo, com 2 ou 3 jogos próximos no horário.
+"""Múltiplas pré-live de valor (gols, vitória, escanteios): 2 ou 3 jogos próximos no horário, odd acima da justa.
 
-Pedido do usuário em 28/11/2026 ("até 3 jogos seguros, próximos dos horários, para validar múltiplas"). Não existe
-múltipla segura: três pernas de 75% dão 42% juntas, e a margem da casa se multiplica (~5% por perna vira ~15% na
-múltipla). Por isso a tela mostra a chance combinada do modelo e a da casa sem margem, e o registro mede se elas se
-pagam. Estudo: fora da banca, do Agente de Risco e do N; sem notificação (regra 5: nada que empurre a apostar).
+Pedido do usuário em 28/11/2026: múltiplas de 2 ou 3 jogos, próximos no horário, em que "o que importa é ter odds
+justas de valor". Não existe múltipla segura, e a margem da casa se multiplica (~5% por perna vira ~15% na múltipla):
+por isso cada perna precisa de valor pelo modelo e a múltipla precisa pagar bem acima da odd justa (1 ÷ chance
+combinada do modelo). O valor é a opinião do modelo; o registro mede se ele se confirma. Estudo: fora da banca, do
+Agente de Risco e do N; sem notificação (regra 5: nada que empurre a apostar).
 
-Regra (fixa no código):
+Regra v1 (fixa no código desde as primeiras múltiplas registradas):
 - pernas de jogos diferentes, com apito dentro de 3 h a partir do primeiro;
-- gols: mais de 1,5 ou mais de 2,5 no jogo; vitória: mandante ou visitante (1x2); escanteios: mais de X no jogo;
-- em cada perna, chance do modelo (com a correção de calibração em vigor) de 70%+, odd 1,15–1,70 e modelo não abaixo
-  da casa sem margem; uma perna por jogo (a mais provável);
-- em cada família, a combinação de 3 jogos (senão 2) com a maior chance combinada do modelo e odd total 1,40+;
+- gols: mais ou menos de 1,5, 2,5 ou 3,5 no jogo; vitória: mandante ou visitante (1x2); escanteios: mais ou menos de
+  X,5 no jogo;
+- cada perna: chance do modelo (com a correção de calibração em vigor) de 55%+, pelo menos 3 pontos acima da casa sem
+  margem e odd 1,25–2,30; uma perna por jogo (a de maior valor esperado);
+- múltipla: valor esperado pelo modelo (chance combinada × odd total − 1) de +10% ou mais e odd total 1,60–8,00; entre
+  as que passam, a de maior chance combinada (2 ou 3 jogos);
 - congelada 70 min antes do primeiro apito, na foto antecipada de odds; antes disso, só prévia;
 - perde quando uma perna perde; ganha quando todas ganham; perna anulada (jogo cancelado, prorrogação) sai da conta.
 """
@@ -27,9 +30,11 @@ from intellisports.models import LiveSnapshot, Match, MultipleEntry, Team, as_ut
 from intellisports.services import calibration, grid_lines, prelive_journal
 
 FAMILIES = {"goals": "Múltipla de gols", "wins": "Múltipla de vitória", "corners": "Múltipla de escanteios"}
-MIN_LEG_PROB = 0.70
-LEG_ODDS = (1.15, 1.70)
-MIN_TOTAL_ODD = 1.40
+MIN_LEG_PROB = 0.55
+MIN_LEG_EDGE = 0.03  # modelo − casa sem margem, em cada perna
+LEG_ODDS = (1.25, 2.30)
+TOTAL_ODDS = (1.60, 8.00)
+MIN_VALUE = 0.10  # chance combinada × odd total − 1
 WINDOW = timedelta(hours=3)
 HORIZON = timedelta(hours=24)
 FREEZE_BEFORE = timedelta(minutes=70)
@@ -48,16 +53,16 @@ def _leg_options(db: Session, match: Match, family: str, shifts: dict[str, float
     book, raw = found[market]
     out = []
     for p in calibration.adjust(market, raw, shifts.get(market, 0.0)):
-        if family == "goals" and not (p["side"] == "over" and p["line"] in (1.5, 2.5)):
+        if family == "goals" and p["line"] not in (1.5, 2.5, 3.5):
             continue
         if family == "wins" and p["side"] not in ("home", "away"):
             continue
-        if family == "corners" and not (p["side"] == "over" and float(p["line"]) % 1 == 0.5):
+        if family == "corners" and float(p["line"]) % 1 != 0.5:
             continue
         odd = p["odd"]
         if odd is None or not (LEG_ODDS[0] <= odd <= LEG_ODDS[1]):
             continue
-        if p["model"] < MIN_LEG_PROB or p["model"] < p["market_prob"]:
+        if p["model"] < MIN_LEG_PROB or p["model"] - p["market_prob"] < MIN_LEG_EDGE:
             continue
         out.append(
             {
@@ -88,30 +93,29 @@ def legs(db: Session, family: str, now: datetime, exclude: set[int]) -> list[dic
             continue
         options = _leg_options(db, match, family, shifts)
         if options:
-            out.append(max(options, key=lambda o: o["model"]))
+            out.append(max(options, key=lambda o: o["model"] * o["odd"]))  # a de maior valor esperado
     out.sort(key=lambda o: o["kickoff"])
     return out
 
 
 def best_combo(options: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
-    """3 jogos (senão 2) dentro de 3 h, com a maior chance combinada do modelo e odd total de 1,40+."""
-    for size in (3, 2):
-        best: tuple[float, list[dict[str, Any]]] | None = None
-        for i, first in enumerate(options):
-            start = datetime.fromisoformat(first["kickoff"])
-            window = [o for o in options[i:] if datetime.fromisoformat(o["kickoff"]) <= start + WINDOW]
-            window = sorted(window, key=lambda o: -o["model"])[:8]
+    """2 ou 3 jogos dentro de 3 h com valor (+10% pelo modelo) e odd total 1,60–8,00; a de maior chance combinada."""
+    best: tuple[float, float, list[dict[str, Any]]] | None = None
+    for i, first in enumerate(options):
+        start = datetime.fromisoformat(first["kickoff"])
+        window = [o for o in options[i:] if datetime.fromisoformat(o["kickoff"]) <= start + WINDOW]
+        window = sorted(window, key=lambda o: -o["model"])[:8]
+        for size in (2, 3):
             for combo in itertools.combinations(window, size):
                 if first not in combo:
                     continue
-                if math.prod(o["odd"] for o in combo) < MIN_TOTAL_ODD:
-                    continue
+                odd = math.prod(o["odd"] for o in combo)
                 prob = math.prod(o["model"] for o in combo)
-                if best is None or prob > best[0]:
-                    best = (prob, sorted(combo, key=lambda o: o["kickoff"]))
-        if best is not None:
-            return best[1]
-    return None
+                if not (TOTAL_ODDS[0] <= odd <= TOTAL_ODDS[1]) or prob * odd - 1 < MIN_VALUE:
+                    continue
+                if best is None or (prob, prob * odd) > best[:2]:
+                    best = (prob, prob * odd, sorted(combo, key=lambda o: o["kickoff"]))
+    return best[2] if best is not None else None
 
 
 def _summary(combo: list[dict[str, Any]]) -> dict[str, float]:
@@ -233,29 +237,37 @@ def _names(db: Session, combo: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _value(item: dict[str, Any]) -> dict[str, Any]:
+    """Odd justa pelo modelo (1 ÷ chance combinada) e valor esperado (chance × odd − 1)."""
+    prob = item["model_prob"]
+    return {**item, "fair_odd": round(1 / prob, 2) if prob > 0 else None, "value": round(prob * item["odd"] - 1, 4)}
+
+
 def view(db: Session, now: datetime) -> dict[str, Any]:
     """Prévias (ainda não congeladas), múltiplas registradas e a avaliação por família."""
     previews = []
     for family, name in FAMILIES.items():
         combo = best_combo(legs(db, family, now, _used(db, family, now)))
         if combo:
-            previews.append({"family": family, "name": name, "legs": _names(db, combo), **_summary(combo)})
+            previews.append(_value({"family": family, "name": name, "legs": _names(db, combo), **_summary(combo)}))
     rows = list(db.scalars(select(MultipleEntry).order_by(MultipleEntry.first_kickoff.desc()).limit(200)))
     entries = [
-        {
-            "id": row.id,
-            "family": row.family,
-            "name": FAMILIES.get(row.family, row.family),
-            "decided_at": as_utc(row.decided_at).isoformat(),
-            "first_kickoff": as_utc(row.first_kickoff).isoformat(),
-            "legs": _names(db, row.legs),
-            "odd": row.odd,
-            "model_prob": row.model_prob,
-            "market_prob": row.market_prob,
-            "profit": row.profit,
-            "void": row.void,
-            "status": "void" if row.void else ("settled" if row.settled_at else "pending"),
-        }
+        _value(
+            {
+                "id": row.id,
+                "family": row.family,
+                "name": FAMILIES.get(row.family, row.family),
+                "decided_at": as_utc(row.decided_at).isoformat(),
+                "first_kickoff": as_utc(row.first_kickoff).isoformat(),
+                "legs": _names(db, row.legs),
+                "odd": row.odd,
+                "model_prob": row.model_prob,
+                "market_prob": row.market_prob,
+                "profit": row.profit,
+                "void": row.void,
+                "status": "void" if row.void else ("settled" if row.settled_at else "pending"),
+            }
+        )
         for row in rows
     ]
     evaluation = []

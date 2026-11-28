@@ -496,3 +496,16 @@ do diário (a cada 5 min). Estudo: fora da banca, do Agente de Risco e do N; sem
 - **Primeira leitura (28/11, 15:44):** 21 jogos nas 24 h seguintes; só 2 pernas de gols, 2 de vitória e nenhuma de
   escanteios passaram (a maioria cai na odd fora de 1,15–1,70 ou no modelo abaixo de 70%). Prévia: vitória com
   La Coruña × Barcelona (Barcelona) e Roma × Monza (Roma), odd 1,44, modelo 65% × casa 62%.
+
+### 20.1 Regra v1 das múltiplas: valor (28/11/2026, 15:57, antes da primeira registrada)
+
+Pedido do usuário ("pode ser 2 ou 3 jogos, o que importa é ter odds justas de valor"). A primeira prévia (vitória:
+Barcelona e Roma, odd 1,44) era provável mas mal paga: odd justa pelo modelo 1,54, valor −6,4%. Nenhuma múltipla tinha
+sido registrada, então a regra foi trocada sem contaminar o registro:
+
+- perna: chance do modelo 55%+, pelo menos 3 pontos acima da casa sem margem, odd 1,25–2,30; gols e escanteios nos dois
+  lados (mais e menos, linhas X,5; gols 1,5–3,5), vitória mandante ou visitante; a perna de maior valor esperado;
+- múltipla: 2 ou 3 jogos em 3 h, valor esperado pelo modelo de +10% ou mais, odd total 1,60–8,00; a de maior chance
+  combinada; a tela mostra a odd justa (1 ÷ chance combinada) e o valor.
+- Primeiras prévias: gols (Celta × Villarreal e Dortmund × Leverkusen, menos de 3,5; odd 2,46, justa 2,24, +10%) e
+  escanteios (Freiburg × Leipzig e La Coruña × Barcelona, menos de 10,5; odd 2,64, justa 2,33, +13%).
