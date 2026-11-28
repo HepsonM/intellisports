@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from intellisports.api.deps import DbDep, UserDep, fail
 from intellisports.models import LineProjection, LiveSnapshot, Match, Team, as_utc
 from intellisports.services import entries, lines
+from intellisports.services import line_value_protocol as lvp
 from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
@@ -21,7 +22,7 @@ def match_view(match_id: int, db: DbDep, user: UserDep) -> dict[str, Any]:
     home, away = db.get(Team, match.home_team_id), db.get(Team, match.away_team_id)
     league = ALL_LEAGUES.get(match.league) or LIVE_ONLY_LEAGUES.get(match.league)
     snapshots = db.scalar(select(func.count()).select_from(LiveSnapshot).where(LiveSnapshot.match_id == match_id)) or 0
-    markets = []
+    markets: list[dict[str, Any]] = []
     for market in lines.MARKETS.values():
         proj = db.get(LineProjection, (match_id, market.key))
         if proj is None:
@@ -42,6 +43,21 @@ def match_view(match_id: int, db: DbDep, user: UserDep) -> dict[str, Any]:
             }
         )
     match_entries = entries.listing(db, user.id, match_id=match_id)["entries"]
+    started = match.status in ("live", "finished")
+    last = (
+        db.scalars(
+            select(LiveSnapshot)
+            .where(LiveSnapshot.match_id == match_id, LiveSnapshot.source == "api_football")
+            .order_by(LiveSnapshot.captured_at.desc())
+            .limit(1)
+        ).first()
+        if started
+        else None
+    )
+    for item in markets:
+        # O que aconteceu (ou até agora): mesma contagem da liquidação dos estudos (cartões na conta da casa).
+        item["actual"] = lvp._total(db, match, item["key"]) if started else None
+        item["actual_minute"] = last.minute if last is not None and match.status == "live" else None
     return {
         "match_id": match.id,
         "league": match.league,

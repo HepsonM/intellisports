@@ -349,7 +349,9 @@ def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
     """Liquida as entradas de jogos encerrados (lucro à odd tomada e CLV contra a foto de 1 hora antes)."""
     spec = SPECS[reg.key]
     state: dict[str, Any] = dict(reg.result or {})
-    entries = list(state.get("entries") or [])
+    # Cópia de cada entrada: alterar os dicionários do próprio `reg.result` deixaria o valor "novo" igual ao antigo
+    # e o SQLAlchemy não gravaria nada (a liquidação contava, mas não salvava).
+    entries = [dict(e) for e in state.get("entries") or []]
     changed = 0
     for entry in entries:
         if "profit" in entry or entry.get("void"):

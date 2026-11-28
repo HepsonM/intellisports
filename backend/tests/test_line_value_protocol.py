@@ -276,3 +276,11 @@ def test_settles_15_minutes_after_the_final_snapshot(session_factory):
         db.commit()
         assert lvp.settle(db, reg, final + timedelta(minutes=5)) == 0  # folga para correções da fonte
         assert lvp.settle(db, reg, final + timedelta(minutes=16)) == 1  # sem esperar as 3 h
+        reg_id = reg.id
+    with session_factory() as db:  # gravado de fato (não só alterado em memória)
+        from intellisports.models import ProtocolRegistration
+
+        saved = db.get(ProtocolRegistration, reg_id)
+        assert saved is not None
+        assert all("profit" in e for e in saved.result["entries"])
+        assert lvp.settle(db, saved, final + timedelta(minutes=30)) == 0

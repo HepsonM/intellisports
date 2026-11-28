@@ -26,6 +26,8 @@ type GameMarket = {
   book: string | null;
   value_line: Pick | null;
   value_lines: number;
+  actual: number | null;
+  actual_minute: number | null;
 };
 
 type Game = {
@@ -85,13 +87,28 @@ function Summary({ game, go }: { game: Game; go: (tab: Tab, market?: string) => 
                   onClick={() => go("pre", m.key)}
                   className={cn(
                     "bg-card hover:border-primary/60 flex flex-col gap-1 rounded-xl border p-4 text-left transition-colors",
-                    m.value_lines > 0 && "border-primary/50",
+                    v?.value && "border-primary/50",
                   )}
                 >
                   <span className="text-muted-foreground text-xs">{m.name}</span>
-                  <span className="font-heading text-2xl font-bold tabular-nums">{br(m.projection)}</span>
+                  <div className="flex items-end justify-between gap-3">
+                    <div className="flex flex-col">
+                      <span className="text-muted-foreground text-[11px]">Esperado pelo modelo</span>
+                      <span className="font-heading text-2xl font-bold tabular-nums">{br(m.projection)}</span>
+                    </div>
+                    {m.actual !== null && (
+                      <div className="flex flex-col items-end">
+                        <span className="text-muted-foreground text-[11px]">
+                          {game.status === "finished"
+                            ? "Aconteceu"
+                            : `Até agora${m.actual_minute !== null ? ` (${m.actual_minute}')` : ""}`}
+                        </span>
+                        <span className="font-heading text-2xl font-bold tabular-nums">{m.actual}</span>
+                      </div>
+                    )}
+                  </div>
                   <span className="text-muted-foreground text-xs">
-                    {m.unit} · liga {br(m.league_mean)}
+                    {m.unit} · média da liga {br(m.league_mean)}
                   </span>
                   <span className="mt-1 text-sm">
                     {v
@@ -101,10 +118,10 @@ function Summary({ game, go }: { game: Game; go: (tab: Tab, market?: string) => 
                   <span
                     className={cn(
                       "mt-1 w-fit rounded-full border px-2 py-0.5 text-xs font-semibold",
-                      m.value_lines > 0 ? "border-primary text-primary" : "text-muted-foreground",
+                      v?.value ? "border-primary text-primary" : "text-muted-foreground",
                     )}
                   >
-                    {!v ? "sem preço" : m.value_lines > 0 ? `valor ${pts(v.edge)}` : "sem valor"}
+                    {!v ? "sem preço" : v.value ? `valor ${pts(v.edge)}` : "sem valor"}
                     {m.book ? ` · ${BOOK_NAMES[m.book] ?? m.book}` : ""}
                   </span>
                 </button>

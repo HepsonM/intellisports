@@ -514,10 +514,13 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
 
 
 def value_line(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """A entrada (linha e lado, mais ou menos) com a maior diferença modelo − casa; `value` diz se passa da folga e
-    da faixa de odds. Formato de `picks`."""
+    """A entrada (linha e lado) com valor de maior diferença; sem nenhuma com valor, a de maior diferença. `value` diz
+    se passa da folga e da faixa de odds. Formato de `picks`."""
     options = picks(rows)
-    return max(options, key=lambda p: p["edge"]) if options else None
+    if not options:
+        return None
+    with_value = [p for p in options if p["value"]]  # a linha que passa nas regras vem antes da maior diferença
+    return max(with_value or options, key=lambda p: p["edge"])
 
 
 def factors(proj: LineProjection, market: Market, home: str, away: str) -> list[dict[str, Any]]:
