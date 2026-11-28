@@ -46,7 +46,7 @@ def matrix(
     """P(mandante i, visitante j). Com `sigma` > 0, um fator de domínio ε ~ Normal(0, σ²) sobe um lado e desce o
     outro (médias λ·e^ε e λ·e^−ε): as contagens dos dois times andam em sentidos opostos (correlação negativa), como
     nos escanteios, e a diferença fica mais espalhada que a de duas contagens independentes. Com `sigma` < 0, o fator
-    sobe os dois lados juntos (jogo aberto ou fechado: correlação positiva)."""
+    sobe os dois lados juntos (correlação positiva) e sai do α de cada lado, que mantém a própria variância."""
     if sigma == 0:
         grid: np.ndarray = np.outer(pmf(lam_home, alpha_home, size), pmf(lam_away, alpha_away, size))
         return np.asarray(grid / float(grid.sum()))
@@ -54,6 +54,11 @@ def matrix(
     s = abs(sigma)
     shrink = math.exp(-(s**2) / 2)  # mantém a média de cada lado: E[e^ε] = e^(σ²/2)
     opposite = -1.0 if sigma > 0 else 1.0
+    if sigma < 0:
+        # Fator comum (árbitro rigoroso, jogo quente): parte da variação extra de cada lado passa a ser compartilhada,
+        # e a variância de cada lado fica a mesma (λ²·(e^σ² − 1) sai do α próprio). A diferença fica mais concentrada.
+        common = math.exp(s**2) - 1
+        alpha_home, alpha_away = max(alpha_home - common, 0.0), max(alpha_away - common, 0.0)
     for node, weight in zip(_NODES, _WEIGHTS, strict=True):
         home = lam_home * math.exp(s * node) * shrink
         away = lam_away * math.exp(opposite * s * node) * shrink

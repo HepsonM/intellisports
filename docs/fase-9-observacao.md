@@ -440,3 +440,15 @@ Decisão do usuário: cada entrada de estudo mostra o ganhou/perdeu assim que li
 p) segue guardado até a regra de parada. É um desvio do registro, anotado em `result.deviations` de cada estudo em
 andamento (cartões, chutes no gol, escanteios por time, pressão contra a odd ao vivo). O tamanho fixo (300) não muda:
 ver as entradas não muda quando o estudo termina.
+
+### 18.3 Árbitro nos cartões por time e fator comum (28/11/2026, tarde)
+
+- **Árbitro** no modelo de cartões por time (`team_counts.features(referee=True)`, mesma conta do total: média de
+  cartões por jogo do árbitro, nome unificado, encolhida com 10 jogos de prior, ÷ média da liga, só jogos anteriores).
+  Walk-forward 2019–2026 (`scripts/seed_cards_calibration.py`): desvio de Poisson do mandante 1,2088 → 1,2008 e do
+  visitante 1,1900 → 1,1800 (~0,7%). No handicap quase nada muda: o árbitro sobe os dois lados juntos.
+- **Handicap de cartões:** o erro não é deslocamento (a correção no logit ajustada em 2019–2021 quase não mexe), e sim
+  inclinação: o modelo espalha demais a diferença (−1,5: 20,4% × 17,3% real; +1,5: 72,0% × 74,2%).
+- **Fator comum que mantém a variância de cada lado** (`grid_markets.matrix` com σ < 0: a parte comum sai do α
+  próprio). Cartões com σ −0,2 ≈ √ln(1 + α): totais melhores nas pontas (mais de 7,5: 11,9% × 12,3%), handicap um
+  pouco melhor (linha 0: 43,8% × 42,2%). O handicap de cartões segue em calibração.

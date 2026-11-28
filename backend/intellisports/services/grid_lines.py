@@ -21,9 +21,11 @@ from intellisports.models import LineProjection, Match, PrematchOdds, as_utc
 from intellisports.services import alerts, lines, odds_math
 
 # Dependência entre as contagens dos dois times. Escanteios: σ escolhido em 2019–2021 e avaliado em 2022–2026
-# (correlação dos resíduos −0,19). Gols e cartões: σ = 0; o σ negativo melhorava o 1x2 só na 4ª casa decimal e
-# estragava os totais (gols mais de 0,5: 88,9% previsto × 92,8% real com σ −0,4), `scripts/diagnose_totals.py`.
-SIGMA = {"corners": 0.15, "cards": 0.0, "goals": 0.0}
+# (correlação dos resíduos −0,19). Gols: σ = 0 (o σ negativo estragava os totais, `scripts/diagnose_totals.py`).
+# Cartões: fator comum (árbitro, jogo quente) de σ −0,2 ≈ √ln(1 + α), que tira do α de cada lado a parte comum e mantém
+# a variância de cada um; em 2022–2026 deixa os totais mais certos nas pontas (mais de 7,5: 11,9% × 12,3% real) e o
+# handicap um pouco melhor, ainda com o mandante superestimado (fica em calibração).
+SIGMA = {"corners": 0.15, "cards": -0.2, "goals": 0.0}
 GRID_SIZE = {"corners": 31, "cards": 16, "goals": 11}
 
 

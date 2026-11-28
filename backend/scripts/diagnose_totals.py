@@ -17,6 +17,7 @@ from intellisports.forecasting import grid_markets, team_counts
 from intellisports.services import grid_lines, lines
 
 sys.path.insert(0, "/app/scripts")
+sys.argv = [sys.argv[0], *sys.argv[1:2]]
 from evaluate_corners_handicap import predictions  # noqa: E402
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "goals"
@@ -29,7 +30,7 @@ def main() -> None:
     with factory() as db:
         games = lines.load_games(db, lines.TEAM_BASES[BASE])
         feats = lines.history_market_features(db)
-    rows = team_counts.build_rows(games, feats)
+    rows = team_counts.build_rows(games, feats, BASE == "cards")
     home, away = predictions(rows, "home"), predictions(rows, "away")
     ids = [i for i in sorted(set(home) & set(away)) if home[i][3] >= 2022]
     lh = np.array([home[i][0] for i in ids])
@@ -41,7 +42,7 @@ def main() -> None:
     print(f"médias: prevista {lh.mean():.3f} + {la.mean():.3f} | real {yh.mean():.3f} + {ya.mean():.3f}")
     total = yh + ya
     print(f"variância do total: real {total.var():.3f}")
-    for sigma in sorted({0.0, grid_lines.SIGMA[BASE], -0.6, -0.8}):
+    for sigma in sorted({0.0, grid_lines.SIGMA[BASE], -0.1, -0.2, -0.3}):
         over = np.zeros((len(ids), len(TOTAL_LINES)))
         var = 0.0
         for i in range(len(ids)):

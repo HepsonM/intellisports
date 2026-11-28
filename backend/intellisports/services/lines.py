@@ -409,46 +409,50 @@ def _project_teams(
     """Escanteios, cartões e gols de cada time: um modelo por lado e por base, com a força relativa do mercado."""
     pending = [
         counts.CountGame(
-            m.id, m.league, as_utc(m.kickoff_utc).date(), m.home_team_id, m.away_team_id, -1, -1, None, None, None
+            m.id, m.league, as_utc(m.kickoff_utc).date(), m.home_team_id, m.away_team_id, -1, -1, None, None, m.referee
         )
         for m in upcoming
     ]
+    referees = {m.id: m.referee for m in upcoming}
     feats = history_market_features(db)
     feats.update(upcoming_market_features(db, [m.id for m in upcoming]))
     parts = []
     for base_key, base in TEAM_BASES.items():
+        uses_referee = base_key == "cards"  # o árbitro é o fator mais forte nos cartões
+        names = team_counts.features(uses_referee)
         # Treino em arrays compactos (9 números por lado de jogo); só os jogos futuros ficam como objeto.
         train_x: dict[str, array[float]] = {side: array("d") for side in team_counts.SIDES}
         train_y: dict[str, array[float]] = {side: array("d") for side in team_counts.SIDES}
         future: list[team_counts.SideRow] = []
-        for row in team_counts.iter_rows([*load_games(db, base, history), *pending], feats):
+        for row in team_counts.iter_rows([*load_games(db, base, history), *pending], feats, uses_referee):
             if row.game.pending:
                 future.append(row)
                 continue
-            train_x[row.side].extend(row.x[f] for f in team_counts.FEATURES)
+            train_x[row.side].extend(row.x[f] for f in names)
             train_y[row.side].append(row.target)
         for side in team_counts.SIDES:
             market = MARKETS[f"{side}_{base_key}"]
             if len(train_y[side]) < 10:
                 parts.append(f"{market.unit}: 0 (histórico insuficiente)")
                 continue
-            x = np.frombuffer(train_x[side], dtype=float).reshape(-1, len(team_counts.FEATURES))
+            x = np.frombuffer(train_x[side], dtype=float).reshape(-1, len(names))
             y = np.frombuffer(train_y[side], dtype=float)
             model = regressor(alpha=1e-4, max_iter=800).fit(x, y)
             alpha = dispersion(y, model.predict(x))
-            weights = dict(zip(team_counts.FEATURES, (float(c) for c in model.coef_), strict=True))
+            weights = dict(zip(names, (float(c) for c in model.coef_), strict=True))
             del x, y
             done = 0
             for row in future:
                 if row.side != side:
                     continue
-                lam = float(model.predict(np.array(team_counts.matrix([row])))[0])
+                lam = float(model.predict(np.array(team_counts.matrix([row], names)))[0])
                 proj = db.get(LineProjection, (row.game.match_id, market.key)) or LineProjection(
                     match_id=row.game.match_id, market=market.key
                 )
                 proj.computed_at, proj.lam, proj.alpha, proj.league_mean = now, lam, alpha, row.league_mean
-                proj.referee, proj.referee_games, proj.h2h_games = None, 0, 0
-                proj.factors = {f: {"x": round(row.x[f], 4), "w": round(weights[f], 4)} for f in team_counts.FEATURES}
+                proj.referee = referees.get(row.game.match_id) if uses_referee else None
+                proj.referee_games, proj.h2h_games = row.referee_games, 0
+                proj.factors = {f: {"x": round(row.x[f], 4), "w": round(weights[f], 4)} for f in names}
                 db.merge(proj)
                 done += 1
             db.commit()

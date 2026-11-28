@@ -20,7 +20,7 @@ from collections import defaultdict, deque
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 
-from intellisports.forecasting.counts import CountGame
+from intellisports.forecasting.counts import CountGame, RefereeNames
 
 TEAM_GAMES = 20
 VENUE_GAMES = 10
@@ -30,6 +30,12 @@ LEAGUE_GAMES = 380
 MIN_LEAGUE_GAMES = 100
 SIDES = ("home", "away")
 FEATURES = ("league", "for", "opp_against", "aux", "opp_aux_drawn", "venue_for", "venue_opp_against", "sup", "open")
+REFEREE_PRIOR = 10.0  # o mesmo do modelo do total (`counts.py`)
+
+
+def features(referee: bool = False) -> tuple[str, ...]:
+    """Fatores do modelo; nos cartões, mais o árbitro (média de cartões por jogo dele ÷ a da liga)."""
+    return (*FEATURES, "referee") if referee else FEATURES
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,7 @@ class SideRow:
     x: dict[str, float]
     league_mean: float  # média de mando da liga para este lado
     league_from: tuple[str, ...] = ()
+    referee_games: int = 0
 
     @property
     def target(self) -> int:
@@ -68,18 +75,20 @@ def _ratio(value: float, base: float) -> float:
     return math.log(max(value, 0.05) / max(base, 0.05))
 
 
-def build_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> list[SideRow]:
+def build_rows(games: list[CountGame], market: dict[int, MarketFeatures], referee: bool = False) -> list[SideRow]:
     """Duas linhas por jogo (mandante e visitante), só com os jogos de dias anteriores."""
-    return list(iter_rows(games, market))
+    return list(iter_rows(games, market, referee))
 
 
-def iter_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> Iterator[SideRow]:
+def iter_rows(games: list[CountGame], market: dict[int, MarketFeatures], referee: bool = False) -> Iterator[SideRow]:
     """Como `build_rows`, uma linha por vez: a projeção guarda só os números do treino (memória do coletor)."""
     games = sorted(games, key=lambda g: (g.day, g.match_id))
     league_sides: dict[str, deque[tuple[int, int]]] = defaultdict(lambda: deque(maxlen=LEAGUE_GAMES))
     league_aux: dict[str, deque[int]] = defaultdict(lambda: deque(maxlen=LEAGUE_GAMES))
     teams: dict[int, _Team] = defaultdict(_Team)
     domestic: dict[int, str] = {}
+    referees: dict[tuple[str, ...], list[int]] = defaultdict(list)
+    names = RefereeNames()
     i = 0
     while i < len(games):
         day = games[i].day
@@ -102,6 +111,12 @@ def iter_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> Iter
             aux_pools = [league_aux[lg] for lg in pools if len(league_aux[lg]) >= MIN_LEAGUE_GAMES]
             aux_mean = sum(sum(a) / len(a) for a in aux_pools) / len(aux_pools) / 2 if aux_pools else None
             mk = market.get(g.match_id, MarketFeatures())
+            ref_x, ref_n = 0.0, 0
+            if referee and g.referee:
+                total_mean = home_mean + away_mean
+                found = referees[names.key(g.league, g.referee)]
+                ref_n = len(found)
+                ref_x = _ratio(_shrunk(found, total_mean, REFEREE_PRIOR), total_mean)
             for side in SIDES:
                 me, opp = (g.home, g.away) if side == "home" else (g.away, g.home)
                 mean = home_mean if side == "home" else away_mean
@@ -122,7 +137,9 @@ def iter_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> Iter
                 x["venue_opp_against"] = _ratio(_shrunk([v[1] for v in venue_theirs], mean, VENUE_PRIOR), mean)
                 x["sup"] = mk.sup if side == "home" else -mk.sup
                 x["open"] = mk.open
-                yield SideRow(g, side, x, mean, sources)
+                if referee:
+                    x["referee"] = ref_x
+                yield SideRow(g, side, x, mean, sources, ref_n)
         for g in batch:
             if g.pending:
                 continue
@@ -135,10 +152,14 @@ def iter_rows(games: list[CountGame], market: dict[int, MarketFeatures]) -> Iter
             teams[g.away].games.append((g.away_n, g.home_n, g.away_aux, g.home_aux))
             teams[g.home].at_home.append((g.home_n, g.away_n))
             teams[g.away].away.append((g.away_n, g.home_n))
+            if referee and g.referee:
+                key = names.key(g.league, g.referee)
+                names.add(g.league, key)
+                referees[key].append(g.home_n + g.away_n)
 
 
-def matrix(rows: list[SideRow]) -> list[list[float]]:
-    return [[r.x[f] for f in FEATURES] for r in rows]
+def matrix(rows: list[SideRow], feats: tuple[str, ...] = FEATURES) -> list[list[float]]:
+    return [[r.x[f] for f in feats] for r in rows]
 
 
 def market_features(prices_1x2: dict[str, float] | None, prices_ou25: dict[str, float] | None) -> MarketFeatures:

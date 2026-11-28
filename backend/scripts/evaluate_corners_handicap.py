@@ -4,7 +4,7 @@ Nos dados, os resíduos do mandante e do visitante têm correlação negativa (q
 escanteios); por isso a matriz usa o fator de domínio σ de `grid_markets.matrix`, escolhido em 2019–2021 e avaliado
 em 2022–2026, fora da escolha, contra a referência sem os times (só a média de mando da liga).
 
-Uso: python scripts/evaluate_corners_handicap.py [corners|cards|goals]
+Uso: python scripts/evaluate_corners_handicap.py [corners|cards|cards-noref|goals]
 """
 
 import math
@@ -37,7 +37,10 @@ SIGMAS = (
     0.3,
     0.35,
 )  # negativo: as duas contagens sobem juntas
-BASE = sys.argv[1] if len(sys.argv) > 1 else "corners"
+ARG = sys.argv[1] if len(sys.argv) > 1 else "corners"
+BASE = ARG.split("-")[0]  # "cards-noref": cartões sem o árbitro (comparação)
+REFEREE = BASE == "cards" and not ARG.endswith("-noref")
+NAMES = team_counts.features(REFEREE)
 LINES = {
     "corners": (-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5),
     "cards": (-1.5, -0.5, 0.0, 0.5, 1.5),
@@ -50,7 +53,7 @@ def predictions(rows: list[team_counts.SideRow], side: str) -> dict[int, tuple[f
     rs = [r for r in rows if r.side == side]
     years = np.array([r.game.day.year for r in rs])
     y = np.array([r.target for r in rs], dtype=float)
-    x = np.array(team_counts.matrix(rs))
+    x = np.array(team_counts.matrix(rs, NAMES))
     pred = np.full(len(rs), np.nan)
     for year in TEST_YEARS:
         train, test = years < year, years == year
@@ -92,7 +95,7 @@ def main() -> None:
     with factory() as db:
         games = lines.load_games(db, lines.TEAM_BASES[BASE])
         feats = lines.history_market_features(db)
-    rows = team_counts.build_rows(games, feats)
+    rows = team_counts.build_rows(games, feats, REFEREE)
     home, away = predictions(rows, "home"), predictions(rows, "away")
     ids = sorted(set(home) & set(away))
     lam_h = np.array([home[i][0] for i in ids])
