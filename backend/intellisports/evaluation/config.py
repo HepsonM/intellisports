@@ -24,7 +24,7 @@ from intellisports.services.leagues import ALL_LEAGUES, seasons_for
 from intellisports.services.odds_math import DevigMethod
 
 TrialKind = Literal["strategy", "model", "control"]
-MODEL_NAMES = ("market", "market_noise", "elo", "dixon_coles", "table_context", "meta_logit")
+MODEL_NAMES = ("market", "market_noise", "elo", "dixon_coles", "table_context", "meta_logit", "team_goals")
 MODEL_PARAMS: dict[str, set[str]] = {
     "market": {"bookmaker"},
     "market_noise": {"bookmaker", "noise", "seed"},
@@ -32,13 +32,14 @@ MODEL_PARAMS: dict[str, set[str]] = {
     "dixon_coles": {"xi", "window_days", "ridge"},
     "table_context": {"side"},
     "meta_logit": {"C", "refit_every", "min_train"},
+    "team_goals": set(),
 }
 CONTROL_ONLY_MODELS = {"market", "market_noise"}
 
 
 class ModelSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: Literal["market", "market_noise", "elo", "dixon_coles", "table_context", "meta_logit"]
+    name: Literal["market", "market_noise", "elo", "dixon_coles", "table_context", "meta_logit", "team_goals"]
     params: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -146,6 +147,10 @@ def build_model(spec: ModelSpec, method: DevigMethod) -> Model:
         return TableContextModel(**spec.params)
     if spec.name == "meta_logit":
         return MetaModel(**spec.params)
+    if spec.name == "team_goals":
+        from intellisports.forecasting.team_goals import TeamGoalsModel  # tardia: usa o Avaliador
+
+        return TeamGoalsModel()
     params = {"method": method, **spec.params}
     if spec.name == "market":
         return MarketModel(**params)

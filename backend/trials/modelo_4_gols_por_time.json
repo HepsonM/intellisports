@@ -1,0 +1,7 @@
+{
+  "name": "Modelo 4: gols por time (molde da tela Linhas) — 1X2, mais/menos 2,5, handicap asiático",
+  "hypothesis": "O modelo de gols por time usado nas telas Linhas, Odds de valor, Diário pré-live e Múltiplas (média de mando da liga, últimos 20 jogos de cada time, últimos 10 no mesmo mando, chutes no gol feitos e sofridos, força relativa e jogo aberto pelas odds de pré-fechamento sem margem; duas Poisson independentes; regressão reajustada a cada 28 dias só com jogos já revelados) encontra valor contra a média do mercado de sexta/terça em 1X2, mais/menos 2,5 e handicap asiático quando o lucro esperado passa de 3%. Mesmas ligas, temporadas e regra dos modelos 1 a 3, para comparar.",
+  "expected_result": "Palpite honesto antes de rodar (28/11/2026): o modelo usa as próprias odds como entrada, então deve ficar muito perto do mercado e perder para ele depois da margem; espero CLV negativo e reprovação, como Elo, Dixon-Coles e o meta-modelo. Se ele for aprovado, os candidatos de gols e resultado do diário e das múltiplas ganham apoio histórico; se for reprovado, esses candidatos passam a ser tratados como sem valor provado (e qualquer recorte que pareça bom é hipótese nova, com pré-registro).",
+  "config": {"kind": "model", "model": {"name": "team_goals"}, "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA"], "warmup_seasons": ["2016/17", "2017/18"],
+             "evaluation_seasons": ["2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"], "betting": {"markets": ["1x2", "ou", "ah"], "min_edge": 0.03}}
+}
