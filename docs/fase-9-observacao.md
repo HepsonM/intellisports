@@ -552,3 +552,13 @@ Bwin 2% acima da chance justa da Pinnacle de sexta. **Reprovada só no Sharpe de
 (IC −7,1% a +19,1%), 2 de 3 temporadas positivas, odd média 3,63. É o primeiro componente que vence o fechamento da
 Pinnacle fora da amostra. Pela regra, não vira sinal; segue como estudo daqui para frente, em todos os mercados.
 **N de tentativas: 40.**
+
+### 23.1 Estudo da casa lenta daqui para frente (28/11/2026, 17:02 de Brasília)
+
+Registrado com autorização do usuário (código `37198ce4`, `services/slow_book_protocol.py`, chave
+`slow_book_pinnacle_v1`). **N de tentativas: 41.** Primeira foto antecipada (até 48 h antes, tirada depois do registro);
+em cada mercado com preço completo da Pinnacle e de uma casa nomeada (Bet365, William Hill, BetVictor; a Bwin não vem
+na API-Football), a melhor odd nomeada com valor de 2%+ contra a chance justa da Pinnacle (odd 1,40–5,00), uma por
+mercado por jogo; mercados: resultado, gols (total e por time), handicap, escanteios (total, por time, handicap), cartões
+(total e handicap). CLV contra a Pinnacle de 1 h antes; aprovação com CLV médio > 0 (p < 0,05) em 300 entradas com
+fechamento; prazo 31/05/2027. Aparece em Estudos, Entradas e no ranking.

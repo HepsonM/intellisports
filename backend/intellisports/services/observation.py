@@ -646,8 +646,15 @@ def report(db: Session, obs: Observation, now: datetime, final: bool = False) ->
         "line_value_shots": _line_value_section(db, obs.user_id, now, kind="shots"),
         "line_value_team_corners": _line_value_section(db, obs.user_id, now, kind="team_corners"),
         "clv_early": _clv_early_section(db, obs.user_id, now),
+        "slow_book": _slow_book_section(db, obs.user_id, now),
         "alerts": alerts_section(db, obs),
     }
+
+
+def _slow_book_section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
+    from intellisports.services import slow_book_protocol  # tardia: o protocolo usa este módulo
+
+    return slow_book_protocol.section(db, user_id, now)
 
 
 def _clv_early_section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
@@ -779,4 +786,11 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
         add("clv_early", "CLV do valor contra a Pinnacle, 24 a 48 h antes", int(clv.get("collected") or 0),
             int(clv.get("target") or 300), "entradas com fechamento", "linhas", clv, detail)  # fmt: skip
         out[-1]["href"] = "/entradas?origem=study&estudo=clv_early_pinnacle_v1&periodo=tudo"
+    slow = rep.get("slow_book") or {}
+    if slow.get("registered"):
+        pending = int(slow.get("pending") or 0)
+        detail = f"{slow.get('games', 0)} jogos decididos" + (f", {pending} aguardando resultado" if pending else "")
+        add("slow_book", "Casa lenta contra a Pinnacle (todos os mercados)", int(slow.get("collected") or 0),
+            int(slow.get("target") or 300), "entradas com fechamento", "linhas", slow, detail)  # fmt: skip
+        out[-1]["href"] = "/entradas?origem=study&estudo=slow_book_pinnacle_v1&periodo=tudo"
     return out

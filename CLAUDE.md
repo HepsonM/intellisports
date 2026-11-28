@@ -795,3 +795,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   **N de tentativas: 39.** Decisões do usuário no mesmo dia: bancas fictícias por estratégia com ranking (estudos com o
   saldo à mostra, anotado como desvio; tamanho fixo e critério inalterados) e redesenho da navegação pelos agentes de UX
   e arquitetura (`domain/markets.py` é a fonte única de famílias e tipos de entrada).
+- **28/11/2026, especialistas de modelagem e casa lenta** (`docs/fase-9-observacao.md`, seção 23): ao vivo sem valor
+  ainda (e o Poisson ao vivo tem viés: ritmo de gols uniforme); pré-live: forma, confronto, descanso e tabela não
+  acrescentam ao fechamento. **Estratégia 4 (casa lenta contra a Pinnacle)**, nas temporadas reservadas: CLV +1,77%
+  contra o fechamento da Pinnacle (p < 10⁻⁷), ROI +5,6% (IC −7% a +19%), reprovada só no Sharpe deflacionado. Estudo
+  daqui para frente em todos os mercados registrado às 17:02 (`slow_book_pinnacle_v1`, código `37198ce4`).
+  **N de tentativas: 41.** Bancas por estratégia e ranking em `/ranking` (temporadas; zerar não apaga nada).
