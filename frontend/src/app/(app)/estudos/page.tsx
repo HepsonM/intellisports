@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FlaskConical, Lock } from "lucide-react";
 import Link from "next/link";
 
+import { PathToBank } from "@/components/home/path-to-bank";
 import { PageHeader } from "@/components/patterns/page-header";
 import type { ProtocolProgress } from "@/components/protocols-card";
 import { EmptyState, ErrorState } from "@/components/states";
@@ -53,6 +54,7 @@ export default function StudiesPage() {
         </div>
       )}
       {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
+      {query.data && <PathToBank studies={query.data.studies} />}
       {query.data && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
