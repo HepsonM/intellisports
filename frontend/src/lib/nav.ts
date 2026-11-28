@@ -5,7 +5,6 @@ import {
   ChartColumnBig,
   ClipboardCheck,
   Database,
-  Eye,
   FlaskConical,
   GraduationCap,
   KeyRound,
@@ -42,9 +41,16 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/", label: "Painel", icon: LayoutDashboard },
       { href: "/ao-vivo", label: "Ao vivo", icon: Radio, badge: "live" },
       { href: "/entradas", label: "Entradas", icon: ListChecks },
-      { href: "/diario", label: "Diário de entradas", short: "Diário", icon: NotebookPen },
       { href: "/banca", label: "Banca", icon: Wallet },
-      { href: "/apostas", label: "Sinais e apostas", short: "Sinais", icon: Signal },
+    ],
+  },
+  {
+    title: "Estudo",
+    items: [
+      { href: "/estudos", label: "Estudos", icon: FlaskConical },
+      { href: "/linhas", label: "Linhas", icon: ChartColumnBig },
+      { href: "/odds-de-valor", label: "Odds de valor", icon: BadgePercent },
+      { href: "/avaliacao", label: "Avaliação dos modelos", short: "Avaliação", icon: ClipboardCheck },
     ],
   },
   {
@@ -56,15 +62,13 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    title: "Análise",
+    title: "Ferramentas",
     items: [
-      { href: "/linhas", label: "Linhas", icon: ChartColumnBig },
-      { href: "/odds-de-valor", label: "Odds de valor", icon: BadgePercent },
+      { href: "/apostas", label: "Sinais e palpites", short: "Sinais", icon: Signal },
+      { href: "/diario", label: "Regras e laboratório", short: "Regras", icon: NotebookPen },
       { href: "/frequencias", label: "Frequências", icon: BarChart3 },
-      { href: "/observacao", label: "Observação", icon: Eye },
-      { href: "/avaliacao", label: "Avaliação", icon: FlaskConical },
-      { href: "/dados", label: "Dados", icon: Database },
       { href: "/noticias", label: "Notícias", icon: Newspaper },
+      { href: "/dados", label: "Dados", icon: Database },
     ],
   },
   {
@@ -94,8 +98,14 @@ export function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+// Telas fora do menu (abertas por links), só para o título no topo.
+const HIDDEN: NavItem[] = [
+  { href: "/jogo", label: "Jogo", icon: Radio },
+  { href: "/observacao", label: "Estudos · regra e registro", icon: FlaskConical },
+];
+
 export function currentItem(pathname: string): NavItem | undefined {
-  return [...ALL_NAV].sort((a, b) => b.href.length - a.href.length).find((i) => isActive(pathname, i.href));
+  return [...ALL_NAV, ...HIDDEN].sort((a, b) => b.href.length - a.href.length).find((i) => isActive(pathname, i.href));
 }
 
 // Ícone do Avaliador de testes, reaproveitado na busca (etapa 9).

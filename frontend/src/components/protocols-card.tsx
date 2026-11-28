@@ -21,6 +21,8 @@ export type ProtocolProgress = {
   registered_at: string | null;
   code: string | null;
   ready: boolean;
+  study_key: string | null;
+  hypothesis: string | null;
 };
 
 /** Andamento de cada protocolo registrado, sem resultado (ele só aparece na regra de parada). */

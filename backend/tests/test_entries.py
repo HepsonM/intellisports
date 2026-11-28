@@ -81,3 +81,15 @@ def test_api_entries(client, auth_headers):
 
 def test_api_match_view(client, auth_headers, session_factory):
     assert client.get("/api/matches/999", headers=auth_headers).status_code == 404
+
+
+def test_filter_by_study(session_factory):
+    with session_factory() as db:
+        user, _, _ = _world(db)
+        assert len(entries.listing(db, user.id, study="line_value_cards_v1")["entries"]) == 1
+        assert entries.listing(db, user.id, study="outro")["entries"] == []
+
+
+def test_api_studies(client, auth_headers):
+    body = client.get("/api/observation/studies", headers=auth_headers).json()
+    assert body["studies"] == [] and isinstance(body["trials_in_n"], int)

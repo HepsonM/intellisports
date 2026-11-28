@@ -21,6 +21,7 @@ def listing(
     date_from: date | None = None,
     date_to: date | None = None,
     match_id: int | None = None,
+    study: str | None = Query(default=None, max_length=40),
 ) -> dict[str, Any]:
     """Datas pelo dia do jogo em Brasília (inclusive). Resultado de estudo vem guardado até a regra de parada."""
-    return entries.listing(db, user.id, origin, status, market, date_from, date_to, match_id)
+    return entries.listing(db, user.id, origin, status, market, date_from, date_to, match_id, study)

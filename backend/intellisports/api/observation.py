@@ -81,6 +81,16 @@ def progress(user: UserDep, db: DbDep) -> list[dict[str, Any]]:
     return obs_service.progress(obs_service.report(db, obs, datetime.now(UTC)))
 
 
+@router.get("/studies")
+def studies(user: UserDep, db: DbDep) -> dict[str, Any]:
+    """Tela Estudos: N de tentativas e o andamento de cada protocolo (sem resultado até a regra de parada)."""
+    from intellisports.evaluation.trials import trial_count
+
+    obs = obs_service.get(db, user.id)
+    items = obs_service.progress(obs_service.report(db, obs, datetime.now(UTC))) if obs else []
+    return {"trials_in_n": trial_count(db, user.id), "studies": items}
+
+
 @router.post("/start")
 def start(user: UserDep, db: DbDep) -> ObservationView:
     try:

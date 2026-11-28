@@ -226,6 +226,7 @@ def listing(
     date_from: date | None = None,
     date_to: date | None = None,
     match_id: int | None = None,
+    study: str | None = None,
 ) -> dict[str, Any]:
     """Todas as entradas no formato único, filtradas, da mais recente para a mais antiga, com o resumo."""
     rows = [*_study_entries(db, user_id), *_bet_entries(db, user_id), *_rule_entries(db, user_id)]
@@ -244,6 +245,8 @@ def listing(
         if market and r["market"] != market:
             continue
         if match_id and r["match_id"] != match_id:
+            continue
+        if study and r.get("study_key") != study:
             continue
         if (date_from and day < date_from) or (date_to and day > date_to):
             continue

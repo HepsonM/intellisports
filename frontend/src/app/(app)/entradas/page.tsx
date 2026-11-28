@@ -45,6 +45,7 @@ function EntriesPage() {
   const params = useSearchParams();
   const origin = params.get("origem") ?? "";
   const status = params.get("situacao") ?? "";
+  const study = params.get("estudo") ?? "";
   const from = params.get("de") ?? todayBrasilia(-6);
   const to = params.get("ate") ?? todayBrasilia();
   const all = params.get("periodo") === "tudo";
@@ -61,11 +62,12 @@ function EntriesPage() {
   };
 
   const query = useQuery({
-    queryKey: ["entries", origin, status, all ? "tudo" : from, all ? "" : to],
+    queryKey: ["entries", origin, status, study, all ? "tudo" : from, all ? "" : to],
     queryFn: () => {
       const q = new URLSearchParams();
       if (origin) q.set("origin", origin);
       if (status) q.set("status", status);
+      if (study) q.set("study", study);
       if (!all) {
         q.set("date_from", from);
         q.set("date_to", to);
@@ -129,6 +131,16 @@ function EntriesPage() {
       )}
 
       <div className="flex flex-col gap-2">
+        {study && (
+          <button
+            type="button"
+            onClick={() => set({ estudo: null })}
+            className="border-primary bg-primary/10 flex h-9 w-fit items-center gap-2 rounded-lg border px-3 text-sm"
+          >
+            Só o estudo: {rows[0]?.study_name ?? study} <span aria-hidden="true">✕</span>
+            <span className="sr-only">(tirar o filtro)</span>
+          </button>
+        )}
         <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Origem">
           {ORIGIN_OPTIONS.map((o) => (
             <Chip key={o.key} active={origin === o.key} onClick={() => set({ origem: o.key })}>
