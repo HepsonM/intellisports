@@ -248,3 +248,31 @@ def test_team_corners_protocol_one_entry_per_game_and_side_total(session_factory
         entry = reg.result["entries"][0]
         assert entry["total"] == 7 and entry["profit"] == pytest.approx(0.95)
         assert lvp.section(db, user.id, NOW, lvp.TEAM_CORNERS)["collected"] == 1
+
+
+def test_settles_15_minutes_after_the_final_snapshot(session_factory):
+    from intellisports.models import LiveSnapshot
+
+    with session_factory() as db:
+        user, match = _setup(db)
+        reg = lvp.register(db, user, NOW - timedelta(days=1))
+        lvp.freeze(db, reg, NOW)
+        final = KICKOFF + timedelta(minutes=112)
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match.id,
+                captured_at=final,
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=0,
+                away_goals=0,
+                stats={"home": {"yellow": 3}, "away": {"yellow": 3}},
+            )  # fmt: skip
+        )
+        match.status = "finished"
+        match.home_yellow, match.away_yellow, match.home_red, match.away_red = 3, 3, 0, 0
+        db.commit()
+        assert lvp.settle(db, reg, final + timedelta(minutes=5)) == 0  # folga para correções da fonte
+        assert lvp.settle(db, reg, final + timedelta(minutes=16)) == 1  # sem esperar as 3 h

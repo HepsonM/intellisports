@@ -38,7 +38,9 @@ TARGET_ENTRIES = 300
 ALPHA = 0.05
 DEADLINE = datetime(2027, 5, 31, tzinfo=UTC)
 FREEZE_BEFORE = timedelta(minutes=70)
-SETTLE_AFTER = timedelta(hours=3)
+SETTLE_AFTER = timedelta(hours=3)  # sem acompanhamento ao vivo: espera o CSV
+SETTLE_AFTER_FINAL = timedelta(minutes=15)  # com a foto final do ao vivo: folga para correções da fonte (VAR, cartão)
+FINAL_STATUSES = {"FT", "AET", "PEN"}
 GIVE_UP_AFTER = timedelta(days=7)  # sem resultado em 7 dias: fica de fora (anotado)
 BOOK = "pinnacle"
 DECISION_SOURCE = "api_football_early"
@@ -335,6 +337,14 @@ def _closing_odd(db: Session, entry: dict[str, Any], house: str = BOOK) -> float
     return float(quote[entry["side"]]) if quote else None
 
 
+def _ready(db: Session, match: Match, kickoff: datetime, now: datetime) -> bool:
+    """Pronto para liquidar: 15 min depois da foto final do ao vivo; sem ela, 3 h depois do apito (CSV)."""
+    snap = _last_snapshot(db, match.id)
+    if snap is not None and snap.status in FINAL_STATUSES:
+        return now >= as_utc(snap.captured_at) + SETTLE_AFTER_FINAL
+    return now >= kickoff + SETTLE_AFTER
+
+
 def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
     """Liquida as entradas de jogos encerrados (lucro à odd tomada e CLV contra a foto de 1 hora antes)."""
     spec = SPECS[reg.key]
@@ -350,7 +360,7 @@ def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
             entry["void"] = "jogo cancelado ou adiado"
             changed += 1
             continue
-        if match.status != "finished" or now < kickoff + SETTLE_AFTER:
+        if match.status != "finished" or not _ready(db, match, kickoff, now):
             continue
         total = _total(db, match, entry["market"])
         if total is None:

@@ -29,7 +29,7 @@ export function StatusBadge({ entry }: { entry: Entry }) {
   const won = !entry.result_hidden && entry.profit !== null && entry.profit > 0;
   const text = entry.result_hidden
     ? entry.status === "settled"
-      ? "Liquidada · guardado"
+      ? "Contabilizada · resultado guardado"
       : entry.status_label
     : entry.profit !== null
       ? `${entry.profit > 0 ? "+" : ""}${br(entry.profit, 2)} u`
