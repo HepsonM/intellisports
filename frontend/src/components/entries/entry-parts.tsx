@@ -74,7 +74,7 @@ export function homeOf(entry: Entry): { href: string; label: string } | null {
     return { href: STUDY_HOME[key] ?? `/entradas?aba=todas&estudo=${key}&periodo=tudo`, label: "Ver o estudo" };
   }
   if (entry.origin === "journal") return { href: "/diario-pre", label: "Ver o Diário" };
-  if (entry.origin === "multiple") return { href: "/multiplas", label: "Ver as múltiplas" };
+  if (entry.origin === "multiple") return { href: "/mercados?aba=multiplas", label: "Ver as múltiplas" };
   if (entry.origin === "signal" || entry.origin === "manual") return { href: "/banca", label: "Ver a banca" };
   if (entry.origin === "rule") return { href: "/diario", label: "Ver as regras (arquivo)" };
   return null;

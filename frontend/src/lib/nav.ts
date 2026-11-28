@@ -1,15 +1,12 @@
 import {
   BadgePercent,
-  BarChart3,
   BookOpen,
-  ChartColumnBig,
   ClipboardCheck,
   ClipboardList,
   Database,
   FlaskConical,
   GraduationCap,
   KeyRound,
-  Layers,
   Medal,
   House,
   ListChecks,
@@ -55,12 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: "Mercados",
-    items: [
-      { href: "/odds-de-valor", label: "Odds de valor", icon: BadgePercent },
-      { href: "/linhas", label: "Linhas", icon: ChartColumnBig },
-      { href: "/multiplas", label: "Múltiplas", icon: Layers },
-      { href: "/frequencias", label: "Frequências", icon: BarChart3 },
-    ],
+    items: [{ href: "/mercados", label: "Mercados", icon: BadgePercent }],
   },
   {
     title: "Provas",

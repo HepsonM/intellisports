@@ -195,7 +195,7 @@ function ClubView({ id }: { id: string }) {
           </div>
           <Callout tone="honest" title="Frequência não é probabilidade">
             Dez jogos dizem pouco, e o mercado já conhece esses números. Para comparar com a odd, veja a tela{" "}
-            <Link href="/frequencias" className="underline">
+            <Link href="/mercados?aba=frequencias" className="underline">
               Frequências
             </Link>
             , que mostra a diferença para o mercado sem <Term id="margem">margem</Term>.

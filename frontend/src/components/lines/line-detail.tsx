@@ -53,7 +53,7 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
 /** Ficha de linha de um mercado (cartões, escanteios): projeção, acerto do passado sempre ao lado do preço, médias, árbitro e escada. */
 export function LineDetail({
   data,
-  marketHref = (key: string) => `/linhas?m=${key}&id=${data.match_id}`,
+  marketHref = (key: string) => `/mercados?aba=projecoes&m=${key}&id=${data.match_id}`,
   liveHref = `/jogo?id=${data.match_id}&aba=aovivo`,
   inGame = false,
 }: {
