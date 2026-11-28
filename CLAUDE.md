@@ -789,3 +789,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   antes; aprovação com CLV médio > 0 (p < 0,05) em 300 entradas com fechamento. **N de tentativas: 38.** Também:
   entradas do diário e dos estudos aparecem "decididas ao vivo" quando o resultado já está garantido (o apito final
   confere de novo), e a liquidação usa a foto final do ao vivo. 561 testes.
+- **28/11/2026, modelo de gols por time testado no histórico** (`forecasting/team_goals.py`, `trials/modelo_4_gols_por_time.json`;
+  `docs/fase-9-observacao.md`, seção 21): **reprovado** (1.491 apostas, CLV −5,2%, ROI −6,7%, banca quebrada; pior que o
+  mercado em 1X2 e mais/menos). Candidatos de gols e resultado do diário e das múltiplas ficam "sem valor provado".
+  **N de tentativas: 39.** Decisões do usuário no mesmo dia: bancas fictícias por estratégia com ranking (estudos com o
+  saldo à mostra, anotado como desvio; tamanho fixo e critério inalterados) e redesenho da navegação pelos agentes de UX
+  e arquitetura (`domain/markets.py` é a fonte única de famílias e tipos de entrada).

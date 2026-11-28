@@ -509,3 +509,17 @@ sido registrada, então a regra foi trocada sem contaminar o registro:
   combinada; a tela mostra a odd justa (1 ÷ chance combinada) e o valor.
 - Primeiras prévias: gols (Celta × Villarreal e Dortmund × Leverkusen, menos de 3,5; odd 2,46, justa 2,24, +10%) e
   escanteios (Freiburg × Leipzig e La Coruña × Barcelona, menos de 10,5; odd 2,64, justa 2,33, +13%).
+
+## 21. Teste no histórico do modelo de gols por time (28/11/2026)
+
+Pedido do usuário (resposta rápida em vez de meses). Modelo 4 (`forecasting/team_goals.py`: o molde da tela Linhas
+em walk-forward jogo a jogo; teste de que calcula as mesmas variáveis do lote), pré-registrado em
+`backend/trials/modelo_4_gols_por_time.json` antes de rodar, nas mesmas ligas, temporadas e regra dos modelos 1 a 3.
+
+**Reprovado.** 1.491 apostas em 2018/19–2025/26; CLV contra a Pinnacle −5,2% (75% das apostas com CLV negativo,
+p = 1,0); ROI −6,7% (IC −12,9% a −0,5%); banca quebrada (queda máxima 99,5%). Log loss pior que a média do mercado de
+sexta e que a Pinnacle no fechamento, no 1X2 (0,9711 × 0,9675 × 0,9644) e no mais/menos 2,5 (0,6738 × 0,6707 ×
+0,6680). Igual ao palpite registrado antes. **N de tentativas: 39.**
+
+Consequência: os candidatos de gols e resultado do Diário pré-live e das Múltiplas ficam marcados como "sem valor
+provado (reprovado no histórico)". Escanteios e cartões não têm odds históricas: só os estudos em andamento respondem.
