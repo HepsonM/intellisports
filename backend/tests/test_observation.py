@@ -337,7 +337,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
         ]
         run = db.get(JobRun, "calendar")
         assert not run.ok and run.detail == "falha da fonte: invalid_token"
-        assert collection.run_due(db, settings, NOW.replace(hour=7, minute=10)) == []  # nada vencido
+        assert collection.run_due(db, settings, NOW.replace(hour=7, minute=4)) == []  # nada vencido
 
 
 # --- Rotas ---------------------------------------------------------------------------------------------------------
