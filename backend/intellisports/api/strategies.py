@@ -17,8 +17,9 @@ class NewSeason(BaseModel):
 
 
 @router.get("")
-def ranking(db: DbDep, user: UserDep) -> dict[str, Any]:
-    return strategies.ranking(db, user.id, datetime.now(UTC))
+def ranking(db: DbDep, user: UserDep, season: int | None = None, all_time: bool = False) -> dict[str, Any]:
+    """Temporada atual por padrão; `season` escolhe uma anterior; `all_time` soma o histórico inteiro."""
+    return strategies.ranking(db, user.id, datetime.now(UTC), season, all_time)
 
 
 @router.post("/season")

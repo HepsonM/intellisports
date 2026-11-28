@@ -49,3 +49,8 @@ def test_ranking_sums_settled_entries_with_flat_stake(session_factory, monkeypat
         after = strategies.ranking(db, uuid.uuid4(), NOW + timedelta(hours=1))
         assert all(s["entries"] == 0 for s in after["strategies"])
         assert after["season"]["note"] == "teste"
+        # A temporada anterior e o histórico completo continuam consultáveis: zerar não apaga nada.
+        first = strategies.ranking(db, uuid.uuid4(), NOW, season_id=view["season"]["id"])
+        assert {s["key"]: s for s in first["strategies"]}["journal:cartoes"]["entries"] == 3
+        everything = strategies.ranking(db, uuid.uuid4(), NOW, all_time=True)
+        assert {s["key"]: s for s in everything["strategies"]}["journal:cartoes"]["entries"] == 4

@@ -99,9 +99,21 @@ def _summary(rows: list[tuple[datetime, float, float | None, float | None, float
     }
 
 
-def ranking(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
-    season = current_season(db)
-    start = as_utc(season.started_at)
+def seasons(db: Session) -> list[StrategySeason]:
+    current_season(db)
+    return list(db.scalars(select(StrategySeason).order_by(StrategySeason.id)))
+
+
+def ranking(
+    db: Session, user_id: uuid.UUID, now: datetime, season_id: int | None = None, all_time: bool = False
+) -> dict[str, Any]:
+    """Ranking de uma temporada (a atual, por padrão) ou do histórico completo (todas as temporadas somadas). Zerar
+    nunca apaga entradas: cada temporada é só um intervalo de datas sobre o mesmo histórico."""
+    listed = seasons(db)
+    season = next((x for x in listed if x.id == season_id), None) or listed[-1]
+    following = next((x for x in listed if x.id > season.id), None)
+    start = datetime.min.replace(tzinfo=UTC) if all_time else as_utc(season.started_at)
+    end = datetime.max.replace(tzinfo=UTC) if all_time or following is None else as_utc(following.started_at)
     groups: dict[str, dict[str, Any]] = {}
 
     def group(key: str, label: str, kind: str, family: str | None, href: str) -> dict[str, Any]:
@@ -126,7 +138,7 @@ def ranking(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
         if e["origin"] == "study" and e.get("descriptive"):
             continue  # mercado só descritivo dentro de um estudo (ex.: escanteios no estudo dos cartões)
         when = datetime.fromisoformat(e["decided_at"] or e["kickoff"])
-        if when < start:
+        if not start <= when < end:
             continue
         family = family_of(e["market"])
         if e["origin"] == "study":
@@ -146,7 +158,7 @@ def ranking(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
 
     for row in db.scalars(select(MultipleEntry).where(MultipleEntry.profit.is_not(None))):
         when = as_utc(row.decided_at)
-        if when < start:
+        if not start <= when < end:
             continue
         fam = MULTIPLE_FAMILY.get(row.family, "gols")
         g = group(f"multiple:{row.family}", f"Múltiplas · {FAMILIES[fam]}", "multiple", fam, "/multiplas")
@@ -169,8 +181,12 @@ def ranking(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
         "season": {
             "id": season.id,
             "started_at": as_utc(season.started_at).isoformat(),
+            "ended_at": as_utc(following.started_at).isoformat() if following else None,
             "note": season.note,
+            "current": following is None,
         },
+        "all_time": all_time,
+        "seasons": [{"id": x.id, "started_at": as_utc(x.started_at).isoformat(), "note": x.note} for x in listed],
         "initial": INITIAL,
         "stake": STAKE,
         "strategies": out,
