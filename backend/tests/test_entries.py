@@ -78,7 +78,14 @@ def test_filters_by_date_origin_and_summary(session_factory):
 
 def test_api_entries(client, auth_headers):
     body = client.get("/api/entries?origin=study&date_from=2026-11-01", headers=auth_headers).json()
-    assert body["entries"] == [] and set(body["summary"]) == {"study", "journal", "signal", "manual", "rule"}
+    assert body["entries"] == [] and set(body["summary"]) == {
+        "study",
+        "journal",
+        "multiple",
+        "signal",
+        "manual",
+        "rule",
+    }
     assert client.get("/api/entries?origin=x", headers=auth_headers).status_code == 422
 
 

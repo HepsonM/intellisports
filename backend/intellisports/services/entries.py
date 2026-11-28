@@ -17,14 +17,16 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from intellisports.models import Match, PaperBet, PreliveJournalEntry, ProtocolRegistration, Team, as_utc
+from intellisports.domain.markets import FAMILIES, MOMENTS, MULTIPLE_FAMILY, family_of
+from intellisports.models import Match, MultipleEntry, PaperBet, PreliveJournalEntry, ProtocolRegistration, Team, as_utc
 from intellisports.services import alerts, journal, lines, paper_betting
 from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES
 
 BRASILIA = ZoneInfo("America/Sao_Paulo")
 ORIGINS = {
     "study": "Estudos",
-    "journal": "Diário pré-live",
+    "journal": "Diário",
+    "multiple": "Múltiplas",
     "signal": "Apostas no papel",
     "manual": "Palpites",
     "rule": "Regras antigas",
@@ -268,6 +270,48 @@ def _journal_entries(db: Session) -> list[dict[str, Any]]:
     return out
 
 
+def _multiple_entries(db: Session) -> list[dict[str, Any]]:
+    """Múltiplas registradas: uma entrada cada, presa ao jogo da primeira perna (o apito que a decide primeiro)."""
+    from intellisports.services import multiples  # tardia: as múltiplas importam o diário
+
+    out = []
+    for row in db.scalars(select(MultipleEntry)):
+        legs = row.legs or []
+        if not legs:
+            continue
+        family = MULTIPLE_FAMILY.get(row.family, "gols")
+        status = "void" if row.void else ("settled" if row.profit is not None else "pending")
+        out.append(
+            {
+                "id": f"multiple:{row.id}",
+                "origin": "multiple",
+                "study_key": None,
+                "study_name": multiples.FAMILIES.get(row.family, "Múltipla"),
+                "descriptive": True,
+                "match_id": legs[0]["match_id"],
+                "market": f"multiple_{row.family}",
+                "family": family,
+                "market_label": multiples.FAMILIES.get(row.family, "Múltipla"),
+                "selection_label": f"{len(legs)} jogos · " + " + ".join(leg["selection_label"] for leg in legs),
+                "odd": row.odd,
+                "book": legs[0].get("book"),
+                "decided_at": as_utc(row.decided_at).isoformat(),
+                "minute": None,
+                "model_prob": row.model_prob,
+                "market_prob": row.market_prob,
+                "edge": round(row.model_prob * row.odd - 1, 4),
+                "closing_odd": None,
+                "clv": None,
+                "status": status,
+                "result_hidden": False,
+                "profit": row.profit,
+                "result_text": row.void or (_result_text(row.profit, None) if row.profit is not None else None),
+                "legs": len(legs),
+            }
+        )
+    return out
+
+
 def _bet_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     out = []
     for bet in db.scalars(select(PaperBet).where(PaperBet.user_id == user_id)):
@@ -319,13 +363,17 @@ def listing(
     date_to: date | None = None,
     match_id: int | None = None,
     study: str | None = None,
+    moment: str | None = None,
+    family: str | None = None,
+    include_rules: bool = True,
 ) -> dict[str, Any]:
     """Todas as entradas no formato único, filtradas, da mais recente para a mais antiga, com o resumo."""
     rows = [
         *_study_entries(db, user_id),
         *_journal_entries(db),
+        *_multiple_entries(db),
         *_bet_entries(db, user_id),
-        *_rule_entries(db, user_id),
+        *(_rule_entries(db, user_id) if include_rules else []),
     ]
     info = _match_info(db, {r["match_id"] for r in rows})
     out = []
@@ -333,7 +381,19 @@ def listing(
         game = info.get(r["match_id"])
         if game is None:
             continue
-        r = {**r, **game, "origin_label": ORIGINS[r["origin"]], "status_label": STATUS.get(r["status"], r["status"])}
+        fam = r.get("family") or family_of(r["market"])
+        when = "live" if r.get("minute") is not None else "pre"
+        r = {
+            **r,
+            **game,
+            "origin_label": ORIGINS[r["origin"]],
+            "status_label": STATUS.get(r["status"], r["status"]),
+            "kind": r["origin"],
+            "moment": when,
+            "moment_label": MOMENTS[when],
+            "family": fam,
+            "family_label": FAMILIES.get(fam or "", "Outros"),
+        }
         day = _local_day(r["kickoff"])
         if origin and r["origin"] != origin:
             continue
@@ -344,6 +404,10 @@ def listing(
         if match_id and r["match_id"] != match_id:
             continue
         if study and r.get("study_key") != study:
+            continue
+        if moment and r["moment"] != moment:
+            continue
+        if family and r["family"] != family:
             continue
         if (date_from and day < date_from) or (date_to and day > date_to):
             continue
