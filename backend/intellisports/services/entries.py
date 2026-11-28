@@ -36,6 +36,7 @@ STUDY_SHORT = {
     "line_value_shots_on_v1": "Valor dos chutes no gol",
     "line_value_team_corners_v1": "Valor dos escanteios por time",
     PRESSURE_ODDS_KEY: "Pressão × odd ao vivo",
+    "clv_early_pinnacle_v1": "CLV 24–48 h (Pinnacle)",
 }
 BET_SELECTIONS = {"home": "Mandante", "draw": "Empate", "away": "Visitante", "over": "Mais", "under": "Menos"}
 BET_MARKETS = {"1x2": "Resultado", "ou": "Gols", "ah": "Handicap asiático"}
@@ -114,6 +115,39 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                         "aggregate_hidden": aggregate_hidden,
                         "profit": None if hidden else profit,
                         "result_text": e.get("void") or (None if hidden else text),
+                    }
+                )
+        elif reg.key == "clv_early_pinnacle_v1":
+            from intellisports.services import prelive_journal  # tardia: o diário importa as linhas
+
+            for e in state.get("entries") or []:
+                settled = "profit" in e
+                out.append(
+                    {
+                        "id": f"{reg.key}:{e['match_id']}:{e['market']}",
+                        "origin": "study",
+                        "study_key": reg.key,
+                        "study_name": name,
+                        "study_title": title,
+                        "descriptive": False,
+                        "match_id": e["match_id"],
+                        "market": e["market"],
+                        "market_label": prelive_journal.market_name(e["market"]),
+                        "selection_label": e.get("selection_label") or e["side"],
+                        "odd": e["odd"],
+                        "book": "pinnacle",
+                        "decided_at": e.get("decided_at"),
+                        "minute": None,
+                        "model_prob": e.get("model"),
+                        "market_prob": e.get("market_prob"),
+                        "edge": e.get("edge"),
+                        "closing_odd": e.get("closing_odd"),
+                        "clv": e.get("clv"),
+                        "status": "void" if e.get("void") else ("settled" if settled else "pending"),
+                        "result_hidden": hidden,
+                        "aggregate_hidden": aggregate_hidden,
+                        "profit": None if hidden else e.get("profit"),
+                        "result_text": e.get("void") or (None if hidden else _result_text(e.get("profit"), None)),
                     }
                 )
         elif reg.key == PRESSURE_ODDS_KEY:

@@ -452,3 +452,21 @@ ver as entradas não muda quando o estudo termina.
 - **Fator comum que mantém a variância de cada lado** (`grid_markets.matrix` com σ < 0: a parte comum sai do α
   próprio). Cartões com σ −0,2 ≈ √ln(1 + α): totais melhores nas pontas (mais de 7,5: 11,9% × 12,3%), handicap um
   pouco melhor (linha 0: 43,8% × 42,2%). O handicap de cartões segue em calibração.
+
+## 19. Pré-registro do CLV 24 a 48 h antes (28/11/2026)
+
+Registrado em 28/11/2026, 14:33 de Brasília (código `eeb7e19a`, `services/clv_protocol.py`, chave
+`clv_early_pinnacle_v1`), com autorização do usuário para registrar estudos. **N de tentativas: 38.**
+
+- **Por quê:** nos estudos de valor das linhas, a decisão fica 1 a 4 h antes e o fechamento a 1 h; a casa quase não
+  mexe nesse intervalo e o CLV fica em zero. Aqui a decisão é na primeira foto antecipada entre 48 e 24 h antes.
+- **Regra:** só Pinnacle, todos os mercados que ela precifica (linhas e matriz dos dois times), menos os em
+  calibração; chance do modelo com a correção de calibração em vigor; em cada mercado, o lado com +5 pts e odd
+  1,40–5,00 de maior diferença; uma decisão por jogo.
+- **CLV:** odd tomada × chance sem margem da Pinnacle na foto de 1 h antes, mesma linha e lado − 1 (o CLV bruto, odd
+  tomada ÷ odd de 1 h antes − 1, fica junto).
+- **Aprovação:** CLV médio > 0 com teste t unilateral p < 0,05 em 300 entradas com fechamento; lucro só descritivo;
+  prazo 31/05/2027. Cada entrada mostra o resultado; o total fica guardado até a regra de parada.
+- **Atenção:** as entradas se sobrepõem às dos estudos de valor das linhas e do diário (mesmos jogos e mercados); não
+  são testes independentes.
+- **Primeira rodada:** 9 jogos decididos, 19 entradas.

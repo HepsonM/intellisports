@@ -303,9 +303,9 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
 
                 detail = line_value_protocol.run(db, now)
             elif job.name == "prelive_journal":
-                from intellisports.services import prelive_journal
+                from intellisports.services import clv_protocol, prelive_journal
 
-                detail = prelive_journal.run(db, now)
+                detail = f"{prelive_journal.run(db, now)} | CLV 24–48 h: {clv_protocol.run(db, now)}"
             elif job.name == "calibration":
                 from intellisports.services import calibration
 

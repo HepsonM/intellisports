@@ -783,3 +783,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Resultado por entrada nos estudos** (decisão do usuário, 28/11/2026): cada entrada de estudo mostra o
     ganhou/perdeu ao liquidar; o total (lucro, acerto, p) segue guardado até a regra de parada. Desvio anotado no
     registro de cada estudo (`deviations`); o tamanho fixo de 300 não muda.
+- **28/11/2026, pré-registro do CLV 24 a 48 h antes** (`services/clv_protocol.py`; `docs/fase-9-observacao.md`, seção
+  19): registrado às 14:33 de Brasília (código `eeb7e19a`), com autorização do usuário. Só Pinnacle, todos os mercados
+  menos os em calibração, decisão na foto antecipada entre 48 e 24 h antes; CLV contra a Pinnacle sem margem de 1 h
+  antes; aprovação com CLV médio > 0 (p < 0,05) em 300 entradas com fechamento. **N de tentativas: 38.** Também:
+  entradas do diário e dos estudos aparecem "decididas ao vivo" quando o resultado já está garantido (o apito final
+  confere de novo), e a liquidação usa a foto final do ao vivo. 561 testes.

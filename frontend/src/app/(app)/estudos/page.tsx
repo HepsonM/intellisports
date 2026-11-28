@@ -19,6 +19,7 @@ const WITH_ENTRIES = new Set([
   "line_value_shots_on_v1",
   "line_value_team_corners_v1",
   "pressure_vs_live_odds_v1",
+  "clv_early_pinnacle_v1",
 ]);
 
 const ABOUT = (
