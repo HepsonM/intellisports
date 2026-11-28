@@ -3,7 +3,18 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
-import { Bell, Contrast, Moon, OctagonX, Radio, Search, Sun } from "lucide-react";
+import {
+  BadgePercent,
+  BookOpen,
+  Contrast,
+  FlaskConical,
+  ListChecks,
+  Moon,
+  OctagonX,
+  Radio,
+  Search,
+  Sun,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +24,8 @@ import { BANKROLL_KEY } from "@/components/kill-switch";
 import { api } from "@/lib/api";
 import type { ClubItem } from "@/lib/explore";
 import { LEAGUE_NAMES } from "@/lib/football";
+import { FAMILIES } from "@/lib/games";
+import { GLOSSARY } from "@/lib/glossary";
 import { NAV_GROUPS } from "@/lib/nav";
 import { usePrefs } from "@/lib/stores";
 import type { Bankroll, LiveBoard } from "@/lib/types";
@@ -27,6 +40,29 @@ const GROUP =
  * tema e "Parar tudo". Retomar depois de parar continua só pelo botão, com confirmação (parar é fácil; voltar,
  * deliberado).
  */
+const SHORTCUTS = [
+  { label: "Entradas de agora", href: "/entradas?aba=agora", words: "hoje rolando próximas" },
+  { label: "Entradas antes do jogo", href: "/entradas?aba=pre", words: "pre-live pre live aguardando" },
+  { label: "Entradas ao vivo", href: "/entradas?aba=aovivo", words: "in-play ao vivo rolando" },
+  { label: "Entradas encerradas", href: "/entradas?aba=encerradas", words: "resultado green red liquidadas" },
+  { label: "Jogos de hoje", href: "/", words: "início painel agenda" },
+  { label: "Caminho até a banca", href: "/estudos", words: "quando começa banca aprovado" },
+  { label: "Ranking das estratégias", href: "/ranking", words: "banca por estratégia disputa" },
+  { label: "Como funciona", href: "/como-funciona", words: "ajuda mapa onde fica" },
+];
+
+// Abas de Mercados, também pelos nomes antigos das telas.
+const MARKET_TABS = [
+  { label: "Diferenças", href: "/mercados?aba=diferencas", words: "odds de valor diferença valor casa" },
+  { label: "Projeções", href: "/mercados?aba=projecoes", words: "linhas projeção modelo cartões escanteios" },
+  { label: "Múltiplas", href: "/mercados?aba=multiplas", words: "multipla combinada" },
+  { label: "Frequências", href: "/mercados?aba=frequencias", words: "frequencia últimos jogos" },
+];
+
+type Studies = {
+  studies: { key: string; name: string; done: number; target: number; href: string; study_key: string | null }[];
+};
+
 export function CommandMenu() {
   const router = useRouter();
   const client = useQueryClient();
@@ -39,6 +75,11 @@ export function CommandMenu() {
     staleTime: 60_000,
   });
   const { theme, toggleTheme, toggleColorblind } = usePrefs();
+  const studies = useQuery({
+    queryKey: ["observation", "studies"],
+    queryFn: () => api<Studies>("/api/observation/studies"),
+    staleTime: 300_000,
+  });
   const board = useQuery({
     queryKey: ["live-board"],
     queryFn: () => api<LiveBoard>("/api/live/board"),
@@ -93,7 +134,7 @@ export function CommandMenu() {
                 autoFocus
                 value={search}
                 onValueChange={setSearch}
-                placeholder="Tela, time ou ação..."
+                placeholder="Tela, jogo, time, estudo, mercado ou termo..."
                 className="h-12 w-full bg-transparent text-sm outline-none"
               />
             </div>
@@ -101,6 +142,19 @@ export function CommandMenu() {
               <Command.Empty className="text-muted-foreground px-3 py-6 text-center text-sm">
                 Nada encontrado.
               </Command.Empty>
+              <Command.Group heading="Atalhos" className={GROUP}>
+                {SHORTCUTS.map((s) => (
+                  <Command.Item
+                    key={s.href}
+                    value={`atalho ${s.label} ${s.words}`}
+                    onSelect={() => run(() => router.push(s.href))}
+                    className={ITEM}
+                  >
+                    <ListChecks className="size-4" aria-hidden="true" />
+                    {s.label}
+                  </Command.Item>
+                ))}
+              </Command.Group>
               {live.length > 0 && (
                 <Command.Group heading="Jogos de agora" className={GROUP}>
                   {live.slice(0, 30).map((r) => (
@@ -136,6 +190,67 @@ export function CommandMenu() {
                   ))}
                 </Command.Group>
               )}
+              <Command.Group heading="Mercados" className={GROUP}>
+                {MARKET_TABS.map((m) => (
+                  <Command.Item
+                    key={m.href}
+                    value={`mercado ${m.label} ${m.words}`}
+                    onSelect={() => run(() => router.push(m.href))}
+                    className={ITEM}
+                  >
+                    <BadgePercent className="size-4" aria-hidden="true" />
+                    {m.label}
+                  </Command.Item>
+                ))}
+                {FAMILIES.map((f) => (
+                  <Command.Item
+                    key={f.key}
+                    value={`familia entradas de ${f.label}`}
+                    onSelect={() => run(() => router.push(`/entradas?aba=todas&familia=${f.key}&periodo=7d`))}
+                    className={ITEM}
+                  >
+                    <ListChecks className="size-4" aria-hidden="true" />
+                    Entradas de {f.label.toLowerCase()}
+                  </Command.Item>
+                ))}
+              </Command.Group>
+              {(studies.data?.studies ?? []).length > 0 && (
+                <Command.Group heading="Estudos" className={GROUP}>
+                  {studies.data!.studies.map((s) => (
+                    <Command.Item
+                      key={s.key}
+                      value={`estudo ${s.name}`}
+                      onSelect={() =>
+                        run(() =>
+                          router.push(s.study_key ? `/entradas?aba=todas&estudo=${s.study_key}&periodo=tudo` : s.href),
+                        )
+                      }
+                      className={ITEM}
+                    >
+                      <FlaskConical className="size-4" aria-hidden="true" />
+                      <span className="truncate">{s.name}</span>
+                      <span className="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums">
+                        {s.done}/{s.target}
+                      </span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
+              {search.trim().length >= 2 && (
+                <Command.Group heading="Glossário" className={GROUP}>
+                  {GLOSSARY.map((g) => (
+                    <Command.Item
+                      key={g.id}
+                      value={`termo ${g.term} ${g.id.replace(/-/g, " ")}`}
+                      onSelect={() => run(() => router.push(`/aprendizado#${g.id}`))}
+                      className={ITEM}
+                    >
+                      <BookOpen className="size-4" aria-hidden="true" />
+                      <span className="truncate">{g.term}</span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
               {NAV_GROUPS.map((group) => (
                 <Command.Group key={group.title} heading={group.title} className={GROUP}>
                   {group.items.map((item) => {
@@ -162,14 +277,6 @@ export function CommandMenu() {
                 >
                   <Search className="size-4" aria-hidden="true" />
                   Buscar jogador
-                </Command.Item>
-                <Command.Item
-                  value="regras de alerta nova regra"
-                  onSelect={() => run(() => router.push("/ao-vivo/regras"))}
-                  className={ITEM}
-                >
-                  <Bell className="size-4" aria-hidden="true" />
-                  Regras de alerta
                 </Command.Item>
                 <Command.Item value="tema claro escuro" onSelect={() => run(toggleTheme)} className={ITEM}>
                   {theme === "dark" ? (

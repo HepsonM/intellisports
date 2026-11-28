@@ -3,6 +3,7 @@ import {
   BookOpen,
   ClipboardCheck,
   ClipboardList,
+  Compass,
   Database,
   FlaskConical,
   GraduationCap,
@@ -77,6 +78,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Aprender",
     items: [
       { href: "/onboarding", label: "Começando do zero", icon: GraduationCap },
+      { href: "/como-funciona", label: "Como funciona", icon: Compass },
       { href: "/aprendizado", label: "Glossário", icon: BookOpen },
       { href: "/jogo-responsavel", label: "Jogo responsável", icon: ShieldHalf },
     ],
