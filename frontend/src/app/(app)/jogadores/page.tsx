@@ -8,6 +8,7 @@ import { Suspense, useState } from "react";
 
 import { ClubLink } from "@/components/explore/parts";
 import { MetricCard } from "@/components/patterns/metric-card";
+import { PlayerHighlights } from "@/components/players/highlights";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -43,11 +44,12 @@ function PlayerSearch() {
       <PageHeader
         icon={Users}
         title="Jogadores"
-        summary="Busque pelo nome; o perfil traz os números da temporada por competição."
+        summary="Quem está decidindo hoje, os líderes da amostra e a busca pelo nome."
         about={
           <>
-            Busca e números vêm da API-Football. Cada busca nova gasta 1 requisição e fica guardada por 7 dias; o
-            perfil, por 12 horas. Também dá para chegar aqui pelo elenco de um clube ou tocando num jogador no Ao vivo.
+            Os destaques e líderes vêm dos jogos gravados ao vivo (sem gastar requisição). A busca e o perfil vêm da
+            API-Football: cada nome novo gasta 1 requisição e fica guardado por 7 dias; o perfil, por 12 horas. Também
+            dá para chegar aqui pelo elenco de um clube ou tocando num jogador no Ao vivo.
           </>
         }
       />
@@ -81,6 +83,7 @@ function PlayerSearch() {
       {results.data && results.data.length === 0 && (
         <EmptyState title="Nenhum jogador encontrado">Tente o sobrenome, sem acento.</EmptyState>
       )}
+      {term.length < 3 && <PlayerHighlights />}
       {results.data && results.data.length > 0 && (
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {results.data.map((p) => (

@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select
 
 from intellisports.api.deps import DbDep, SettingsDep, UserDep, fail
 from intellisports.models import Match, Team, as_utc
-from intellisports.services import api_football, explore
+from intellisports.services import api_football, explore, player_highlights
 from intellisports.services.explore import COMPETITIONS, ORDER, ExploreError
 
 router = APIRouter(prefix="/api/explore", tags=["explore"])
@@ -301,6 +301,14 @@ def club(team_id: int, db: DbDep, settings: SettingsDep, _: UserDep) -> ClubDeta
 
 
 # --- Jogadores e busca -----------------------------------------------------------------------------------------------
+
+
+@router.get("/players/highlights")
+def players_highlights(db: DbDep, _: UserDep) -> dict[str, Any]:
+    """Tela inicial de Jogadores, só com o banco (sem requisição): em campo agora, destaques de hoje e líderes."""
+    from datetime import UTC
+
+    return player_highlights.highlights(db, datetime.now(UTC))
 
 
 @router.get("/players/search")
