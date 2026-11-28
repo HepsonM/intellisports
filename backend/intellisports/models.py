@@ -170,6 +170,8 @@ class Match(Base):
     football_data_org_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     # Identificador do jogo na API-Football (ao vivo, Fase 7), gravado quando o jogo é acompanhado.
     api_football_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    # Quando os eventos históricos (gols, cartões, substituições) foram gravados; vazio = ainda não baixados.
+    history_events_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Identificador do jogo na Sportmonks (ao vivo grátis da Premier League e da Bundesliga).
     sportmonks_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     home_goals: Mapped[int | None] = mapped_column(SmallInteger)
@@ -965,3 +967,21 @@ class TimeMachineRun(Base):
     title: Mapped[str] = mapped_column(String(120))
     conditions: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MatchEventHistory(Base):
+    """Evento de um jogo antigo, como a API-Football registra (gol contra fica do lado do time beneficiado).
+
+    Separado de `live_events`: o ao vivo, o replay e os protocolos só usam o que foi gravado em tempo real.
+    """
+
+    __tablename__ = "match_events_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), index=True)
+    minute: Mapped[int] = mapped_column(SmallInteger)
+    extra: Mapped[int] = mapped_column(SmallInteger, default=0)
+    side: Mapped[str] = mapped_column(String(4))  # home | away
+    type: Mapped[str] = mapped_column(String(12))  # Goal | Card | subst | Var
+    detail: Mapped[str] = mapped_column(String(60), default="")
+    player: Mapped[str] = mapped_column(String(120), default="")

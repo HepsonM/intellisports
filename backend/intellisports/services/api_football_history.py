@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from intellisports.models import Match, Team, as_utc
+from intellisports.models import Match, MatchEventHistory, Team, as_utc
 from intellisports.services import api_football, team_matching
 from intellisports.services.leagues import ALL_LEAGUES, League
 
@@ -43,7 +43,10 @@ HISTORY_LEAGUE_IDS = {
     "SERIE_B": 136,
     "SEGUNDA": 141,
     "BUNDESLIGA_2": 79,
-    "CHAMPIONSHIP": 40,  # já tem árbitro nos CSVs; entra para os times ganharem o código (o ao vivo cria jogos)
+    "CHAMPIONSHIP": 40,
+    "EPL": 39,  # árbitro e estatísticas já vêm dos CSVs; entra pelo código dos jogos (eventos históricos)
+    "LEAGUE_ONE": 41,
+    "LEAGUE_TWO": 42,  # já tem árbitro nos CSVs; entra para os times ganharem o código (o ao vivo cria jogos)
 }
 STATS_LEAGUES = {"BRASILEIRAO"}  # as outras já têm estatísticas do football-data.co.uk
 IDS_PER_CALL = 20
@@ -268,3 +271,71 @@ def import_season(db: Session, api: CachedApi, league_id: str, season: str) -> L
                     report.stats_games += 1
             db.commit()
     return report
+
+
+# --- eventos históricos ----------------------------------------------------------------------------------------------
+
+
+def cached_items(raw_dir: Path) -> dict[int, Path]:
+    """Jogos que já estão em algum lote `/fixtures?ids=` do cache (ex.: o Brasileirão): não se paga de novo."""
+    index: dict[int, Path] = {}
+    for file in raw_dir.glob("fixtures_ids_*.json.gz"):
+        for part in file.name.removeprefix("fixtures_ids_").removesuffix(".json.gz").split("_"):
+            if part.isdigit():
+                index[int(part)] = file
+    return index
+
+
+def save_events(db: Session, match: Match, item: dict[str, Any], now: datetime) -> int:
+    """Troca os eventos históricos do jogo pelos da fonte; marca o jogo como baixado (mesmo sem eventos)."""
+    state = api_football.parse_fixture(item)
+    db.query(MatchEventHistory).filter(MatchEventHistory.match_id == match.id).delete()
+    for e in state.events:
+        db.add(
+            MatchEventHistory(
+                match_id=match.id, minute=e.minute, extra=e.extra, side=e.side, type=e.type[:12],
+                detail=e.detail[:60], player=e.player[:120],
+            )
+        )  # fmt: skip
+    match.history_events_at = now
+    fill_empty(match, stats_from_item(item))  # o que faltar (ex.: xG) entra; nada é sobrescrito
+    return len(state.events)
+
+
+def import_events(db: Session, api: CachedApi, league_id: str, season: str, index: dict[int, Path]) -> tuple[int, int]:
+    """Eventos dos jogos da temporada que têm código da API e ainda não foram baixados. Devolve (jogos, eventos)."""
+    matches = {
+        m.api_football_id: m
+        for m in db.scalars(
+            select(Match).where(
+                Match.league == league_id,
+                Match.season == season,
+                Match.status == "finished",
+                Match.api_football_id.is_not(None),
+                Match.history_events_at.is_(None),
+            )
+        )
+        if m.api_football_id is not None
+    }
+    if not matches:
+        return 0, 0
+    now, games, events = datetime.now(UTC), 0, 0
+    items: list[dict[str, Any]] = []
+    for file in {index[fid] for fid in matches if fid in index}:
+        items += json.loads(gzip.decompress(file.read_bytes()).decode("utf-8"))
+    missing = sorted(fid for fid in matches if fid not in index)
+
+    def take(batch: list[dict[str, Any]]) -> None:
+        nonlocal games, events
+        for item in batch:
+            fid = int((item.get("fixture") or {}).get("id") or 0)
+            match = matches.get(fid)
+            if match is not None and match.history_events_at is None:
+                events += save_events(db, match, item, now)
+                games += 1
+        db.commit()
+
+    take(items)
+    for start in range(0, len(missing), IDS_PER_CALL):
+        take(api.get(f"/fixtures?ids={'-'.join(str(i) for i in missing[start : start + IDS_PER_CALL])}"))
+    return games, events

@@ -126,3 +126,47 @@ def test_quota_floor_stops_before_calling(session_factory, tmp_path):
 
         with pytest.raises(h.QuotaFloorReachedError):
             h.CachedApi(db, "k", tmp_path, fetch=fetch).get("/fixtures?league=71&season=2019")
+
+
+def test_import_events_uses_cache_then_fetches_rest_and_marks_done(session_factory, tmp_path):
+    from intellisports.models import MatchEventHistory
+
+    goal = {"time": {"elapsed": 81, "extra": None}, "team": {"id": 1}, "type": "Goal", "detail": "Normal Goal",
+            "player": {"name": "Gol"}}  # fmt: skip
+    with session_factory() as db:
+        teams = [Team(country="Italy", name=n) for n in ("A", "B", "C", "D")]
+        db.add_all(teams)
+        db.flush()
+        matches = [
+            Match(
+                league="SERIE_A", season="2019/20", kickoff_utc=T0 + timedelta(days=7 * i), home_team_id=teams[0].id,
+                away_team_id=teams[i + 1].id, status="finished", source="football_data_co_uk",
+                home_goals=1, away_goals=0,
+                api_football_id=500 + i,
+            )
+            for i in range(3)
+        ]  # fmt: skip
+        db.add_all(matches)
+        db.commit()
+        calls: list[str] = []
+
+        def fetch(url, headers):
+            calls.append(url)
+            ids = [int(x) for x in url.split("ids=")[1].split("-")]
+            body = [
+                _stats(fid, {"Corner Kicks": 4, "expected_goals": "1.3"}, {"Corner Kicks": 2}, [goal]) for fid in ids
+            ]
+            return HttpResponse(200, {"response": body}, {"x-ratelimit-requests-remaining": "7000"})
+
+        api = h.CachedApi(db, "k", tmp_path, fetch=fetch)
+        api.get("/fixtures?ids=500")  # um lote antigo já no cache (como o do Brasileirão)
+        assert len(calls) == 1
+        games, events = h.import_events(db, api, "SERIE_A", "2019/20", h.cached_items(tmp_path))
+        assert (games, events) == (3, 3) and len(calls) == 2  # o 500 veio do cache; 501 e 502 num lote só
+        assert "ids=501-502" in calls[1]
+        rows = db.query(MatchEventHistory).filter(MatchEventHistory.match_id == matches[0].id).all()
+        assert [(r.minute, r.side, r.type) for r in rows] == [(81, "home", "Goal")]
+        assert all(db.get(Match, m.id).history_events_at is not None for m in matches)
+        assert db.get(Match, matches[0].id).home_corners == 4  # campo vazio preenchido
+        assert h.import_events(db, api, "SERIE_A", "2019/20", h.cached_items(tmp_path)) == (0, 0)
+        assert len(calls) == 2
