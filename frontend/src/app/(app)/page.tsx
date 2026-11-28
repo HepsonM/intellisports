@@ -8,7 +8,7 @@ import { FixturesCard } from "@/components/fixtures-card";
 import { useBankroll } from "@/components/kill-switch";
 import { ProtocolsCard } from "@/components/protocols-card";
 import { Callout } from "@/components/patterns/callout";
-import { StatusPill } from "@/components/patterns/status-pill";
+import { StatusBadge } from "@/components/entries/entry-parts";
 import { EmptyState, ErrorState } from "@/components/states";
 import { StatusStrip } from "@/components/status-strip";
 import { Term } from "@/components/term";
@@ -17,6 +17,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, formatBrl } from "@/lib/api";
 import { LEAGUE_NAMES } from "@/lib/football";
+import { type EntriesResponse, todayBrasilia } from "@/lib/entries";
 import type { Connection, LiveBoard, Onboarding } from "@/lib/types";
 
 function SeeAll({ href, children }: { href: string; children: React.ReactNode }) {
@@ -119,33 +120,23 @@ function LiveNow() {
   );
 }
 
-type RecentEntry = {
-  id: number;
-  at: string;
-  rule: string;
-  home: string;
-  away: string;
-  minute: number;
-  score: string;
-  status: string;
-  profit: number | null;
-};
-
-/** As entradas mais recentes do Diário (alertas disparados), com o resultado. */
+/** As entradas de hoje (estudos, diário de valor, apostas no papel...), as mais recentes primeiro. */
 function RecentEntries() {
+  const today = todayBrasilia();
   const query = useQuery({
-    queryKey: ["journal"],
-    queryFn: () => api<{ entries: RecentEntry[] }>("/api/live/journal"),
+    queryKey: ["entries", "painel", today],
+    queryFn: () => api<EntriesResponse>(`/api/entries?date_from=${today}&date_to=${today}`),
     refetchInterval: 60_000,
+    retry: 3,
   });
   const entries = query.data?.entries.slice(0, 6) ?? [];
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2">
-          <NotebookPen className="text-primary size-4" aria-hidden="true" /> Entradas recentes
+          <NotebookPen className="text-primary size-4" aria-hidden="true" /> Entradas de hoje
         </CardTitle>
-        <SeeAll href="/diario">Diário</SeeAll>
+        <SeeAll href="/entradas?periodo=hoje">Todas</SeeAll>
       </CardHeader>
       <CardContent>
         {query.isPending && (
@@ -157,19 +148,29 @@ function RecentEntries() {
         )}
         {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
         {query.data && entries.length === 0 && (
-          <EmptyState title="Nenhuma entrada ainda">As regras de alerta disparam nos jogos ao vivo.</EmptyState>
+          <EmptyState title="Nenhuma entrada hoje">
+            As entradas são decididas até 70 minutos antes do apito de cada jogo com preço.
+          </EmptyState>
         )}
         {entries.length > 0 && (
           <ul className="flex flex-col gap-2">
             {entries.map((e) => (
-              <li key={e.id} className="flex items-start justify-between gap-2 text-sm">
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{e.rule.replace(/^(Modelo|Catálogo) · /, "")}</span>
-                  <span className="text-muted-foreground block truncate text-xs">
-                    {e.home} × {e.away} · {e.minute > 0 ? `${e.minute}'` : "antes do apito"}
+              <li key={e.id}>
+                <Link
+                  href={`/jogo?id=${e.match_id}&aba=entradas`}
+                  className="hover:bg-muted -mx-2 flex items-start justify-between gap-2 rounded-lg px-2 py-1 text-sm"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">
+                      {e.market_label}: {e.selection_label}
+                      {e.odd ? ` a ${e.odd.toFixed(2).replace(".", ",")}` : ""}
+                    </span>
+                    <span className="text-muted-foreground block truncate text-xs">
+                      {e.home} × {e.away} · {e.study_name ?? e.origin_label}
+                    </span>
                   </span>
-                </span>
-                <StatusPill status={e.status} />
+                  <StatusBadge entry={e} />
+                </Link>
               </li>
             ))}
           </ul>
