@@ -104,7 +104,7 @@ function LinesList({ market }: { market: MarketKey }) {
             return (
               <Link
                 key={g.match_id}
-                href={`/linhas?m=${market}&id=${g.match_id}`}
+                href={`/jogo?id=${g.match_id}&aba=pre&m=${market}`}
                 className="bg-card hover:border-primary/60 grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border p-3 transition-colors sm:grid-cols-[3rem_minmax(0,1fr)_7rem_10rem_11rem]"
               >
                 <span className="text-muted-foreground text-sm tabular-nums">{hour(g.kickoff)}</span>

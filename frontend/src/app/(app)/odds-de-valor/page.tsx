@@ -116,7 +116,7 @@ export default function Page() {
           {rows.slice(0, 150).map((p) => (
             <Link
               key={`${p.match_id}-${p.market}-${p.line}-${p.side}`}
-              href={`/linhas?m=${p.market}&id=${p.match_id}`}
+              href={`/jogo?id=${p.match_id}&aba=pre&m=${p.market}`}
               className={cn(
                 "bg-card hover:border-primary/60 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl border p-3 transition-colors lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_4.5rem_5rem_5.5rem_6rem_6rem] lg:items-center",
                 p.value && "border-primary/60",

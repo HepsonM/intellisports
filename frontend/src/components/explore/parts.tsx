@@ -114,7 +114,7 @@ export function GameList({ games, showLeague = false }: { games: ExploreGame[]; 
                 </span>
               )}
               {live && (
-                <Link href={`/ao-vivo?jogo=${g.match_id}`} className="text-primary text-xs font-medium hover:underline">
+                <Link href={`/jogo?id=${g.match_id}`} className="text-primary text-xs font-medium hover:underline">
                   abrir
                 </Link>
               )}

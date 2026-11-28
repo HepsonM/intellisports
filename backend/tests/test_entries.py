@@ -77,3 +77,7 @@ def test_api_entries(client, auth_headers):
     body = client.get("/api/entries?origin=study&date_from=2026-11-01", headers=auth_headers).json()
     assert body["entries"] == [] and set(body["summary"]) == {"study", "signal", "manual", "rule"}
     assert client.get("/api/entries?origin=x", headers=auth_headers).status_code == 422
+
+
+def test_api_match_view(client, auth_headers, session_factory):
+    assert client.get("/api/matches/999", headers=auth_headers).status_code == 404

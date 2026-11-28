@@ -51,7 +51,17 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
 }
 
 /** Ficha de linha de um mercado (cartões, escanteios): projeção, acerto do passado sempre ao lado do preço, médias, árbitro e escada. */
-export function LineDetail({ data }: { data: LinesDetail }) {
+export function LineDetail({
+  data,
+  marketHref = (key: string) => `/linhas?m=${key}&id=${data.match_id}`,
+  liveHref = `/jogo?id=${data.match_id}&aba=aovivo`,
+  inGame = false,
+}: {
+  data: LinesDetail;
+  marketHref?: (key: string) => string;
+  liveHref?: string;
+  inGame?: boolean;
+}) {
   const priced = data.ladder.filter((r) => r.fair !== null);
   const nearest = [...data.ladder].sort(
     (a, b) => Math.abs(a.line - data.projection.lam) - Math.abs(b.line - data.projection.lam),
@@ -148,13 +158,13 @@ export function LineDetail({ data }: { data: LinesDetail }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {data.status !== "scheduled" && (
+      {data.status !== "scheduled" && !inGame && (
         <div className="border-warning/50 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
           <span>
             {data.status === "finished" ? "Este jogo já terminou." : "Este jogo já começou."} Esta é a análise de antes
             do apito (projeção e preço pré-jogo).
           </span>
-          <Link href={`/ao-vivo?jogo=${data.match_id}`} className="text-primary font-semibold hover:underline">
+          <Link href={liveHref} className="text-primary font-semibold hover:underline">
             Ver o acompanhamento do jogo
           </Link>
         </div>
@@ -188,7 +198,7 @@ export function LineDetail({ data }: { data: LinesDetail }) {
             {MARKETS.map((m) => (
               <Link
                 key={m.key}
-                href={`/linhas?m=${m.key}&id=${data.match_id}`}
+                href={marketHref(m.key)}
                 aria-current={m.key === data.market ? "page" : undefined}
                 className={cn(
                   "flex h-9 items-center rounded-lg border px-3 text-sm",

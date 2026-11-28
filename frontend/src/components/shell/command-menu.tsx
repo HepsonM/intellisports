@@ -107,7 +107,7 @@ export function CommandMenu() {
                     <Command.Item
                       key={r.match_id}
                       value={`jogo ${r.home} ${r.away} ${LEAGUE_NAMES[r.league] ?? r.league}`}
-                      onSelect={() => run(() => router.push(`/ao-vivo?jogo=${r.match_id}`))}
+                      onSelect={() => run(() => router.push(`/jogo?id=${r.match_id}&aba=aovivo`))}
                       className={ITEM}
                     >
                       <Radio className="text-primary size-4" aria-hidden="true" />

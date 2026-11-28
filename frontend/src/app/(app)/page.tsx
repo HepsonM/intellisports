@@ -77,7 +77,7 @@ function LiveNow() {
               return (
                 <li key={r.match_id}>
                   <Link
-                    href={`/ao-vivo?jogo=${r.match_id}`}
+                    href={`/jogo?id=${r.match_id}&aba=aovivo`}
                     className="hover:bg-muted/50 grid grid-cols-[3rem_1fr_5rem] items-center gap-3 rounded-lg px-1 py-2 text-sm"
                   >
                     <span className="text-primary text-xs font-semibold tabular-nums">
