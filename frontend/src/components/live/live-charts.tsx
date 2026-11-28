@@ -29,9 +29,12 @@ const KIND_LABEL: Record<string, string> = {
 
 /**
  * Pressão por minuto (mandante para cima, visitante para baixo), com os lances do minuto: chute no gol (círculo
- * cheio), chute para fora (círculo vazado), escanteio (triângulo), gol (círculo grande) e cartão (quadrado). Opções:
+ * cheio), chute para fora (círculo vazado), escanteio (bandeirinha), gol (bola) e cartão (quadrado). Opções:
  * barras ou curva, os dois lados ou só quem pressiona mais, e a linha da posse recente.
  */
+/** Bandeirinha de escanteio (mastro e bandeira triangular), desenhada como caminho SVG do ECharts. */
+const CORNER_FLAG = "path://M1,0 L3,0 L3,2 L14,6.5 L3,11 L3,24 L1,24 Z";
+
 export function PressureChart({ data }: { data: MatchLive }) {
   const [mode, setMode] = useState<Mode>("bars");
   const [sides, setSides] = useState<Sides>("both");
@@ -76,8 +79,10 @@ export function PressureChart({ data }: { data: MatchLive }) {
         name: KIND_LABEL[kind],
         type: "scatter",
         z: 5,
-        symbol: kind === "corner" ? "triangle" : "circle",
-        symbolSize: kind === "shot_on" ? 9 : kind === "shot_off" ? 7 : 6,
+        // Escanteio: bandeirinha (mastro + bandeira), maior que as bolinhas de chute para não se perder entre elas.
+        symbol: kind === "corner" ? CORNER_FLAG : "circle",
+        symbolSize: kind === "shot_on" ? 9 : kind === "shot_off" ? 7 : [11, 15],
+        symbolKeepAspect: true,
         data: data.actions
           .filter((a) => a.kind === kind)
           .map((a) => ({
@@ -240,7 +245,7 @@ export function PressureChart({ data }: { data: MatchLive }) {
           acima do próprio nível neste jogo.
         </p>
         <p>
-          Nas bordas: círculo cheio é chute no gol, círculo vazado é chute para fora (ou bloqueado), triângulo é
+          Nas bordas: círculo cheio é chute no gol, círculo vazado é chute para fora (ou bloqueado), bandeirinha é
           escanteio; mais longe do centro, a bola ⚽ é gol (com uma linha fina no minuto) e o quadrado é cartão. Passe o
           mouse para ver quem chutou.
         </p>
