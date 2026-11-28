@@ -98,6 +98,7 @@ class FixtureState:
     home_id: int = 0  # código dos times na fonte (histórico dos times de copa)
     away_id: int = 0
     referee: str | None = None  # "Anthony Taylor" (a fonte manda "Anthony Taylor, England"); anunciado perto do jogo
+    round: str = ""  # fase na fonte ("Final", "Regular Season - 14")
 
 
 def _number(value: Any) -> float | None:
@@ -226,6 +227,7 @@ def parse_fixture(item: dict[str, Any]) -> FixtureState:
         extra=int(status["extra"]) if status.get("extra") else None,
         home=str((teams.get("home") or {}).get("name") or ""),
         away=str((teams.get("away") or {}).get("name") or ""),
+        round=str((item.get("league") or {}).get("round") or ""),
         home_goals=int(goals.get("home") or 0),
         away_goals=int(goals.get("away") or 0),
         stats=stats,

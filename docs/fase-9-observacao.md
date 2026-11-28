@@ -470,3 +470,11 @@ Registrado em 28/11/2026, 14:33 de Brasília (código `eeb7e19a`, `services/clv_
 - **Atenção:** as entradas se sobrepõem às dos estudos de valor das linhas e do diário (mesmos jogos e mercados); não
   são testes independentes.
 - **Primeira rodada:** 9 jogos decididos, 19 entradas.
+
+### 19.1 Campo neutro (28/11/2026)
+
+Final de jogo único (Libertadores, Champions, Liga Europa; a fonte manda a fase "Final") fica marcada como neutra
+(`matches.neutral`, migração 0029, `live_feed.is_neutral`). No modelo por time, os dois lados recebem a média entre
+mando e visita da liga e os fatores "neste mando" ficam neutros; os mercados da matriz se ajustam sozinhos. Primeiro
+caso: Palmeiras × Estudiantes, final da Libertadores em Montevidéu (escanteios do Palmeiras 5,97 → 5,42, do
+Estudiantes 4,09 → 4,56; as escolhas de escanteios passaram do Palmeiras para o Estudiantes).

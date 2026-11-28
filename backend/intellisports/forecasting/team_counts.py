@@ -107,6 +107,8 @@ def iter_rows(games: list[CountGame], market: dict[int, MarketFeatures], referee
                 sources = tuple(pools)
             home_mean = sum(sum(h for h, _ in league_sides[lg]) / len(league_sides[lg]) for lg in pools) / len(pools)
             away_mean = sum(sum(a for _, a in league_sides[lg]) / len(league_sides[lg]) for lg in pools) / len(pools)
+            if g.neutral:  # campo neutro: os dois lados com a média entre mando e visita
+                home_mean = away_mean = (home_mean + away_mean) / 2
             per_team = (home_mean + away_mean) / 2
             aux_pools = [league_aux[lg] for lg in pools if len(league_aux[lg]) >= MIN_LEAGUE_GAMES]
             aux_mean = sum(sum(a) / len(a) for a in aux_pools) / len(aux_pools) / 2 if aux_pools else None
@@ -133,8 +135,11 @@ def iter_rows(games: list[CountGame], market: dict[int, MarketFeatures], referee
                     x["aux"] = x["opp_aux_drawn"] = 0.0
                 venue_mine = mine.at_home if side == "home" else mine.away
                 venue_theirs = theirs.away if side == "home" else theirs.at_home
-                x["venue_for"] = _ratio(_shrunk([v[0] for v in venue_mine], mean, VENUE_PRIOR), mean)
-                x["venue_opp_against"] = _ratio(_shrunk([v[1] for v in venue_theirs], mean, VENUE_PRIOR), mean)
+                if g.neutral:  # campo neutro: o que o time faz em casa ou fora não vale
+                    x["venue_for"] = x["venue_opp_against"] = 0.0
+                else:
+                    x["venue_for"] = _ratio(_shrunk([v[0] for v in venue_mine], mean, VENUE_PRIOR), mean)
+                    x["venue_opp_against"] = _ratio(_shrunk([v[1] for v in venue_theirs], mean, VENUE_PRIOR), mean)
                 x["sup"] = mk.sup if side == "home" else -mk.sup
                 x["open"] = mk.open
                 if referee:

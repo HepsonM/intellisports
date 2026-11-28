@@ -232,11 +232,22 @@ def upsert_fixture(db: Session, code: str, state: api_football.FixtureState) -> 
     """Um jogo da agenda: 'known', 'linked', 'created' ou 'unlinked'. Sem commit. O árbitro, quando anunciado,
     entra no jogo (o modelo de cartões usa)."""
     result = _upsert_fixture(db, code, state)
-    if state.referee:
-        match = db.scalar(select(Match).where(Match.api_football_id == state.fixture_id))
-        if match is not None and match.referee is None:
+    match = db.scalar(select(Match).where(Match.api_football_id == state.fixture_id))
+    if match is not None:
+        if state.referee and match.referee is None:
             match.referee = state.referee
+        if is_neutral(code, state.round):
+            match.neutral = True
     return result
+
+
+# Copas com final em jogo único, em campo neutro (Libertadores desde 2019; Champions e Liga Europa). A Copa do Brasil
+# decide em dois jogos, cada um no campo de um time.
+SINGLE_MATCH_FINALS = {"LIBERTADORES", "UCL", "UEL"}
+
+
+def is_neutral(code: str, round_name: str) -> bool:
+    return code in SINGLE_MATCH_FINALS and round_name.strip().lower() == "final"
 
 
 def _upsert_fixture(db: Session, code: str, state: api_football.FixtureState) -> str:

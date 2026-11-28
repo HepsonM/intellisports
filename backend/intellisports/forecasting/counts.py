@@ -45,6 +45,7 @@ class CountGame:
     home_aux: int | None  # estatística de estilo feita pelo mandante (faltas, chutes...)
     away_aux: int | None
     referee: str | None
+    neutral: bool = False  # campo neutro (final de jogo único): sem vantagem de mando
 
     @property
     def total(self) -> int:

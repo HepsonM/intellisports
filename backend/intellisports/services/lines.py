@@ -250,7 +250,7 @@ def team_market(market: Market) -> str | None:
 HISTORY_COLUMNS = (
     "id", "league", "kickoff_utc", "home_team_id", "away_team_id", "referee", "home_yellow", "away_yellow",
     "home_red", "away_red", "home_corners", "away_corners", "home_shots", "away_shots", "home_shots_on_target",
-    "away_shots_on_target", "home_fouls", "away_fouls", "home_goals", "away_goals",
+    "away_shots_on_target", "home_fouls", "away_fouls", "home_goals", "away_goals", "neutral",
 )  # fmt: skip
 
 
@@ -283,6 +283,7 @@ def load_games(db: Session, market: Market, matches: list[Any] | None = None) ->
                 home_aux,
                 away_aux,
                 m.referee,
+                bool(getattr(m, "neutral", False)),
             )  # fmt: skip
         )
     return out
@@ -409,8 +410,18 @@ def _project_teams(
     """Escanteios, cartões e gols de cada time: um modelo por lado e por base, com a força relativa do mercado."""
     pending = [
         counts.CountGame(
-            m.id, m.league, as_utc(m.kickoff_utc).date(), m.home_team_id, m.away_team_id, -1, -1, None, None, m.referee
-        )
+            m.id,
+            m.league,
+            as_utc(m.kickoff_utc).date(),
+            m.home_team_id,
+            m.away_team_id,
+            -1,
+            -1,
+            None,
+            None,
+            m.referee,
+            m.neutral,
+        )  # fmt: skip
         for m in upcoming
     ]
     referees = {m.id: m.referee for m in upcoming}

@@ -332,3 +332,22 @@ def test_decided_live_when_the_outcome_is_already_certain_and_checked_again_at_t
         assert prelive_journal.settle(db, final + timedelta(minutes=16)) == 2
         away = next(e for e in db.query(PreliveJournalEntry) if e.market == "away_goals")
         assert away.profit == pytest.approx(1.9) and away.settled_at is not None
+
+
+def test_neutral_venue_has_no_home_advantage():
+    from datetime import date
+
+    from intellisports.forecasting import team_counts
+    from intellisports.forecasting.counts import CountGame
+    from intellisports.services.live_feed import is_neutral
+
+    assert is_neutral("LIBERTADORES", "Final") and is_neutral("UCL", " final ")
+    assert not is_neutral("LIBERTADORES", "Semi-finals") and not is_neutral("COPA_DO_BRASIL", "Final")
+    games = []
+    for i in range(120):  # liga com mandante bem mais forte: 6 × 3 escanteios
+        games.append(CountGame(i, "L", date(2026, 1, 1 + i % 28), 1 + i % 6, 7 + i % 6, 6, 3, 10, 8, None))
+    games.append(CountGame(999, "L", date(2026, 3, 1), 1, 7, -1, -1, None, None, None, True))
+    rows = [r for r in team_counts.build_rows(games, {}) if r.game.match_id == 999]
+    home, away = (next(r for r in rows if r.side == s) for s in ("home", "away"))
+    assert home.league_mean == away.league_mean == pytest.approx(4.5)
+    assert home.x["venue_for"] == away.x["venue_for"] == 0.0

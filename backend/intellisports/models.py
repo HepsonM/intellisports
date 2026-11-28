@@ -165,6 +165,7 @@ class Match(Base):
     # finished | scheduled | live | postponed | cancelled (só 'finished' entra em backtest e cobertura)
     status: Mapped[str] = mapped_column(String(12))
     matchday: Mapped[int | None] = mapped_column(SmallInteger)
+    neutral: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # campo neutro (final)
     # Identificador do jogo no football-data.org, que traz o calendário da temporada atual.
     football_data_org_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     # Identificador do jogo na API-Football (ao vivo, Fase 7), gravado quando o jogo é acompanhado.
