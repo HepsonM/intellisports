@@ -441,6 +441,243 @@ function PlayersTable({
   );
 }
 
+// --- Jogadores, visão principal -------------------------------------------------------------------------------------
+
+const n = (p: LivePlayer, key: string) => Number(p.stats[key] ?? 0);
+const participation = (p: LivePlayer) =>
+  3 * n(p, "goals") +
+  2 * n(p, "assists") +
+  2 * n(p, "shots_on_target") +
+  n(p, "shots_total") +
+  n(p, "key_passes") +
+  n(p, "tackles");
+const ORDERS: { key: string; label: string; score: (p: LivePlayer) => number }[] = [
+  { key: "part", label: "Participação", score: participation },
+  { key: "chutes", label: "Chutes", score: (p) => 2 * n(p, "shots_on_target") + n(p, "shots_total") },
+  {
+    key: "cartoes",
+    label: "Cartões e faltas",
+    score: (p) => 10 * n(p, "redcards") + 5 * n(p, "yellowcards") + n(p, "fouls"),
+  },
+  { key: "nota", label: "Nota", score: (p) => n(p, "rating") },
+];
+
+/** Posição pela linha da formação de quem começou ("linha:coluna"; linha 1 é o goleiro). */
+function lineOf(p: LivePlayer, lines: number): string {
+  if (!p.starter) return "Entraram";
+  const line = Number((p.formation_field ?? "").split(":")[0]);
+  if (!line) return "Titulares";
+  if (line === 1) return "Goleiro";
+  if (line === lines) return "Ataque";
+  if (line === 2) return "Defesa";
+  return "Meio";
+}
+const GROUP_ORDER = ["Ataque", "Meio", "Defesa", "Goleiro", "Titulares", "Entraram"];
+
+function Shots({ p }: { p: LivePlayer }) {
+  const on = n(p, "shots_on_target");
+  const off = Math.max(0, n(p, "shots_total") - on);
+  if (!on && !off) return null;
+  return (
+    <span className="tracking-tight" title={`${on} no gol, ${off} fora`}>
+      {"●".repeat(Math.min(on, 6))}
+      <span className="text-muted-foreground">{"○".repeat(Math.min(off, 6))}</span>
+    </span>
+  );
+}
+
+function PlayerMarks({ p }: { p: LivePlayer }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-1.5 text-xs">
+      {n(p, "goals") > 0 && <span title="gols">⚽{n(p, "goals") > 1 ? `×${n(p, "goals")}` : ""}</span>}
+      {n(p, "assists") > 0 && <span title="assistências">🅰{n(p, "assists") > 1 ? `×${n(p, "assists")}` : ""}</span>}
+      <Shots p={p} />
+      {n(p, "yellowcards") > 0 && <span title="amarelo">🟨</span>}
+      {n(p, "redcards") > 0 && <span title="vermelho">🟥</span>}
+      {n(p, "saves") > 0 && <span title="defesas">🧤{n(p, "saves")}</span>}
+      {n(p, "tackles") >= 3 && <span className="text-muted-foreground">{n(p, "tackles")} desarmes</span>}
+    </span>
+  );
+}
+
+function PlayersView({ data }: { data: MatchLive }) {
+  const [order, setOrder] = useState("part");
+  const [full, setFull] = useState(false);
+  const score = ORDERS.find((o) => o.key === order)?.score ?? participation;
+  const played = data.players.filter((p) => p.starter || n(p, "minutes_played") > 0);
+  const maxPart = Math.max(1, ...played.map(participation));
+  const pick = (f: (p: LivePlayer) => number, label: (p: LivePlayer) => string) => {
+    const best = [...played].sort((a, b) => f(b) - f(a))[0];
+    return best && f(best) > 0 ? { p: best, text: label(best) } : null;
+  };
+  const deciding = [
+    pick(
+      (p) => 3 * n(p, "goals") + n(p, "assists"),
+      (p) => (n(p, "goals") ? `⚽ ${n(p, "goals")} gol(s)` : `🅰 ${n(p, "assists")} assist.`),
+    ),
+    pick(
+      (p) => 2 * n(p, "shots_on_target") + n(p, "shots_total"),
+      (p) => `${n(p, "shots_total")} chutes, ${n(p, "shots_on_target")} no gol`,
+    ),
+    pick(
+      (p) => 2 * n(p, "redcards") + n(p, "yellowcards"),
+      (p) => (n(p, "redcards") ? "🟥 expulso" : "🟨 amarelo"),
+    ),
+    pick(
+      (p) => n(p, "tackles"),
+      (p) => `${n(p, "tackles")} desarmes`,
+    ),
+    pick(
+      (p) => (n(p, "minutes_played") >= 30 ? n(p, "rating") : 0),
+      (p) => `nota ${fmt(n(p, "rating"), 1)}`,
+    ),
+    pick(
+      (p) => n(p, "saves"),
+      (p) => `🧤 ${n(p, "saves")} defesas`,
+    ),
+  ].filter(
+    (x, i, all): x is { p: LivePlayer; text: string } =>
+      !!x && all.findIndex((y) => y?.p.player_id === x.p.player_id) === i,
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      {deciding.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h3 className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+            Quem está decidindo
+          </h3>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+            {deciding.map(({ p, text }) => (
+              <div
+                key={p.player_id}
+                className={cn(
+                  "bg-card rounded-lg border border-l-4 p-2",
+                  p.side === "home" ? "border-l-home" : "border-l-away",
+                )}
+              >
+                <PlayerPopover
+                  p={p}
+                  data={data}
+                  className="block truncate text-left text-sm font-semibold hover:underline"
+                >
+                  {p.name}
+                </PlayerPopover>
+                <span className="text-muted-foreground block truncate text-xs">
+                  {p.side === "home" ? data.home : data.away} · {text}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-muted-foreground text-xs">Ordem:</span>
+        {ORDERS.map((o) => (
+          <button
+            key={o.key}
+            type="button"
+            aria-pressed={order === o.key}
+            onClick={() => setOrder(o.key)}
+            className={cn(
+              "h-7 rounded-full border px-2.5 text-xs",
+              order === o.key ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        {(["home", "away"] as const).map((side) => {
+          const mine = played.filter((p) => p.side === side);
+          const lines = Math.max(0, ...mine.map((p) => Number((p.formation_field ?? "").split(":")[0]) || 0));
+          const groups = GROUP_ORDER.map((g) => ({
+            g,
+            list: mine.filter((p) => lineOf(p, lines) === g).sort((a, b) => score(b) - score(a)),
+          })).filter((x) => x.list.length);
+          return (
+            <section key={side} className="flex flex-col gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <span
+                  className={cn("size-2.5 rounded-full", side === "home" ? "bg-home" : "bg-away")}
+                  aria-hidden="true"
+                />
+                {side === "home" ? data.home : data.away}
+                <span className="text-muted-foreground text-xs font-normal">
+                  {side === "home" ? "mandante" : "visitante"}
+                </span>
+              </h3>
+              {groups.map(({ g, list }) => (
+                <div key={g} className="flex flex-col">
+                  <span className="text-muted-foreground text-[10px] font-semibold tracking-wider uppercase">{g}</span>
+                  {list.map((p) => (
+                    <div
+                      key={p.player_id}
+                      className="grid grid-cols-[1.5rem_minmax(0,1fr)_4rem_2.25rem] items-center gap-2 border-b py-1.5 last:border-0"
+                    >
+                      <span className="text-muted-foreground text-right text-xs tabular-nums">{p.number ?? ""}</span>
+                      <span className="flex min-w-0 flex-col">
+                        <PlayerPopover p={p} data={data} className="truncate text-left text-sm hover:underline">
+                          {p.name}
+                          {!p.starter && n(p, "minutes_played") > 0 && (
+                            <span className="text-muted-foreground ml-1 text-xs">⇄ {n(p, "minutes_played")} min</span>
+                          )}
+                        </PlayerPopover>
+                        <PlayerMarks p={p} />
+                      </span>
+                      <span
+                        className="bg-muted h-1.5 overflow-hidden rounded-full"
+                        title="participação: chutes, passes para chute e desarmes"
+                      >
+                        <span
+                          className={cn("block h-full rounded-full", side === "home" ? "bg-home" : "bg-away")}
+                          style={{ width: `${(participation(p) / maxPart) * 100}%` }}
+                        />
+                      </span>
+                      <span className="text-right text-xs tabular-nums">
+                        {p.stats.rating ? fmt(n(p, "rating"), 1) : "–"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </section>
+          );
+        })}
+      </div>
+      <p className="text-muted-foreground text-[11px]">
+        ⚽ gol · 🅰 assistência · ● chute no gol · ○ chute fora · 🟨🟥 cartões · 🧤 defesas · barra = participação
+        (chutes, passes para chute, desarmes) · número à direita = nota da fonte.
+      </p>
+      <button
+        type="button"
+        onClick={() => setFull((v) => !v)}
+        className="hover:bg-muted w-fit rounded-lg border px-3 py-1.5 text-sm"
+        aria-expanded={full}
+      >
+        {full ? "Esconder a tabela completa" : "Ver todos os números (tabela completa)"}
+      </button>
+      {full && (
+        <div className="grid gap-4 xl:grid-cols-2">
+          {(["home", "away"] as const).map((side) => (
+            <PlayersTable
+              key={side}
+              data={data}
+              players={data.players.filter((p) => p.side === side)}
+              team={side === "home" ? data.home : data.away}
+              columns={PLAYER_COLUMNS.filter(
+                (c) =>
+                  data.players.some((p) => p.stats[c.key] !== undefined) &&
+                  (data.source === "api_football" || !["goals", "assists"].includes(c.key)),
+              )}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // --- Painel do jogo ------------------------------------------------------------------------------------------------
 
 function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => void }) {
@@ -683,20 +920,8 @@ export function MatchPanel({ matchId, gameLink = true }: { matchId: number; game
           </TabsPanel>
         )}
         {d.players.length > 0 && (
-          <TabsPanel value="jogadores" className="grid gap-4 xl:grid-cols-2">
-            {(["home", "away"] as const).map((side) => (
-              <PlayersTable
-                key={side}
-                data={d}
-                players={d.players.filter((p) => p.side === side)}
-                team={side === "home" ? d.home : d.away}
-                columns={PLAYER_COLUMNS.filter(
-                  (c) =>
-                    d.players.some((p) => p.stats[c.key] !== undefined) &&
-                    (d.source === "api_football" || !["goals", "assists"].includes(c.key)),
-                )}
-              />
-            ))}
+          <TabsPanel value="jogadores">
+            <PlayersView data={d} />
           </TabsPanel>
         )}
       </Tabs>

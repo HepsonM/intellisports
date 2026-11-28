@@ -562,3 +562,21 @@ na API-Football), a melhor odd nomeada com valor de 2%+ contra a chance justa da
 mercado por jogo; mercados: resultado, gols (total e por time), handicap, escanteios (total, por time, handicap), cartões
 (total e handicap). CLV contra a Pinnacle de 1 h antes; aprovação com CLV médio > 0 (p < 0,05) em 300 entradas com
 fechamento; prazo 31/05/2027. Aparece em Estudos, Entradas e no ranking.
+
+## 24. Redesenho da navegação (28/11/2026)
+
+Proposta dos agentes de UX e de arquitetura (relatórios no scratchpad da sessão), executada em etapas:
+- **Fundação:** `domain/markets.py` é a fonte única de famílias de mercado (Resultado, Gols, Escanteios, Cartões,
+  Chutes) e tipos de entrada; cada entrada tem tipo, momento (antes do jogo ou ao vivo) e família; as múltiplas entram
+  em Entradas; `GET /api/games/today` (dia de futebol, 06:00–05:59 de Brasília, todas as competições, ordem única: ao
+  vivo pelo minuto, próximos pelo apito, encerrados por último), `GET /api/entries/now` e `GET /api/taxonomy`.
+- **Início:** Jogos de hoje no centro (pressão com o nome dos times, entradas de cada jogo, filtros de família e "só
+  com entradas"), Entradas de agora, Caminho até a banca, banca e veredito.
+- **Entradas:** abas Agora, Antes do jogo, Ao vivo, Encerradas e Todas; filtros de família e tipo com contagem.
+- **Menu por visões:** Hoje, Minhas entradas, Mercados, Provas, Futebol, Aprender, Sistema; títulos iguais ao menu.
+- **Estudos:** Caminho até a banca completo (etapas, ritmo e data prevista de cada estudo).
+- **Navegação:** Voltar do Jogo seguro; a ficha da entrada leva à casa de cada tipo; painel ao vivo com "Abrir o jogo
+  completo"; regras de alerta (arquivo) fora do destaque.
+- **Jogadores:** a tela abre com Em campo agora, Destaques de hoje e Líderes da amostra (do banco, sem requisição); a aba
+  Jogadores do ao vivo tem "Quem está decidindo", times lado a lado por posição, ícones, participação e nota.
+- **Lição:** o painel (`web-dev`) não percebe mudanças de arquivo no Windows: reiniciar depois de editar.
