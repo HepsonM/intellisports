@@ -940,3 +940,13 @@ class MultipleEntry(Base):
     profit: Mapped[float | None] = mapped_column(Double)
     void: Mapped[str | None] = mapped_column(String(80))
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class StrategySeason(Base):
+    """Temporada do ranking de bancas por estratégia. "Zerar" abre uma nova; as anteriores continuam consultáveis."""
+
+    __tablename__ = "strategy_seasons"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(String(200))

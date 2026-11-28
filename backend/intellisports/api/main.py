@@ -28,6 +28,7 @@ from intellisports.api import (
     odds,
     onboarding,
     responsible,
+    strategies,
 )
 from intellisports.api.deps import DbDep, SettingsDep
 from intellisports.logging_config import configure_logging
@@ -92,6 +93,7 @@ def create_app() -> FastAPI:
     app.include_router(entries.router)
     app.include_router(matches.router)
     app.include_router(multiples.router)
+    app.include_router(strategies.router)
     return app
 
 

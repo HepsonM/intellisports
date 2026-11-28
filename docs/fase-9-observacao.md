@@ -523,3 +523,14 @@ sexta e que a Pinnacle no fechamento, no 1X2 (0,9711 × 0,9675 × 0,9644) e no m
 
 Consequência: os candidatos de gols e resultado do Diário pré-live e das Múltiplas ficam marcados como "sem valor
 provado (reprovado no histórico)". Escanteios e cartões não têm odds históricas: só os estudos em andamento respondem.
+
+## 22. Bancas por estratégia e ranking (28/11/2026)
+
+Ideia do usuário ("uma banca para cada entrada, a disputa de qual regra é lucrativa"). Tela `/ranking` (menu Estudo),
+`services/strategies.py`, tabela `strategy_seasons` (migração 0031), `GET /api/strategies` e
+`POST /api/strategies/season` (zerar = temporada nova; a anterior fica). Cada estratégia (cada estudo, o Diário de cada
+família, as Múltiplas de cada família) tem R$ 1.000 fictícios e aposta fixa de R$ 10 por entrada liquidada. Cada uma traz
+retorno com margem de erro (95%), acerto contra a chance da casa, CLV, maior queda e rótulo de confiança ("amostra
+pequena" abaixo de 50 entradas; "ainda pode ser sorte" quando a margem cruza o zero). Liderar não gera sinal. Os estudos
+aparecem com o saldo à mostra por decisão do usuário: desvio anotado em cada estudo; tamanho fixo e critério inalterados.
+As famílias de gols e resultado do Diário e das Múltiplas trazem a marca "reprovado no histórico" (modelo 4).
