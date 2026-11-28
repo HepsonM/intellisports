@@ -291,3 +291,44 @@ def test_settles_from_the_final_live_snapshot_before_the_calendar(session_factor
         assert prelive_journal.settle(db, final + timedelta(minutes=16)) == 2
         got = {e.market: e for e in db.query(PreliveJournalEntry)}
         assert got["goals_1x2"].profit == -1.0 and (got["goals_1x2"].home_n, got["goals_1x2"].away_n) == (0, 1)
+
+
+def test_decided_live_when_the_outcome_is_already_certain_and_checked_again_at_the_end(session_factory):
+    with session_factory() as db:
+        match = _setup(db)
+        prelive_journal.freeze(db, NOW)  # goals_1x2 (mandante) e away_goals (menos de 0,5)
+        live = KICKOFF + timedelta(minutes=40)
+
+        def snap(at, status, minute, home, away):
+            db.add(
+                LiveSnapshot(
+                    source="api_football",
+                    match_id=match.id,
+                    captured_at=at,
+                    status=status,
+                    minute=minute,
+                    extra=None,
+                    home_goals=home,
+                    away_goals=away,
+                    stats={},
+                )  # fmt: skip
+            )
+            db.commit()
+
+        match.status = "live"
+        snap(live, "1H", 35, 1, 0)
+        assert prelive_journal.settle(db, live + timedelta(minutes=1)) == 0  # nada garantido ainda
+        snap(live + timedelta(minutes=30), "2H", 67, 1, 1)  # o visitante marcou: "menos de 0,5" já perdeu
+        assert prelive_journal.settle(db, live + timedelta(minutes=31)) == 1
+        away = next(e for e in db.query(PreliveJournalEntry) if e.market == "away_goals")
+        assert away.profit == -1.0 and away.decided_minute == 67 and away.settled_at is None
+        row = next(r for r in entries.listing(db, __import__("uuid").uuid4(), origin="journal")["entries"]
+                   if r["market"] == "away_goals")  # fmt: skip
+        assert row["status"] == "settled" and "decidida aos 67'" in row["result_text"]
+        assert prelive_journal.evaluation(db)["total"]["decided_live"] == 1
+        # VAR: o gol do visitante foi retirado; o apito final confere e corrige.
+        final = live + timedelta(minutes=75)
+        snap(final, "FT", 90, 2, 0)
+        assert prelive_journal.settle(db, final + timedelta(minutes=16)) == 2
+        away = next(e for e in db.query(PreliveJournalEntry) if e.market == "away_goals")
+        assert away.profit == pytest.approx(1.9) and away.settled_at is not None

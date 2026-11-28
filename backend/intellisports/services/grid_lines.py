@@ -181,6 +181,35 @@ def actual_counts(db: Session, match: Match, base: str) -> tuple[int, int] | Non
     return counted if counted else None
 
 
+def live_counts(db: Session, match: Match, base: str) -> tuple[int, int, int] | None:
+    """Contagem de cada time até agora, pela última foto do ao vivo (gols, escanteios) e pelos eventos (cartões, na
+    conta da casa), com o minuto. None sem foto do ao vivo."""
+    last = db.scalars(
+        select(LiveSnapshot)
+        .where(LiveSnapshot.match_id == match.id, LiveSnapshot.source == "api_football")
+        .order_by(LiveSnapshot.captured_at.desc())
+        .limit(1)
+    ).first()
+    if last is None:
+        return None
+    minute = int(last.minute or 0)
+    if base == "goals":
+        return int(last.home_goals or 0), int(last.away_goals or 0), minute
+    if base == "corners":
+        stats = last.stats or {}
+        return (
+            int(stats.get("home", {}).get("corners", 0) or 0),
+            int(stats.get("away", {}).get("corners", 0) or 0),
+            minute,
+        )
+    events = alerts._card_events(db, match.id)
+    return (
+        alerts.card_points([e for e in events if e.side == "home"]),
+        alerts.card_points([e for e in events if e.side == "away"]),
+        minute,
+    )
+
+
 def profit(market: GridMarket, line: float | None, side: str, odd: float, home: int, away: int) -> float:
     """Lucro de 1 unidade (devolução e meia aposta pela liquidação do Avaliador)."""
     if market.kind == "ah":

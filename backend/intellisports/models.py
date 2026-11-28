@@ -876,6 +876,7 @@ class PreliveJournalEntry(Base):
     clv: Mapped[float | None] = mapped_column(Double)
     void: Mapped[str | None] = mapped_column(String(80))
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_minute: Mapped[int | None] = mapped_column(Integer)  # resultado garantido ao vivo neste minuto
 
 
 class PredictionLog(Base):

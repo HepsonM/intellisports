@@ -194,8 +194,11 @@ def _journal_entries(db: Session) -> list[dict[str, Any]]:
     out = []
     for e in db.scalars(select(PreliveJournalEntry)):
         total = None if e.home_n is None else f"{e.home_n} × {e.away_n}"
-        status = "void" if e.void else ("settled" if e.settled_at else "pending")
+        early = e.settled_at is None and e.profit is not None
+        status = "void" if e.void else ("settled" if e.settled_at or early else "pending")
         result = _result_text(e.profit, None)
+        if early and result:
+            result += f" · decidida aos {e.decided_minute}'"
         text = e.void or (f"{result} · {total}" if result and total else result)
         out.append(
             {

@@ -178,6 +178,27 @@ def _closing(db: Session, entry: PreliveJournalEntry) -> float | None:
     return None
 
 
+def decided_early(entry: PreliveJournalEntry, home: int, away: int) -> float | None:
+    """Lucro já garantido com a contagem de agora, ou None. Contagens só sobem: no "mais" o ganho máximo, no "menos"
+    a perda e, em ambos marcam, os dois times já marcaram. Resultado, handicap e dupla chance podem virar."""
+    if entry.market == "btts":
+        if home > 0 and away > 0:
+            return entry.odd - 1.0 if entry.side == "yes" else -1.0
+        return None
+    if entry.market in LINE_MARKETS:
+        total = home if entry.market.startswith("home_") else away
+    elif entry.market == "goals_ou":
+        total = home + away
+    else:
+        return None
+    now = settlement.profit("ou", float(entry.line or 0.0), entry.side, entry.odd, total, 0)
+    if entry.side == "over" and now == entry.odd - 1.0:
+        return now
+    if entry.side == "under" and now == -1.0:
+        return now
+    return None
+
+
 def settle(db: Session, now: datetime) -> int:
     pending = db.scalars(
         select(PreliveJournalEntry).where(PreliveJournalEntry.settled_at.is_(None), PreliveJournalEntry.void.is_(None))
@@ -196,6 +217,16 @@ def settle(db: Session, now: datetime) -> int:
             if now > kickoff + GIVE_UP_AFTER:
                 entry.void, entry.settled_at = "sem resultado em 7 dias", now
                 changed += 1
+            elif entry.profit is None and snap is not None:
+                # Ao vivo: o que já está garantido aparece na hora ("decidida aos 67'"); no apito final, a liquidação
+                # confere de novo com a contagem final (gol ou cartão retirado pelo VAR corrige o resultado).
+                base = grid_lines.GRID_MARKETS[entry.market].base if entry.market in grid_lines.GRID_MARKETS else ""
+                live = grid_lines.live_counts(db, match, base or entry.market.split("_", 1)[1])
+                early = decided_early(entry, live[0], live[1]) if live else None
+                if live and early is not None:
+                    entry.home_n, entry.away_n, entry.decided_minute = live
+                    entry.profit = round(early, 4)
+                    changed += 1
             continue
         if snap is not None and snap.status in ("AET", "PEN"):
             entry.void, entry.settled_at = "prorrogação: a casa liquida nos 90 minutos", now
@@ -241,7 +272,8 @@ def _summary(rows: list[PreliveJournalEntry]) -> dict[str, Any]:
     tested = stats.mean_test(profits) if len(done) >= 3 else None
     return {
         "entries": len(rows),
-        "pending": sum(1 for r in rows if r.settled_at is None),
+        "pending": sum(1 for r in rows if r.settled_at is None and r.profit is None and not r.void),
+        "decided_live": sum(1 for r in rows if r.settled_at is None and r.profit is not None),
         "void": sum(1 for r in rows if r.void),
         "settled": len(done),
         "wins": wins,
