@@ -26,7 +26,7 @@ export default function LearningPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         icon={BookOpen}
-        title="Aprendizado"
+        title="Glossário"
         summary="O glossário de todos os termos usados no sistema."
         about={
           <>

@@ -293,7 +293,7 @@ function EvaluationContent() {
     <div className="flex flex-col gap-4">
       <PageHeader
         icon={FlaskConical}
-        title="Avaliação"
+        title="Testes históricos"
         summary="Cada ideia testada contra o mercado sem margem, com o N de tentativas."
         about={
           <>

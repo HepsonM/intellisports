@@ -39,24 +39,37 @@ export type NavGroup = { title: string; items: NavItem[] };
 /** Telas agrupadas: a barra lateral mostra os grupos; a barra inferior do celular, as principais. */
 export const NAV_GROUPS: NavGroup[] = [
   {
-    title: "Principal",
+    title: "Hoje",
     items: [
       { href: "/", label: "Início", icon: House },
       { href: "/ao-vivo", label: "Ao vivo", icon: Radio, badge: "live" },
-      { href: "/entradas", label: "Entradas", icon: ListChecks },
-      { href: "/banca", label: "Banca", icon: Wallet },
     ],
   },
   {
-    title: "Estudo",
+    title: "Minhas entradas",
+    items: [
+      { href: "/entradas", label: "Entradas", icon: ListChecks },
+      { href: "/banca", label: "Banca", icon: Wallet },
+      { href: "/apostas", label: "Sinais e palpites", short: "Sinais", icon: Signal },
+    ],
+  },
+  {
+    title: "Mercados",
+    items: [
+      { href: "/odds-de-valor", label: "Odds de valor", icon: BadgePercent },
+      { href: "/linhas", label: "Linhas", icon: ChartColumnBig },
+      { href: "/multiplas", label: "Múltiplas", icon: Layers },
+      { href: "/frequencias", label: "Frequências", icon: BarChart3 },
+    ],
+  },
+  {
+    title: "Provas",
     items: [
       { href: "/estudos", label: "Estudos", icon: FlaskConical },
-      { href: "/linhas", label: "Linhas", icon: ChartColumnBig },
-      { href: "/odds-de-valor", label: "Odds de valor", icon: BadgePercent },
-      { href: "/diario-pre", label: "Diário pré-live", short: "Diário", icon: ClipboardList },
-      { href: "/multiplas", label: "Múltiplas", icon: Layers },
       { href: "/ranking", label: "Ranking das estratégias", short: "Ranking", icon: Medal },
-      { href: "/avaliacao", label: "Avaliação dos modelos", short: "Avaliação", icon: ClipboardCheck },
+      { href: "/diario-pre", label: "Diário pré-live", short: "Diário", icon: ClipboardList },
+      { href: "/avaliacao", label: "Testes históricos", short: "Testes", icon: ClipboardCheck },
+      { href: "/diario", label: "Regras ao vivo (arquivo)", short: "Regras", icon: NotebookPen },
     ],
   },
   {
@@ -65,29 +78,21 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/competicoes", label: "Competições", icon: Trophy },
       { href: "/clubes", label: "Clubes", icon: Shield },
       { href: "/jogadores", label: "Jogadores", icon: Users },
-    ],
-  },
-  {
-    title: "Ferramentas",
-    items: [
-      { href: "/apostas", label: "Sinais e palpites", short: "Sinais", icon: Signal },
-      { href: "/diario", label: "Regras e laboratório", short: "Regras", icon: NotebookPen },
-      { href: "/frequencias", label: "Frequências", icon: BarChart3 },
       { href: "/noticias", label: "Notícias", icon: Newspaper },
-      { href: "/dados", label: "Dados", icon: Database },
     ],
   },
   {
     title: "Aprender",
     items: [
       { href: "/onboarding", label: "Começando do zero", icon: GraduationCap },
-      { href: "/aprendizado", label: "Aprendizado", icon: BookOpen },
+      { href: "/aprendizado", label: "Glossário", icon: BookOpen },
       { href: "/jogo-responsavel", label: "Jogo responsável", icon: ShieldHalf },
     ],
   },
   {
-    title: "Configurações",
+    title: "Sistema",
     items: [
+      { href: "/dados", label: "Dados e coleta", short: "Dados", icon: Database },
       { href: "/configuracoes/conexoes", label: "Conexões", icon: KeyRound },
       { href: "/configuracoes/notificacoes", label: "Notificações", icon: Bell },
       { href: "/configuracoes/seguranca", label: "Segurança", icon: ShieldCheck },
@@ -95,8 +100,8 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-/** As quatro da barra inferior do celular (a quinta é "Mais"). */
-export const MOBILE_PRIMARY = ["/", "/ao-vivo", "/diario", "/banca"];
+/** As quatro da barra inferior do celular (a quinta é "Mais"): as tarefas mais frequentes. */
+export const MOBILE_PRIMARY = ["/", "/ao-vivo", "/entradas", "/banca"];
 
 export const ALL_NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
