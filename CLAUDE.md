@@ -810,4 +810,10 @@ Wizard com barra de progresso, progresso salvo por usuário:
   `match_events_history`, separado do ao vivo. Sem estatística minuto a minuto (só nas fotos desde 25/11). Modelo ao
   vivo v2 (`forecasting/live_goals.py`): ritmo por faixa de minuto, placar e expulsões, ajustado até 2022/23; em
   20.792 jogos de 2023/24 em diante erra ~1,1% menos que o v1 (resultado, mais de 2,5 e próximo gol; ~3% aos 85').
-  Telas no v2; protocolos seguem no v1 congelado. É a base para testar pressão e chutes. 591 testes no backend.
+  Telas no v2; protocolos seguem no v1 congelado. É a base para testar pressão e chutes.
+- **29/11/2026, Máquina do tempo ao vivo, "acima da folga" e Estratégia 5** (`docs/fase-9-observacao.md`, seções
+  27–28; migração 0034): aba Ao vivo da Máquina do tempo (regra minuto a minuto explorada no replay dos 66 jogos
+  gravados, +1 no N por configuração nova; validação congelada em jogos novos até 100 entradas). Rótulo "acima da
+  folga" em cor neutra no lugar de "valor". **Estratégia 5 (escalação confirmada) reprovada:** o time com 2+
+  desfalques a menos venceu 39,9% contra 40,6% previstos pelo fechamento da Pinnacle (907 entradas, CLV −6,6%); o
+  fechamento já embute a escalação. **N de tentativas: 42.** 588 testes no backend.

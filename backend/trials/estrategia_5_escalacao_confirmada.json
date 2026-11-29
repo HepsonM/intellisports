@@ -1,0 +1,71 @@
+{
+  "name": "Estratégia 5: escalação confirmada, time mais completo contra o fechamento",
+  "hypothesis": "Quando a escalação confirmada de um time tem 2 ou mais titulares habituais fora a mais que a do adversário (titular habitual = começou em 4 dos 5 últimos jogos do time no histórico; escalação inicial do cache da API-Football), o time mais completo vence mais do que o fechamento da Pinnacle sem margem previa. A escalação sai ~1 h antes do apito, então a entrada é na odd de fechamento (média das casas) e o critério é vencer o fechamento. Todas as ligas com fechamento (15 europeias de 2016/17 em diante e o Brasileirão), uma entrada por jogo no 1X2. Registrado em 29/11/2026, antes de qualquer cruzamento entre desfalques e resultados.",
+  "expected_result": "Palpite honesto antes de rodar (29/11/2026): sem vantagem. O fechamento da Pinnacle acontece depois da escalação e a casa afiada ajusta a linha com ela; o time mais completo deve vencer quase exatamente o que o fechamento prevê. Se houver sobra, deve ser pequena e concentrada em ligas menores. O ROI na média das casas deve ser negativo pela margem.",
+  "config": {
+    "kind": "strategy",
+    "model": {
+      "name": "lineup_absences",
+      "params": {
+        "min_gap": 2
+      }
+    },
+    "leagues": [
+      "BRASILEIRAO",
+      "BUNDESLIGA",
+      "BUNDESLIGA_2",
+      "CHAMPIONSHIP",
+      "EPL",
+      "EREDIVISIE",
+      "LA_LIGA",
+      "LEAGUE_ONE",
+      "LEAGUE_TWO",
+      "LIGUE_1",
+      "LIGUE_2",
+      "PRIMEIRA_LIGA",
+      "SEGUNDA",
+      "SERIE_A",
+      "SERIE_B",
+      "SUPER_LIG"
+    ],
+    "evaluation_seasons": [
+      "2012",
+      "2013",
+      "2014",
+      "2015",
+      "2016",
+      "2016/17",
+      "2017",
+      "2017/18",
+      "2018",
+      "2018/19",
+      "2019",
+      "2019/20",
+      "2020",
+      "2020/21",
+      "2021",
+      "2021/22",
+      "2022",
+      "2022/23",
+      "2023",
+      "2023/24",
+      "2024",
+      "2024/25",
+      "2025",
+      "2025/26",
+      "2026",
+      "2026/27"
+    ],
+    "betting": {
+      "markets": [
+        "1x2"
+      ],
+      "rule": "pick",
+      "price_phase": "closing"
+    },
+    "criteria": {
+      "primary": "closing_edge",
+      "clv_reference": "pinnacle"
+    }
+  }
+}

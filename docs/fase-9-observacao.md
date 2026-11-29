@@ -634,3 +634,18 @@ estratégia nem gera apostas; não soma no N.
   O histórico de 66 mil jogos não entra: não tem estatísticas por minuto nem odds ao vivo.
 - **"Acima da folga"** no lugar do "valor" em verde nas telas de Mercados, na Projeção e no Jogo: é opinião do modelo
   (passa da casa sem margem por 5+ pontos), não vantagem provada. Etiqueta em cor neutra.
+
+## 28. Estratégia 5: escalação confirmada (29/11/2026)
+
+**Pré-registro** (`trials/estrategia_5_escalacao_confirmada.json`, registrado antes de qualquer cruzamento entre
+desfalques e resultados; N = 42): titular habitual = começou em 4 dos 5 últimos jogos do time; desfalques = titulares
+habituais fora da escalação inicial (`scripts/build_lineup_features.py`, a partir das escalações que já estavam no
+cache da API-Football: nenhuma requisição; 64.650 jogos com os dois lados). Quando um time tem 2+ desfalques a menos,
+entrada nele no 1X2, na odd de fechamento (a escalação sai ~1 h antes), com o critério de vencer o fechamento da
+Pinnacle sem margem. Modelo `lineup_absences` (`forecasting/lineups.py`).
+
+**Resultado: reprovada.** 907 entradas (a banca fictícia quebrou aí): o time mais completo venceu 39,9% contra 40,6%
+previstos pelo fechamento (p = 0,67); CLV −6,6%; ROI −10,9% (IC −18,5% a −3,0%); positivo em 2 de 9 temporadas. O
+fechamento já embute a escalação, como o palpite registrado previa. Por isso não vale coletar escalações ao vivo para
+um estudo daqui para frente com esta mesma regra; uma versão nova (ex.: peso de cada jogador, ou o preço de 1 h antes
+nas casas lentas) seria outra tentativa e somaria no N.
