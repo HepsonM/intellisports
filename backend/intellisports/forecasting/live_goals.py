@@ -278,3 +278,37 @@ def fit(games: Iterable[GameEvents]) -> tuple[Params, dict[str, Any]]:
         red_opp=beta[-1],
     )
     return params, {"goals": float(y.sum()), "cells": len(keys)}
+
+
+def window_goal_probabilities(
+    p: Params,
+    lambda_home: float,
+    lambda_away: float,
+    start: int,
+    steps: int,
+    home_goals: int,
+    away_goals: int,
+    red_home: int = 0,
+    red_away: int = 0,
+) -> tuple[float, float]:
+    """Chance de o mandante e de o visitante marcarem ao menos um gol nos próximos `steps` passos (ex.: 10 minutos)."""
+    size = 4  # até 3 gols de cada lado numa janela curta; o resto é desprezível
+    grid = np.zeros((size, size))
+    grid[0, 0] = 1.0
+    add = np.arange(size)
+    diff = (home_goals - away_goals) + np.subtract.outer(add, add)
+    reds_h = math.exp(p.red_own * red_home + p.red_opp * red_away)
+    reds_a = math.exp(p.red_own * red_away + p.red_opp * red_home)
+    for step in STEPS[start : start + steps]:
+        base = math.exp(p.bucket[step.bucket]) * step.exposure / 90.0
+        rate_h = lambda_home * base * reds_h * _state_matrix(p, step.period, diff)
+        rate_a = lambda_away * base * reds_a * _state_matrix(p, step.period, -diff)
+        eh, ea = np.exp(-rate_h), np.exp(-rate_a)
+        new = np.zeros_like(grid)
+        for kh, ph in enumerate((eh, eh * rate_h)):
+            for ka, pa in enumerate((ea, ea * rate_a)):
+                moved = grid * ph * pa
+                new[kh:, ka:] += moved[: size - kh, : size - ka]
+        grid = new
+    total = float(grid.sum())
+    return 1.0 - float(grid[0, :].sum()) / total, 1.0 - float(grid[:, 0].sum()) / total

@@ -883,6 +883,29 @@ export type EarlyCornersSection = {
   } | null;
 };
 
+export type GoalSignalSection = {
+  registered: boolean;
+  registered_at?: string;
+  protocol_hash?: string;
+  protocol?: Record<string, unknown>;
+  train_games?: number;
+  train_target?: number;
+  test_games?: number;
+  test_target?: number;
+  weights?: Record<string, number> | null;
+  ready?: boolean;
+  result?: {
+    games: number;
+    observations: number;
+    goals: number;
+    base_log_loss: number | null;
+    model_log_loss: number | null;
+    gain: number | null;
+    p_value: number | null;
+    verdict: "approved" | "rejected" | "inconclusive";
+  } | null;
+};
+
 export type PressureOddsSection = {
   registered: boolean;
   registered_at?: string;
@@ -943,6 +966,7 @@ export type ObservationReport = {
   pressure_v2?: PressureV2Section;
   early_corners?: EarlyCornersSection;
   pressure_odds?: PressureOddsSection;
+  goal_signal?: GoalSignalSection;
   line_value?: LineValueSection;
   line_value_shots?: LineValueSection;
   line_value_team_corners?: LineValueSection;

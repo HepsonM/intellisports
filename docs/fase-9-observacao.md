@@ -649,3 +649,20 @@ previstos pelo fechamento (p = 0,67); CLV −6,6%; ROI −10,9% (IC −18,5% a �
 fechamento já embute a escalação, como o palpite registrado previa. Por isso não vale coletar escalações ao vivo para
 um estudo daqui para frente com esta mesma regra; uma versão nova (ex.: peso de cada jogador, ou o preço de 1 h antes
 nas casas lentas) seria outra tentativa e somaria no N.
+
+## 29. Pré-registro "quando o gol tende a sair" (29/11/2026)
+
+Registrado em 29/11/2026, às 09:13 de Brasília (código `0b11eba3`, `services/goal_signal_protocol.py`, cartão na aba
+Pressão da Observação), com autorização do usuário para registrar estudos em segundo plano. **N de tentativas: 43.**
+
+- **Pergunta:** pressão (do time e do adversário), chutes no gol, chutes, xG e escanteios dos últimos 10 minutos
+  antecipam o gol de um time nos 10 minutos seguintes **além** do que o modelo ao vivo v2 já explica (minuto, placar,
+  expulsões e força dos times pelas odds pré-jogo; parâmetros do v2 congelados no protocolo)?
+- **Observações:** minutos 10, 15, 20, 25, 30, 50, 55, 60, 65, 70 e 75 (janelas fora dos acréscimos), cada time, com a
+  foto mais recente de no máximo 2 minutos antes e só o que se sabia até ali.
+- **Modelo congelado:** logit(chance) = logit(base) + a + Σ b × sinal (escalas fixas), logística com L2 = 1, ajustada
+  uma vez nos primeiros 150 jogos (incluindo os 69 gravados antes do registro, que nunca entram no teste).
+- **Teste:** os 300 jogos seguintes com apito depois do registro. Aprovação: log loss do modelo menor que o da base
+  por jogo, teste t pareado unilateral, p < 0,05. Resultado escondido até lá; os pesos do ajuste ficam à mostra.
+  Prazo 31/05/2027. Não é independente da pressão v2.
+- Aprovado, os pesos dizem quais sinais antecipam o gol; uma regra contra a odd ao vivo seria outra tentativa.

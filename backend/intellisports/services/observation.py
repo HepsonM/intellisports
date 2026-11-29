@@ -642,6 +642,7 @@ def report(db: Session, obs: Observation, now: datetime, final: bool = False) ->
         "pressure_v2": pressure_v2_section(db, obs.user_id, now),
         "early_corners": _early_corners_section(db, obs.user_id, now),
         "pressure_odds": _pressure_odds_section(db, obs.user_id, now),
+        "goal_signal": _goal_signal_section(db, obs.user_id, now),
         "line_value": _line_value_section(db, obs.user_id, now),
         "line_value_shots": _line_value_section(db, obs.user_id, now, kind="shots"),
         "line_value_team_corners": _line_value_section(db, obs.user_id, now, kind="team_corners"),
@@ -674,6 +675,12 @@ def _line_value_section(db: Session, user_id: uuid.UUID, now: datetime, kind: st
 
     spec = {"cards": lvp.CARDS, "shots": lvp.SHOTS, "team_corners": lvp.TEAM_CORNERS}[kind]
     return lvp.section(db, user_id, now, spec)
+
+
+def _goal_signal_section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
+    from intellisports.services import goal_signal_protocol  # tardia: o protocolo usa este módulo
+
+    return goal_signal_protocol.section(db, user_id, now)
 
 
 def _pressure_odds_section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
@@ -759,6 +766,15 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
         games = f"{po.get('games', 0)} jogos processados"
         add("pressure_odds", "Pressão contra a odd ao vivo do próximo gol", int(po.get("collected") or 0),
             int(po.get("target") or 300), "entradas", "pressao", po, games)  # fmt: skip
+    gs = rep.get("goal_signal") or {}
+    if gs.get("registered"):
+        train, train_target = int(gs.get("train_games") or 0), int(gs.get("train_target") or 150)
+        if train < train_target:
+            add("goal_signal", "Quando o gol tende a sair (ajuste)", train, train_target, "jogos de ajuste",
+                "pressao", gs, "o modelo é ajustado uma vez, com estes jogos")  # fmt: skip
+        else:
+            add("goal_signal", "Quando o gol tende a sair", int(gs.get("test_games") or 0),
+                int(gs.get("test_target") or 300), "jogos de teste", "pressao", gs)  # fmt: skip
     ec = rep.get("early_corners") or {}
     if ec.get("registered"):
         calib, calib_target = int(ec.get("calibration_games") or 0), int(ec.get("calibration_target") or 100)

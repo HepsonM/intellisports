@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 
 import { EarlyCornersProtocolCard } from "@/components/observation/early-corners-protocol";
 import { LineValueProtocolCard } from "@/components/observation/line-value-protocol";
+import { GoalSignalProtocolCard } from "@/components/observation/goal-signal-protocol";
 import { PressureOddsProtocolCard } from "@/components/observation/pressure-odds-protocol";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -531,6 +532,7 @@ function ObservationContent() {
               <PressureCard section={report.pressure} />
               {report.pressure_v2 && <PressureV2Card section={report.pressure_v2} />}
               {report.pressure_odds && <PressureOddsProtocolCard section={report.pressure_odds} />}
+              {report.goal_signal && <GoalSignalProtocolCard section={report.goal_signal} />}
             </TabsPanel>
             <TabsPanel value="regras">
               <Card>

@@ -131,6 +131,18 @@ def register_early_corners(user: UserDep, db: DbDep) -> ObservationView:
     return _view(db, obs_service.get(db, user.id))
 
 
+@router.post("/goal-signal")
+def register_goal_signal(user: UserDep, db: DbDep) -> ObservationView:
+    """Registra o protocolo "quando o gol tende a sair" (congelado, soma 1 no N)."""
+    from intellisports.services import goal_signal_protocol
+
+    try:
+        goal_signal_protocol.register(db, user, datetime.now(UTC))
+    except obs_service.ObservationError as error:
+        fail(status.HTTP_409_CONFLICT, error.code, error.message)
+    return _view(db, obs_service.get(db, user.id))
+
+
 @router.post("/pressure-odds")
 def register_pressure_odds(user: UserDep, db: DbDep) -> ObservationView:
     """Registra o protocolo da pressão contra a odd ao vivo (congelado, soma 1 no N)."""

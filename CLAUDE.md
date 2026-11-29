@@ -817,3 +817,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   folga" em cor neutra no lugar de "valor". **Estratégia 5 (escalação confirmada) reprovada:** o time com 2+
   desfalques a menos venceu 39,9% contra 40,6% previstos pelo fechamento da Pinnacle (907 entradas, CLV −6,6%); o
   fechamento já embute a escalação. **N de tentativas: 42.** 588 testes no backend.
+- **29/11/2026, pré-registro "quando o gol tende a sair"** (`docs/fase-9-observacao.md`, seção 29; código `0b11eba3`,
+  09:13 de Brasília): pressão, chutes no gol, chutes, xG e escanteios dos últimos 10 min contra a base do modelo ao
+  vivo v2 (congelada), para o gol de cada time nos 10 min seguintes; logística ajustada uma vez em 150 jogos, teste em
+  300 jogos novos (log loss pareado por jogo, p < 0,05). **N de tentativas: 43.** 591 testes no backend.
