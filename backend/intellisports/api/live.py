@@ -243,10 +243,12 @@ def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: d
             events = live.events_of(db, match.id, source)
             reds = [e for e in events if e.type == "Card" and "Red" in e.detail]
             (lh, la), _ = live.prematch_lambdas(db, match)
-            probs = live_model.probabilities(
+            probs = live_model.display_probabilities(
                 lh,
                 la,
+                last.status,
                 last.minute,
+                last.extra,
                 last.home_goals,
                 last.away_goals,
                 red_home=sum(1 for e in reds if e.side == "home"),

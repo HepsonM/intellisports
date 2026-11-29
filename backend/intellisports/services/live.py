@@ -367,10 +367,12 @@ def view(db: Session, match: Match, source: str | None = None) -> LiveView:
         # Só os cartões vermelhos vistos até o minuto da foto (nada do futuro).
         reds = [e for e in events if e.type == "Card" and "Red" in e.detail and e.minute <= snap.minute]
         probs.append(
-            live_model.probabilities(
+            live_model.display_probabilities(
                 lambdas[0],
                 lambdas[1],
+                snap.status,
                 snap.minute,
+                snap.extra,
                 snap.home_goals,
                 snap.away_goals,
                 red_home=sum(1 for e in reds if e.side == "home"),

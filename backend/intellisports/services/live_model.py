@@ -13,8 +13,10 @@ ainda não provou que prevê gols. Este modelo não gera sinais nem apostas ao v
 mercado "deveria" se mover com o placar e o relógio.
 """
 
+import functools
 import math
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from scipy.optimize import minimize
@@ -109,3 +111,55 @@ def probabilities(
         expected_home=home_goals + lh,
         expected_away=away_goals + la,
     )
+
+
+def display_probabilities(
+    lambda_home: float,
+    lambda_away: float,
+    status: str,
+    minute: int,
+    extra: int | None,
+    home_goals: int,
+    away_goals: int,
+    red_home: int = 0,
+    red_away: int = 0,
+    finished: bool = False,
+) -> LiveProbabilities:
+    """Probabilidades das telas: o modelo v2 (ritmo por minuto, placar, expulsões) quando já foi ajustado; senão o v1.
+
+    Os protocolos registrados continuam com `probabilities` (v1), que é parte do que foi congelado.
+    """
+    from intellisports.forecasting import live_goals
+
+    params = _v2_params()
+    if params is None or finished:
+        return probabilities(lambda_home, lambda_away, minute, home_goals, away_goals, red_home, red_away, finished)
+    start = live_goals.start_step(status, minute, extra)
+    o = _v2_outlook(round(lambda_home, 4), round(lambda_away, 4), start, home_goals, away_goals, red_home, red_away)
+    return LiveProbabilities(
+        minute=minute,
+        home=o.home,
+        draw=o.draw,
+        away=o.away,
+        over_2_5=o.over_2_5,
+        next_goal_home=o.next_goal_home,
+        next_goal_away=o.next_goal_away,
+        no_more_goals=o.no_more_goals,
+        expected_home=o.expected_home,
+        expected_away=o.expected_away,
+    )
+
+
+@functools.cache
+def _v2_params() -> "Any":
+    from intellisports.forecasting import live_goals
+
+    return live_goals.Params.load()
+
+
+@functools.lru_cache(maxsize=20_000)
+def _v2_outlook(lh: float, la: float, start: int, hg: int, ag: int, rh: int, ra: int) -> "Any":
+    """A tela ao vivo recalcula todas as fotos a cada atualização: as contas iguais saem da memória."""
+    from intellisports.forecasting import live_goals
+
+    return live_goals.outlook(_v2_params(), lh, la, start, hg, ag, rh, ra)
