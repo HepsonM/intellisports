@@ -602,3 +602,23 @@ copiar nada dele: montar uma estratégia pré-jogo por condições e ver como el
   `time_machine_runs` (migração 0032). Teste de fumaça sem registro: "mandante com 10+ pontos contra visitante com 5 ou
   menos" deu 2.142 apostas, CLV −4,9% e ROI −3,6%, como esperado.
 - **Ao vivo:** fica para quando houver ~150 jogos gravados fora da amostra de exploração.
+
+## 26. Eventos históricos e modelo ao vivo v2 (28–29/11/2026)
+
+**Eventos históricos** (`api_football_history.import_events`, `scripts/import_api_football_history.py --events`,
+migração 0033): gols, cartões, substituições e VAR de 66.266 jogos de 16 ligas (956.572 eventos), em 3.130
+requisições da API-Football Pro, feitas antes do vencimento (25/12). Tabela própria (`match_events_history`),
+separada de `live_events`: o ao vivo, o replay e os protocolos continuam só com o que foi gravado em tempo real. O
+cache em disco foi reaproveitado (o Brasileirão não gastou nada) e as colunas vazias dos jogos foram preenchidas (ex.:
+xG), sem sobrescrever nada. A Premier League, a League One e a League Two ganharam o código dos jogos na API. O
+histórico **não tem estatística minuto a minuto** (chutes, posse, xG por minuto): essas só existem nas fotos do
+coletor desde 25/11/2026.
+
+**Modelo ao vivo v2** (`forecasting/live_goals.py`, `scripts/fit_live_goals.py`, parâmetros em
+`forecasting/live_goals_params.json`): taxa de gols por faixa de minuto (com acréscimos), efeito do placar por período
+e expulsões, ajustados por regressão de Poisson nos jogos até 2022/23 (Brasil até 2022); probabilidades por
+programação dinâmica minuto a minuto. Avaliado contra o v1 nos jogos de 2023/24 em diante, nos minutos 15, 30,
+intervalo, 60, 75 e 85. As telas usam o v2 (`live_model.display_probabilities`); **os protocolos registrados (pressão
+v1 e v2) seguem no v1**, que faz parte do que foi congelado. O v2 é a base para testar a pressão e os chutes: eles só
+valem se preverem gols acima do que o minuto, o placar, as expulsões e a força dos times já explicam. Não é teste de
+estratégia nem gera apostas; não soma no N.

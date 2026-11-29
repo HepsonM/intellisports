@@ -805,3 +805,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   0032): estratégia por condições (preço, forma, gols, descanso, tabela, confronto) explorada em 2016/17–2022/23 (cada
   configuração nova soma 1 no N; exploração nunca é aprovada) e validada uma única vez em 2023/24–2025/26. Ranking das
   explorações pelo CLV e das validadas. Versão ao vivo depois de ~150 jogos novos. 586 testes no backend.
+- **29/11/2026, eventos históricos e modelo ao vivo v2** (`docs/fase-9-observacao.md`, seção 26; migração 0033):
+  gols, cartões, substituições e VAR de 66.266 jogos de 16 ligas (956 mil eventos, 3.130 requisições do Pro), em
+  `match_events_history`, separado do ao vivo. Sem estatística minuto a minuto (só nas fotos desde 25/11). Modelo ao
+  vivo v2 (`forecasting/live_goals.py`): ritmo por faixa de minuto, placar e expulsões, ajustado até 2022/23; em
+  20.792 jogos de 2023/24 em diante erra ~1,1% menos que o v1 (resultado, mais de 2,5 e próximo gol; ~3% aos 85').
+  Telas no v2; protocolos seguem no v1 congelado. É a base para testar pressão e chutes. 591 testes no backend.
