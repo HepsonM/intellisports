@@ -28,8 +28,8 @@ export const ValueBoardAbout = (
     Junta os modelos de gols, escanteios, cartões e chutes no gol de todos os jogos da semana e compara cada lado de
     cada linha (mais e menos, handicap, resultado, dupla chance, ambos marcam) com o preço da casa sem a margem. A odd
     justa é 1 dividido pela chance do modelo: quando a casa paga mais que ela, a diferença aparece. Só ganha a etiqueta
-    de valor o que passa de +5 pontos com odd entre 1,40 e 5,00. Nenhum destes modelos provou valor contra a odd ainda:
-    a prova exige pré-registro e centenas de jogos novos.
+    &quot;acima da folga&quot; o que passa de +5 pontos com odd entre 1,40 e 5,00. Nenhum destes modelos provou valor
+    contra a odd ainda: a prova exige pré-registro e centenas de jogos novos.
     <br />
     <br />
     Cada mercado tem uma situação: &quot;no diário&quot; (o candidato vira entrada simulada do Diário pré-live),
@@ -93,7 +93,7 @@ export function ValueBoard() {
             onChange={(e) => setOnlyValue(e.target.checked)}
             className="size-4"
           />
-          Só com valor ({withValue})
+          Só acima da folga ({withValue})
         </label>
       </div>
 
@@ -184,10 +184,10 @@ export function ValueBoard() {
               <span
                 className={cn(
                   "w-fit rounded-full border px-2 py-0.5 text-xs font-semibold",
-                  p.value ? "border-primary text-primary" : "text-muted-foreground",
+                  p.value ? "border-foreground/50 text-foreground" : "text-muted-foreground",
                 )}
               >
-                {p.value ? "valor" : p.edge > 0 ? "abaixo da folga" : "sem valor"}
+                {p.value ? "acima da folga" : p.edge > 0 ? "abaixo da folga" : "casa paga menos"}
               </span>
             </Link>
           ))}

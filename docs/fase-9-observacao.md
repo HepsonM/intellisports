@@ -622,3 +622,15 @@ intervalo, 60, 75 e 85. As telas usam o v2 (`live_model.display_probabilities`);
 v1 e v2) seguem no v1**, que faz parte do que foi congelado. O v2 é a base para testar a pressão e os chutes: eles só
 valem se preverem gols acima do que o minuto, o placar, as expulsões e a força dos times já explicam. Não é teste de
 estratégia nem gera apostas; não soma no N.
+
+## 27. Máquina do tempo ao vivo e "acima da folga" (29/11/2026)
+
+- **Aba Ao vivo da Máquina do tempo** (`services/time_machine_live.py`, migração 0034): a regra usa as mesmas condições
+  das regras de alerta (minuto, placar, time em foco, pressão sustentada, chutes, chutes no gol, escanteios e xG em 10
+  minutos, posse nos últimos 5, expulsão) e o mercado da entrada à odd ao vivo do minuto. **Explorar** roda o replay em
+  todos os jogos gravados desde 25/11 (66 jogos em 29/11; ~3 s) e soma 1 no N por configuração nova (a mesma contagem
+  do replay do Diário). **Validar** congela a regra e mede só os jogos com apito depois do congelamento, até 100
+  entradas com odd; aprovação com lucro médio por entrada > 0 e p < 0,05 (teste t unilateral). Não soma de novo no N.
+  O histórico de 66 mil jogos não entra: não tem estatísticas por minuto nem odds ao vivo.
+- **"Acima da folga"** no lugar do "valor" em verde nas telas de Mercados, na Projeção e no Jogo: é opinião do modelo
+  (passa da casa sem margem por 5+ pontos), não vantagem provada. Etiqueta em cor neutra.

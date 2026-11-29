@@ -144,3 +144,31 @@ def test_validate_waits_for_the_exploration(seeded):
     with pytest.raises(tm.TimeMachineError) as error:
         tm.validate(db, user.id, row.id)
     assert error.value.code == "not_ready"
+
+
+def test_live_explore_counts_once_and_validates_only_new_games(session_factory):
+    from intellisports.services import alerts
+    from intellisports.services import time_machine_live as live
+
+    with session_factory() as db:
+        user = User(email="vivo@exemplo.com", password_hash="x", adult_confirmed_at=datetime.now(UTC))
+        db.add(user)
+        db.commit()
+        now = datetime(2026, 11, 29, 12, tzinfo=UTC)
+        before = trials.trial_count(db, user.id)
+        config = alerts.RuleConfig(minute_from=60, minute_to=80, score_state="level", pressure_side="either")
+        row, new = live.explore(db, user.id, config, now)
+        assert new and trials.trial_count(db, user.id) == before + 1
+        again, new_again = live.explore(db, user.id, config, now)
+        assert again.id == row.id and not new_again and trials.trial_count(db, user.id) == before + 1
+        assert row.result["games"] == 0 and row.trial_id is None
+
+        validation = live.validate(db, user.id, row.id, now)
+        assert trials.trial_count(db, user.id) == before + 1  # a mesma hipótese em jogos novos não soma de novo
+        with pytest.raises(live.LiveError):
+            live.validate(db, user.id, row.id, now)
+        item = live.summary(db, validation, now)
+        assert item["verdict"]["status"] == "em andamento" and item["role"] == "validate"
+        view = live.overview(db, user.id, now)
+        assert view["validations"][0]["parent_id"] == str(row.id)
+        assert tm.overview(db, user.id)["recent"] == []  # o pré-jogo não mistura o ao vivo

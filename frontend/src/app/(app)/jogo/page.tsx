@@ -141,10 +141,10 @@ function Summary({ game, go }: { game: Game; go: (tab: Tab, market?: string) => 
                   <span
                     className={cn(
                       "mt-1 w-fit rounded-full border px-2 py-0.5 text-xs font-semibold",
-                      v?.value ? "border-primary text-primary" : "text-muted-foreground",
+                      v?.value ? "border-foreground/50 text-foreground" : "text-muted-foreground",
                     )}
                   >
-                    {!v ? "sem preço" : v.value ? `valor ${pts(v.edge)}` : "sem valor"}
+                    {!v ? "sem preço" : v.value ? `acima da folga ${pts(v.edge)}` : "abaixo da folga"}
                     {m.book ? ` · ${BOOK_NAMES[m.book] ?? m.book}` : ""}
                   </span>
                 </button>
@@ -176,10 +176,10 @@ function Summary({ game, go }: { game: Game; go: (tab: Tab, market?: string) => 
                     <span
                       className={cn(
                         "w-fit rounded-full border px-2 py-0.5 text-xs font-semibold",
-                        g.value ? "border-primary text-primary" : "text-muted-foreground",
+                        g.value ? "border-foreground/50 text-foreground" : "text-muted-foreground",
                       )}
                     >
-                      {g.value ? `valor ${pts(g.edge)}` : "sem valor"}
+                      {g.value ? `acima da folga ${pts(g.edge)}` : "abaixo da folga"}
                       {g.book ? ` · ${BOOK_NAMES[g.book] ?? g.book}` : ""}
                     </span>
                   </li>

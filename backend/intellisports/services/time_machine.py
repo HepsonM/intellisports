@@ -182,7 +182,7 @@ def _start(db: Session, user_id: uuid.UUID, c: Conditions, role: str, parent: Ti
 
 
 def _trial(db: Session, tm: TimeMachineRun) -> Trial:
-    trial = db.get(Trial, tm.trial_id)
+    trial = db.get(Trial, tm.trial_id) if tm.trial_id else None
     if trial is None:  # a chave estrangeira impede; só por segurança
         raise TimeMachineError("not_found", "Teste não encontrado.")
     return trial
@@ -204,7 +204,7 @@ def validate(db: Session, user_id: uuid.UUID, explore_id: uuid.UUID) -> tuple[Ti
     parent = db.get(TimeMachineRun, explore_id)
     if parent is None or parent.user_id != user_id or parent.role != "explore":
         raise TimeMachineError("not_found", "Exploração não encontrada.")
-    if trials.official_run(db, parent.trial_id) is None:
+    if parent.trial_id is None or trials.official_run(db, parent.trial_id) is None:
         raise TimeMachineError("not_ready", "Espere a exploração terminar antes de validar.")
     if db.scalar(select(TimeMachineRun).where(TimeMachineRun.parent_id == parent.id)) is not None:
         raise TimeMachineError("already_validated", "Esta estratégia já foi validada: a validação é uma só.")
@@ -241,7 +241,8 @@ def run_in_background(session_factory: Callable[[], Session], tm_id: uuid.UUID, 
 
 
 def _summary(db: Session, tm: TimeMachineRun) -> dict[str, Any]:
-    run = trials.official_run(db, tm.trial_id) or trials.latest_run(db, tm.trial_id)
+    trial_id = _trial(db, tm).id
+    run = trials.official_run(db, trial_id) or trials.latest_run(db, trial_id)
     report = (run.report or {}) if run else {}
     betting = report.get("betting") or {}
     clv = (betting.get("clv") or {}).get("pinnacle") or {}
@@ -275,7 +276,9 @@ def _summary(db: Session, tm: TimeMachineRun) -> dict[str, Any]:
 
 def overview(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
     rows = db.scalars(
-        select(TimeMachineRun).where(TimeMachineRun.user_id == user_id).order_by(TimeMachineRun.created_at.desc())
+        select(TimeMachineRun)
+        .where(TimeMachineRun.user_id == user_id, TimeMachineRun.kind == "prelive")
+        .order_by(TimeMachineRun.created_at.desc())
     ).all()
     items = [_summary(db, tm) for tm in rows]
     validated_parents = {i["parent_id"] for i in items if i["role"] == "validate"}
@@ -302,6 +305,10 @@ def detail(db: Session, user_id: uuid.UUID, tm_id: uuid.UUID) -> dict[str, Any] 
     tm = db.get(TimeMachineRun, tm_id)
     if tm is None or tm.user_id != user_id:
         return None
+    if tm.kind == "live":
+        from intellisports.services import time_machine_live
+
+        return time_machine_live.detail(db, tm)
     item = _summary(db, tm)
     child = db.scalar(select(TimeMachineRun).where(TimeMachineRun.parent_id == tm.id))
     item["validation"] = _summary(db, child) if child else None

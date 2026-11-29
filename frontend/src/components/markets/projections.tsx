@@ -18,8 +18,9 @@ export const ProjectionsAbout = (
     Para cada jogo dos próximos 7 dias, um modelo por mercado estima quantos eventos saem, só com jogos anteriores.
     Cartões (amarelo vale 1, vermelho vale 2, como as casas contam): times, faltas, árbitro e confronto direto.
     Escanteios e chutes no gol: times, chutes feitos e sofridos e confronto direto. A taxa de acerto do passado aparece
-    sempre ao lado do preço da casa: valor só existe quando o modelo passa do mercado sem margem por pelo menos 5
-    pontos. O modelo ainda não provou valor contra a odd; é estudo, não sinal.
+    sempre ao lado do preço da casa: a etiqueta &quot;acima da folga&quot; só aparece quando o modelo passa do mercado
+    sem margem por pelo menos 5 pontos (opinião do modelo, não vantagem provada). O modelo ainda não provou valor contra
+    a odd; é estudo, não sinal.
   </>
 );
 
@@ -126,14 +127,14 @@ function LinesList({ market }: { market: MarketKey }) {
                 <span
                   className={cn(
                     "hidden justify-self-end rounded-full border px-2 py-0.5 text-xs font-semibold sm:inline",
-                    g.value_lines > 0 ? "border-primary text-primary" : "text-muted-foreground",
+                    g.value_lines > 0 ? "border-foreground/50 text-foreground" : "text-muted-foreground",
                   )}
                 >
                   {!best
                     ? "sem preço"
                     : g.value_lines > 0
-                      ? `valor ${best.side === "over" ? "mais" : "menos"} ${br(best.line)} ${pts(best.edge)}`
-                      : "sem valor"}
+                      ? `acima da folga: ${best.side === "over" ? "mais" : "menos"} ${br(best.line)} ${pts(best.edge)}`
+                      : "abaixo da folga"}
                 </span>
               </Link>
             );

@@ -10,6 +10,7 @@ import { Chips } from "@/components/patterns/chips";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
+import { LiveTimeMachine } from "@/components/time-machine/live";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { br, pct } from "@/lib/lines";
@@ -509,6 +510,7 @@ function TimeMachinePage() {
   const router = useRouter();
   const params = useSearchParams();
   const selected = params.get("id");
+  const tab = params.get("aba") === "aovivo" ? "aovivo" : "pre";
   const open = (id: string) => router.replace(`/maquina-do-tempo?id=${id}`, { scroll: false });
   const query = useQuery({
     queryKey: ["time-machine"],
@@ -521,55 +523,84 @@ function TimeMachinePage() {
       <PageHeader
         icon={History}
         title="Máquina do tempo"
-        summary="Monte uma estratégia pré-jogo e veja como teria ido nas temporadas passadas."
+        summary="Monte uma estratégia, pré-jogo ou ao vivo, e veja como teria ido no passado."
         about={ABOUT}
       />
-      <Callout tone="honest" title="Procurar até achar também é sorte">
-        Quase toda combinação de condições perde depois da margem; as poucas que ganham na exploração costumam ser
-        sorte. Por isso cada configuração nova soma no N{data ? ` (hoje ${data.trials_in_n})` : ""} e só a validação,
-        uma vez, em temporadas nunca vistas, vale como prova. Os modelos de forma, confronto, descanso e tabela já foram
-        reprovados no teste histórico.
-      </Callout>
-      {query.isPending && <LoadingState />}
-      {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
-      {data && (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-          <Builder data={data} onStarted={open} />
-          <div className="flex flex-col gap-4">
-            {selected ? (
-              <Detail id={selected} />
-            ) : (
-              <EmptyState title="Nenhuma estratégia aberta">
-                Monte as condições e clique em Explorar, ou abra uma do ranking abaixo.
-              </EmptyState>
+      <div className="flex gap-1 border-b" role="tablist" aria-label="Momento">
+        {[
+          { key: "pre", label: "Pré-jogo" },
+          { key: "aovivo", label: "Ao vivo" },
+        ].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => router.replace(`/maquina-do-tempo?aba=${t.key}`, { scroll: false })}
+            className={cn(
+              "-mb-px border-b-2 px-3 py-2 text-sm",
+              tab === t.key ? "border-primary font-semibold" : "text-muted-foreground border-transparent",
             )}
-            <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-              <h2 className="font-semibold">Ranking das explorações</h2>
-              <p className="text-muted-foreground -mt-2 text-xs">
-                Pelo CLV contra a Pinnacle, com {data.min_ranked_bets}+ apostas. Liderar aqui não é prova.
-              </p>
-              <RankList
-                runs={data.explorations}
-                empty="Nenhuma exploração com apostas suficientes ainda."
-                onOpen={open}
-              />
-            </section>
-            <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-              <h2 className="font-semibold">Validadas (temporadas reservadas)</h2>
-              <RankList runs={data.validations} empty="Nenhuma estratégia validada ainda." onOpen={open} />
-            </section>
-            {data.recent.length > 0 && (
-              <details className="bg-card rounded-xl border p-4">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  Todas as execuções ({data.recent.length} mais recentes)
-                </summary>
-                <div className="mt-3">
-                  <RankList runs={data.recent} empty="" onOpen={open} />
-                </div>
-              </details>
-            )}
-          </div>
-        </div>
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "aovivo" ? (
+        <LiveTimeMachine
+          selected={selected}
+          onOpen={(id) => router.replace(`/maquina-do-tempo?aba=aovivo&id=${id}`, { scroll: false })}
+        />
+      ) : (
+        <>
+          <Callout tone="honest" title="Procurar até achar também é sorte">
+            Quase toda combinação de condições perde depois da margem; as poucas que ganham na exploração costumam ser
+            sorte. Por isso cada configuração nova soma no N{data ? ` (hoje ${data.trials_in_n})` : ""} e só a
+            validação, uma vez, em temporadas nunca vistas, vale como prova. Os modelos de forma, confronto, descanso e
+            tabela já foram reprovados no teste histórico.
+          </Callout>
+          {query.isPending && <LoadingState />}
+          {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
+          {data && (
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+              <Builder data={data} onStarted={open} />
+              <div className="flex flex-col gap-4">
+                {selected ? (
+                  <Detail id={selected} />
+                ) : (
+                  <EmptyState title="Nenhuma estratégia aberta">
+                    Monte as condições e clique em Explorar, ou abra uma do ranking abaixo.
+                  </EmptyState>
+                )}
+                <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
+                  <h2 className="font-semibold">Ranking das explorações</h2>
+                  <p className="text-muted-foreground -mt-2 text-xs">
+                    Pelo CLV contra a Pinnacle, com {data.min_ranked_bets}+ apostas. Liderar aqui não é prova.
+                  </p>
+                  <RankList
+                    runs={data.explorations}
+                    empty="Nenhuma exploração com apostas suficientes ainda."
+                    onOpen={open}
+                  />
+                </section>
+                <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
+                  <h2 className="font-semibold">Validadas (temporadas reservadas)</h2>
+                  <RankList runs={data.validations} empty="Nenhuma estratégia validada ainda." onOpen={open} />
+                </section>
+                {data.recent.length > 0 && (
+                  <details className="bg-card rounded-xl border p-4">
+                    <summary className="cursor-pointer text-sm font-semibold">
+                      Todas as execuções ({data.recent.length} mais recentes)
+                    </summary>
+                    <div className="mt-3">
+                      <RankList runs={data.recent} empty="" onOpen={open} />
+                    </div>
+                  </details>
+                )}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

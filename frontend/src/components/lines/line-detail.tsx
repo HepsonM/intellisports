@@ -218,7 +218,7 @@ export function LineDetail({
           <div className="hidden lg:block">{linePanel}</div>
 
           <Panel>
-            <Label>Linha de valor</Label>
+            <Label>Maior diferença</Label>
             {value === null ? (
               <span className="text-muted-foreground text-sm">
                 Sem preço da casa ainda. As linhas são buscadas a cada 3 horas para os jogos das próximas 48 horas.
@@ -239,10 +239,10 @@ export function LineDetail({
                   Modelo {pct(value.model)} (odd justa {br(value.fair_odd ?? 0, 2)}) × casa sem margem{" "}
                   {pct(value.market_prob)} ({pts(value.edge)})
                 </span>
-                <span className={cn("text-xs font-semibold", value.value ? "text-primary" : "text-muted-foreground")}>
-                  {value.value
-                    ? "Passa da folga mínima de +5 pts"
-                    : "Melhor diferença, mas abaixo da folga de +5 pts: sem valor"}
+                <span
+                  className={cn("text-xs font-semibold", value.value ? "text-foreground" : "text-muted-foreground")}
+                >
+                  {value.value ? "Passa da folga mínima de +5 pts" : "Melhor diferença, mas abaixo da folga de +5 pts"}
                 </span>
               </button>
             )}
@@ -275,7 +275,7 @@ export function LineDetail({
                     className={cn("font-semibold", r.value || r.value_under ? "text-primary" : "text-muted-foreground")}
                     title={
                       r.edge !== null && r.edge < 0
-                        ? "Negativo: o modelo dá menos que a casa (valor seria no menos)"
+                        ? "Negativo: o modelo dá menos que a casa (a diferença estaria no menos)"
                         : undefined
                     }
                   >
@@ -321,7 +321,7 @@ export function LineDetail({
                     ? `Mais ${pts(row.edge)}`
                     : row.value_under
                       ? `Menos ${pts(-row.edge)}`
-                      : "Sem valor"
+                      : "Abaixo da folga"
               }
               hint={
                 row.edge === null
@@ -422,7 +422,7 @@ export function LineDetail({
             <Callout tone="honest" title="Acertar muito não é lucro">
               O gráfico conta o passado; o preço já sabe disso.{" "}
               {row.fair === null
-                ? "Sem preço nesta linha, não dá para saber se existe valor."
+                ? "Sem preço nesta linha, não dá para comparar com a casa."
                 : `Na linha ${br(row.line)}, a casa dá ${pct(row.fair)} para o mais (sem a margem) e o modelo, ${pct(row.model)}.`}{" "}
               Valor só existe quando o modelo passa do mercado por uma folga, e isso precisa se confirmar em centenas de
               jogos.

@@ -961,11 +961,13 @@ class TimeMachineRun(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    trial_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trials.id"), unique=True)
+    trial_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("trials.id"), unique=True)  # só no pré-jogo
+    kind: Mapped[str] = mapped_column(String(8), default="prelive")  # prelive | live
     role: Mapped[str] = mapped_column(String(12))  # explore | validate
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("time_machine_runs.id"), unique=True)
     title: Mapped[str] = mapped_column(String(120))
     conditions: Mapped[dict[str, Any]] = mapped_column(JSON)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # ao vivo: resumo do replay da exploração
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
