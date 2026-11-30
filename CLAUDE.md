@@ -836,3 +836,5 @@ Wizard com barra de progresso, progresso salvo por usuário:
   apostas, ROI −8,1%, CLV −4,9%, banca quebrada. A dispersão estimada foi α = 0 e o log loss do mais/menos ficou igual
   ao do Modelo 4: o viés do "menos" não vem da cauda, e sim de médias que variam menos que as do mercado. Gols
   continuam fora do diário e das múltiplas. **N de tentativas: 44.**
+- **30/11/2026, repositório remoto:** GitHub privado `HepsonM/intellisports` (branch `main`), criado pelo usuário;
+  backup do código. Banco e `backend/data/` ficam fora do Git (cópias diárias em `./backups`; nuvem pendente).
