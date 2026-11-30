@@ -861,3 +861,13 @@ Feita a partir da análise de UX e de produto, com a opção A do usuário: as o
   `data_minutes`. Em `/api/live/matches/{id}`: `prematch`.
 - Saíram do topo o link das regras de alerta (estão em Estudos) e o cartão do plano grátis. Este só volta se a coleta
   deixar de ser automática.
+
+**Ajustes no mesmo dia, pedidos pelo usuário:**
+
+- saiu o gráfico "Como a chance mudou" (pouco intuitivo); o de pressão passou a ser o principal do Resumo;
+- os **escanteios** e os **chutes no gol** (com quem chutou) entraram nos Lances, tirados das fotos minuto a minuto,
+  com filtros próprios;
+- no placar, uma linha com escanteios, chutes no gol, chutes e cartões de cada time;
+- a lista pode ser ordenada por **pressão agora, chutes, chutes no gol ou escanteios** (os jogos ao vivo primeiro,
+  com o par de números na linha), além de campeonato e horário. Ordenar por números só organiza a lista, não indica
+  onde apostar.

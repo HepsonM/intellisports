@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Info, MonitorPlay } from "lucide-react";
+import { ArrowLeftRight, Crosshair, Flag, Info, MonitorPlay } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 
 import { Pitch, WindowsCard } from "@/components/live/match-extras";
-import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
+import { PressureChart } from "@/components/live/live-charts";
 import { PlayerPopover } from "@/components/live/player-card";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -101,9 +101,26 @@ function StatsBars({ data }: { data: MatchLive }) {
 
 // --- Eventos -------------------------------------------------------------------------------------------------------
 
-const EVENT_FILTERS = { all: "Todos", Goal: "Gols", Card: "Cartões", subst: "Substituições" } as const;
+const EVENT_FILTERS = {
+  all: "Todos",
+  Goal: "Gols",
+  Corner: "Escanteios",
+  ShotOn: "Chutes no gol",
+  Card: "Cartões",
+  subst: "Substituições",
+} as const;
 
 type MatchEvent = MatchLive["events"][number];
+/** Um lance da linha do tempo: evento da fonte, ou escanteio e chute no gol tirados das fotos minuto a minuto. */
+type Item = {
+  minute: number;
+  extra: number;
+  side: "home" | "away";
+  kind: string;
+  event?: MatchEvent;
+  text?: string;
+  who?: string;
+};
 
 /** Gol anulado: o VAR da fonte ("Goal cancelled") ou um gol que a fonte tirou da lista ("Goal retracted"). */
 const isCancelledGoal = (e: MatchEvent) =>
@@ -123,9 +140,23 @@ function eventLabel(e: MatchEvent) {
   return e.type;
 }
 
-/** Ícone do lance: bola, cartão na cor certa, troca e VAR. */
-function EventIcon({ e }: { e: MatchEvent }) {
+/** Ícone do lance: bola, cartão na cor certa, troca, escanteio, chute no gol e VAR. */
+function ItemIcon({ item }: { item: Item }) {
   const base = "flex size-7 shrink-0 items-center justify-center rounded-full border bg-card";
+  const e = item.event;
+  if (item.kind === "Corner")
+    return (
+      <span className={base} aria-hidden="true">
+        <Flag className={cn("size-3.5", item.side === "home" ? "text-home" : "text-away")} />
+      </span>
+    );
+  if (item.kind === "ShotOn")
+    return (
+      <span className={base} aria-hidden="true">
+        <Crosshair className={cn("size-3.5", item.side === "home" ? "text-home" : "text-away")} />
+      </span>
+    );
+  if (!e) return <span className={base} aria-hidden="true" />;
   if (e.type === "Goal")
     return (
       <span
@@ -165,59 +196,95 @@ function EventIcon({ e }: { e: MatchEvent }) {
   );
 }
 
+function itemsOf(data: MatchLive): Item[] {
+  const items: Item[] = data.events.map((e) => ({
+    minute: e.minute,
+    extra: e.extra,
+    side: e.side as "home" | "away",
+    kind: isCancelledGoal(e) ? "Goal" : e.type,
+    event: e,
+  }));
+  for (const a of data.actions) {
+    if (a.kind === "corner") {
+      items.push({
+        minute: a.minute,
+        extra: 0,
+        side: a.side,
+        kind: "Corner",
+        text: a.count > 1 ? `${a.count} escanteios` : "Escanteio",
+      });
+    } else if (a.kind === "shot_on") {
+      items.push({
+        minute: a.minute,
+        extra: 0,
+        side: a.side,
+        kind: "ShotOn",
+        text: a.count > 1 ? `${a.count} chutes no gol` : "Chute no gol",
+        who: a.who.join(", ") || undefined,
+      });
+    }
+  }
+  return items.sort((x, y) => x.minute - y.minute || x.extra - y.extra);
+}
+
 /**
  * Linha do tempo: o mais recente em cima, mandante à esquerda e visitante à direita da linha central (no celular,
- * tudo de um lado só, com a cor do time). Tocar no nome do jogador abre o cartão do momento dele.
+ * tudo de um lado só, com a cor do time). Escanteios e chutes no gol vêm das fotos (o minuto é o da foto, ~1 min de
+ * atraso). Tocar no nome do jogador abre o cartão do momento dele.
  */
 function EventsList({ data }: { data: MatchLive }) {
   const [filter, setFilter] = useState<keyof typeof EVENT_FILTERS>("all");
-  const events = data.events
-    .filter((e) => filter === "all" || e.type === filter || (filter === "Goal" && isCancelledGoal(e)))
+  const all = itemsOf(data);
+  const items = all
+    .filter((x) => filter === "all" || x.kind === filter)
     .slice()
     .reverse();
   const byName = new Map(data.players.map((p) => [`${p.side}:${p.name}`, p]));
   const counts = Object.fromEntries(
-    Object.keys(EVENT_FILTERS).map((k) => [
-      k,
-      k === "all"
-        ? data.events.length
-        : data.events.filter((e) => e.type === k || (k === "Goal" && isCancelledGoal(e))).length,
-    ]),
+    Object.keys(EVENT_FILTERS).map((k) => [k, k === "all" ? all.length : all.filter((x) => x.kind === k).length]),
   );
-  const minuteText = (e: MatchEvent) => `${e.minute}${e.extra ? `+${e.extra}` : ""}'`;
+  const minuteText = (x: Item) => `${x.minute}${x.extra ? `+${x.extra}` : ""}'`;
   return (
     <div className="flex flex-col gap-3">
       <Chips
-        label="Filtrar eventos"
+        label="Filtrar lances"
         size="sm"
-        options={Object.entries(EVENT_FILTERS).map(([value, label]) => ({
-          value: value as keyof typeof EVENT_FILTERS,
-          label,
-          count: counts[value],
-        }))}
+        options={Object.entries(EVENT_FILTERS)
+          .filter(([value]) => value === "all" || counts[value] > 0)
+          .map(([value, label]) => ({
+            value: value as keyof typeof EVENT_FILTERS,
+            label,
+            count: counts[value],
+          }))}
         value={filter}
         onChange={setFilter}
       />
-      {events.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Nenhum evento ainda.</p>
+      {items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">Nenhum lance ainda.</p>
       ) : (
         <ol className="relative flex flex-col gap-1 text-sm">
           <span className="bg-border absolute inset-y-0 left-[3.35rem] w-px sm:left-1/2" aria-hidden="true" />
-          {events.map((e, i) => {
+          {items.map((x, i) => {
+            const e = x.event;
             // Gol contra: a fonte põe o lance do lado do time beneficiado; o jogador é do outro time.
-            const ownGoal = e.type === "Goal" && e.detail === "Own Goal";
-            const player = byName.get(`${ownGoal ? (e.side === "home" ? "away" : "home") : e.side}:${e.player}`);
-            const halftime = i > 0 && events[i - 1].minute > 45 && e.minute <= 45;
-            const home = e.side === "home";
-            const who = e.player ? (
+            const ownGoal = e?.type === "Goal" && e.detail === "Own Goal";
+            const name = e?.player || x.who || "";
+            const player = e
+              ? byName.get(`${ownGoal ? (x.side === "home" ? "away" : "home") : x.side}:${e.player}`)
+              : undefined;
+            const halftime = i > 0 && items[i - 1].minute > 45 && x.minute <= 45;
+            const home = x.side === "home";
+            const label = e ? eventLabel(e) : (x.text ?? "");
+            const who = name ? (
               player ? (
                 <PlayerPopover p={player} data={data} className="font-medium underline-offset-2 hover:underline">
-                  {e.player}
+                  {name}
                 </PlayerPopover>
               ) : (
-                <span className="font-medium">{e.player}</span>
+                <span className="font-medium">{name}</span>
               )
             ) : null;
+            const minor = !e; // escanteio e chute no gol: linha mais discreta
             return (
               <li key={i} className="contents">
                 {halftime && (
@@ -229,13 +296,13 @@ function EventsList({ data }: { data: MatchLive }) {
                   className={cn(
                     "relative grid grid-cols-[2.5rem_1.75rem_1fr] items-center gap-2 py-1",
                     "sm:grid-cols-[1fr_2.5rem_1.75rem_2.5rem_1fr]",
+                    minor && "text-[13px] opacity-80",
                   )}
                 >
-                  <span className="text-muted-foreground text-right tabular-nums sm:hidden">{minuteText(e)}</span>
-                  {/* Lado do mandante (só no sm+) */}
+                  <span className="text-muted-foreground text-right tabular-nums sm:hidden">{minuteText(x)}</span>
                   <span className={cn("hidden text-right sm:block", !home && "invisible")}>
-                    <span className="block">{who}</span>
-                    <span className="text-muted-foreground text-xs">{eventLabel(e)}</span>
+                    <span className="block">{who ?? label}</span>
+                    {who && <span className="text-muted-foreground text-xs">{label}</span>}
                   </span>
                   <span
                     className={cn(
@@ -243,29 +310,28 @@ function EventsList({ data }: { data: MatchLive }) {
                       !home && "invisible",
                     )}
                   >
-                    {minuteText(e)}
+                    {minuteText(x)}
                   </span>
                   <span className="relative z-10 flex justify-center">
-                    <EventIcon e={e} />
+                    <ItemIcon item={x} />
                   </span>
                   <span className={cn("text-muted-foreground hidden tabular-nums sm:block", home && "invisible")}>
-                    {minuteText(e)}
+                    {minuteText(x)}
                   </span>
                   <span className={cn("hidden sm:block", home && "invisible")}>
-                    <span className="block">{who}</span>
-                    <span className="text-muted-foreground text-xs">{eventLabel(e)}</span>
+                    <span className="block">{who ?? label}</span>
+                    {who && <span className="text-muted-foreground text-xs">{label}</span>}
                   </span>
-                  {/* Celular: um lado só, com a cor do time */}
                   <span className="min-w-0 sm:hidden">
                     <span className="flex items-center gap-1.5">
                       <span
                         className={cn("size-2 shrink-0 rounded-full", home ? "bg-home" : "bg-away")}
                         aria-hidden="true"
                       />
-                      <span className="truncate">{who ?? eventLabel(e)}</span>
+                      <span className="truncate">{who ?? label}</span>
                     </span>
                     <span className="text-muted-foreground block truncate text-xs">
-                      {eventLabel(e)} · {home ? data.home : data.away}
+                      {label} · {home ? data.home : data.away}
                     </span>
                   </span>
                 </div>
@@ -680,6 +746,33 @@ function PlayersView({ data }: { data: MatchLive }) {
 
 // --- Painel do jogo ------------------------------------------------------------------------------------------------
 
+const KEY_COUNTS: { key: string; label: string }[] = [
+  { key: "corners", label: "Escanteios" },
+  { key: "shots_on", label: "Chutes no gol" },
+  { key: "shots", label: "Chutes" },
+  { key: "yellow", label: "Amarelos" },
+  { key: "red", label: "Vermelhos" },
+];
+
+/** Os números que mais se acompanham, lado a lado, sem abrir aba (só os que a fonte entrega). */
+function KeyCounts({ d }: { d: MatchLive }) {
+  const rows = KEY_COUNTS.map((k) => ({ ...k, s: d.stats.find((x) => x.key === k.key) })).filter(
+    (k) => k.s && (k.key !== "red" || k.s.home_total + k.s.away_total > 0),
+  );
+  if (!rows.length) return null;
+  return (
+    <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm">
+      {rows.map(({ key, label, s }) => (
+        <span key={key} className="flex items-baseline gap-1.5 tabular-nums">
+          <b className="text-home">{fmt(s!.home_total, 0)}</b>
+          <span className="text-muted-foreground text-xs">{label}</span>
+          <b className="text-away">{fmt(s!.away_total, 0)}</b>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => void }) {
   const status =
     d.status === "FT" || d.status === "AET" || d.status === "PEN"
@@ -720,6 +813,7 @@ function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => vo
       <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-hidden="true">
         <div className="bg-primary h-full transition-[width] duration-700" style={{ width: `${progress * 100}%` }} />
       </div>
+      <KeyCounts d={d} />
       <div className="text-muted-foreground flex flex-wrap items-center justify-center gap-2 text-xs">
         <span>
           {SOURCE_NAMES[d.source] ?? d.source}
@@ -892,15 +986,9 @@ export function MatchPanel({
           ))}
         </TabsList>
         <TabsPanel value="resumo" className="flex flex-col gap-4">
-          {!early && d.probabilities.length > 0 && (
-            <section className="flex flex-col gap-1">
-              <h3 className="text-sm font-semibold">Como a chance mudou</h3>
-              <ProbabilityChart data={d} />
-            </section>
-          )}
           {!early && d.pressure.length > 0 && (
             <section className="flex flex-col gap-1">
-              <h3 className="text-sm font-semibold">Quem criou mais, minuto a minuto</h3>
+              <h3 className="text-sm font-semibold">Pressão minuto a minuto</h3>
               <p className="text-muted-foreground text-xs">
                 Índice de pressão (chutes, escanteios e xG dos últimos 10 minutos), ainda em teste: descreve o jogo e
                 não prevê gol.

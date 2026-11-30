@@ -19,6 +19,29 @@ const STATUS_TABS = [
 ] as const;
 const STATUS_ORDER = { live: 0, scheduled: 1, finished: 2 } as const;
 
+/** Ordens da lista. As de números (pressão, chutes, escanteios) só descrevem o jogo: não indicam onde apostar. */
+const ORDERS = [
+  { key: "campeonato", label: "Campeonato" },
+  { key: "horario", label: "Horário" },
+  { key: "pressure", label: "Pressão agora" },
+  { key: "shots", label: "Chutes" },
+  { key: "shots_on", label: "Chutes no gol" },
+  { key: "corners", label: "Escanteios" },
+] as const;
+type Order = (typeof ORDERS)[number]["key"];
+const STAT_LABEL: Record<string, string> = {
+  pressure: "Pressão (10 min)",
+  shots: "Chutes",
+  shots_on: "Chutes no gol",
+  corners: "Escanteios",
+};
+
+/** O par (mandante, visitante) da estatística da ordem escolhida; pressão é o índice dos últimos 10 minutos. */
+function pairOf(row: BoardRow, key: string): [number, number] | null {
+  if (key === "pressure") return row.pressure_now;
+  return row.stats[key] ?? null;
+}
+
 function brasiliaTime(iso: string) {
   return new Date(iso).toLocaleTimeString("pt-BR", {
     hour: "2-digit",
@@ -73,7 +96,18 @@ function Reading({ row }: { row: BoardRow }) {
   );
 }
 
-function Row({ row, selected, onSelect }: { row: BoardRow; selected: boolean; onSelect: (id: number) => void }) {
+function Row({
+  row,
+  selected,
+  onSelect,
+  stat,
+}: {
+  row: BoardRow;
+  selected: boolean;
+  onSelect: (id: number) => void;
+  stat?: string;
+}) {
+  const pair = stat ? pairOf(row, stat) : null;
   const clock =
     row.status === "live"
       ? (PERIODS[row.period ?? ""] ?? `${row.minute ?? 0}'`)
@@ -127,6 +161,15 @@ function Row({ row, selected, onSelect }: { row: BoardRow; selected: boolean; on
           <span className="text-muted-foreground text-xs">
             <Reading row={row} />
           </span>
+          {stat && pair && (
+            <span className="flex items-baseline gap-1.5 text-xs tabular-nums">
+              <span className="text-muted-foreground">{STAT_LABEL[stat]}:</span>
+              <b className="text-home">{pair[0].toFixed(0)}</b>
+              <span className="text-muted-foreground">×</span>
+              <b className="text-away">{pair[1].toFixed(0)}</b>
+              <span className="text-muted-foreground">(total {(pair[0] + pair[1]).toFixed(0)})</span>
+            </span>
+          )}
         </span>
         <ChevronRight className="text-muted-foreground mt-1 size-4" aria-hidden="true" />
       </button>
@@ -186,7 +229,7 @@ export function LiveBoard({
   onSelect: (matchId: number) => void;
 }) {
   const [status, setStatus] = useState<string>("");
-  const [order, setOrder] = useState<"campeonato" | "horario">("campeonato");
+  const [order, setOrder] = useState<Order>("campeonato");
   const [query, setQuery] = useState("");
   const needle = plain(query).trim();
   const rows = data.rows.filter(
@@ -232,24 +275,20 @@ export function LiveBoard({
             </button>
           ))}
         </div>
-        <div className="flex rounded-lg border p-0.5 text-xs" role="group" aria-label="Organizar">
-          {(
-            [
-              ["campeonato", "Por campeonato"],
-              ["horario", "Por horário"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={order === key}
-              onClick={() => setOrder(key)}
-              className={cn("rounded-md px-2.5 py-1", order === key ? "bg-muted font-semibold" : "hover:bg-muted/60")}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          Ordenar por
+          <select
+            value={order}
+            onChange={(e) => setOrder(e.target.value as Order)}
+            className="bg-background text-foreground h-8 rounded-lg border px-2 text-xs"
+          >
+            {ORDERS.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <label className="relative">
         <Search
@@ -283,12 +322,26 @@ export function LiveBoard({
             />
           ))}
         </div>
-      ) : (
+      ) : order === "horario" ? (
         <ul className="divide-y">
           {[...rows]
             .sort((a, b) => a.kickoff_utc.localeCompare(b.kickoff_utc))
             .map((r) => (
               <Row key={r.match_id} row={r} selected={selected === r.match_id} onSelect={onSelect} />
+            ))}
+        </ul>
+      ) : (
+        <ul className="divide-y">
+          {[...rows]
+            .sort((a, b) => {
+              const total = (r: BoardRow) => {
+                const pr = pairOf(r, order);
+                return pr ? pr[0] + pr[1] : -1;
+              };
+              return STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || total(b) - total(a);
+            })
+            .map((r) => (
+              <Row key={r.match_id} row={r} selected={selected === r.match_id} onSelect={onSelect} stat={order} />
             ))}
         </ul>
       )}
