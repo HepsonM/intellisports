@@ -838,3 +838,10 @@ Wizard com barra de progresso, progresso salvo por usuário:
   continuam fora do diário e das múltiplas. **N de tentativas: 44.**
 - **30/11/2026, repositório remoto:** GitHub privado `HepsonM/intellisports` (branch `main`), criado pelo usuário;
   backup do código. Banco e `backend/data/` ficam fora do Git (cópias diárias em `./backups`; nuvem pendente).
+- **30/11/2026, saúde da coleta e prazos dos estudos** (`services/health.py`, migração 0036; `docs/fase-9-observacao.md`,
+  seção 32): tarefa `health` a cada 10 min.
+  - **Avisos no sininho:** tarefa com 2 falhas seguidas, tarefa atrasada, jogo ao vivo sem foto há 10+ min e cota
+    abaixo de 10%. Faixa no Início, que também mostra o coletor parado.
+  - **Prazos:** andamento diário de cada estudo (`study_progress`), ritmo recente e data prevista em Estudos.
+    Primeira leitura: pressão v2 ~10/12; os estudos de 300 entradas entre 18/12 e 12/01; todos dentro do prazo.
+  - 601 testes no backend.

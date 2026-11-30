@@ -1,12 +1,13 @@
 """Tabelas da aplicação."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Double,
     ForeignKey,
@@ -835,6 +836,20 @@ class JobRun(Base):
     last_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ok: Mapped[bool] = mapped_column(Boolean)
     detail: Mapped[str] = mapped_column(Text, default="")
+    failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # falhas seguidas (0 = última ok)
+
+
+class StudyProgress(Base):
+    """Andamento diário de cada estudo (só números de coleta), para o ritmo e a data prevista (`services/health.py`).
+    A mesma chave em outra fase (ajuste → teste) tem outra unidade."""
+
+    __tablename__ = "study_progress"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    unit: Mapped[str] = mapped_column(String(40), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    done: Mapped[int] = mapped_column(Integer)
+    target: Mapped[int] = mapped_column(Integer)
 
 
 class ApiCache(Base):

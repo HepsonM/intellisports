@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from intellisports.api.deps import DbDep, UserDep, fail
 from intellisports.models import Observation, as_utc
+from intellisports.services import health
 from intellisports.services import observation as obs_service
 
 router = APIRouter(prefix="/api/observation", tags=["observation"])
@@ -78,7 +79,15 @@ def progress(user: UserDep, db: DbDep) -> list[dict[str, Any]]:
     obs = obs_service.get(db, user.id)
     if obs is None:
         return []
-    return obs_service.progress(obs_service.report(db, obs, datetime.now(UTC)))
+    now = datetime.now(UTC)
+    return health.forecast(db, obs_service.progress(obs_service.report(db, obs, now)), now)
+
+
+@router.get("/health")
+def collection_health(user: UserDep, db: DbDep) -> dict[str, Any]:
+    """Problemas da coleta agora (coletor parado, tarefa falhando ou atrasada, jogo sem fotos, cota baixa)."""
+    now = datetime.now(UTC)
+    return {"checked_at": now.isoformat(), "problems": health.check(db, now)}
 
 
 @router.get("/studies")
@@ -87,7 +96,8 @@ def studies(user: UserDep, db: DbDep) -> dict[str, Any]:
     from intellisports.evaluation.trials import trial_count
 
     obs = obs_service.get(db, user.id)
-    items = obs_service.progress(obs_service.report(db, obs, datetime.now(UTC))) if obs else []
+    now = datetime.now(UTC)
+    items = health.forecast(db, obs_service.progress(obs_service.report(db, obs, now)), now) if obs else []
     return {"trials_in_n": trial_count(db, user.id), "studies": items}
 
 

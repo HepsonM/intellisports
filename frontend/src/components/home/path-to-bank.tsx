@@ -85,9 +85,15 @@ export function PathToBank({ studies }: { studies: ProtocolProgress[] }) {
                   </td>
                   <td className="text-muted-foreground py-2 pr-3 text-xs tabular-nums">
                     {rate ? `~${rate.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}/dia` : "–"}
+                    {s.rate_basis && <span className="block text-[10px]">{s.rate_basis}</span>}
                   </td>
                   <td className="py-2 text-xs">
                     {s.ready ? "resultado pronto" : eta ? `~${date(eta)}` : "começou agora, sem previsão ainda"}
+                    {!s.ready && s.late && s.deadline && (
+                      <span className="text-warning block text-[10px]">
+                        neste ritmo, passa do prazo ({s.deadline.split("-").reverse().join("/")})
+                      </span>
+                    )}
                   </td>
                 </tr>
               );

@@ -23,6 +23,12 @@ export type ProtocolProgress = {
   ready: boolean;
   study_key: string | null;
   hypothesis: string | null;
+  // Do servidor (`services/health.py`): ritmo recente pelas fotos diárias do andamento e data prevista.
+  deadline?: string | null;
+  rate_per_day?: number | null;
+  rate_basis?: string | null;
+  eta?: string | null;
+  late?: boolean;
 };
 
 /** Andamento de cada protocolo registrado, sem resultado (ele só aparece na regra de parada). */

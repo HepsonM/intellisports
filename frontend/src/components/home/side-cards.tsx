@@ -84,8 +84,11 @@ export function EntriesNowCard() {
 
 type Studies = { trials_in_n: number; studies: ProtocolProgress[] };
 
-/** Ritmo por dia e data prevista pelo andamento desde o registro (só estudos com contagem própria). */
+/** Ritmo por dia e data prevista: a do servidor (ritmo recente); sem ela, pelo andamento desde o registro. */
 export function studyEta(s: ProtocolProgress, now = Date.now()): { rate: number | null; eta: Date | null } {
+  if (s.eta !== undefined && s.rate_per_day !== undefined) {
+    return { rate: s.rate_per_day ?? null, eta: s.eta ? new Date(`${s.eta}T12:00:00-03:00`) : null };
+  }
   if (!s.registered_at || s.done <= 0) return { rate: null, eta: null };
   const days = (now - new Date(s.registered_at).getTime()) / 86_400_000;
   if (days < 0.5) return { rate: null, eta: null };

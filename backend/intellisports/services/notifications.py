@@ -31,6 +31,10 @@ KINDS: dict[str, dict[str, str]] = {
     },
     "ml": {"label": "Modelos", "explain": "Um componente em operação foi desligado pelo monitor de drift."},
     "live": {"label": "Ao vivo", "explain": "Um acompanhamento ao vivo terminou ou parou por erro ou cota."},
+    "health": {
+        "label": "Saúde da coleta",
+        "explain": "Uma tarefa falhou seguidas vezes, um jogo ao vivo ficou sem fotos ou a cota está acabando.",
+    },
     "system": {"label": "Sistema", "explain": "Novidades do próprio sistema."},
 }
 

@@ -56,6 +56,7 @@ LINE_VALUE_EVERY = timedelta(minutes=15)  # sem requisição: congela as decisõ
 JOURNAL_EVERY = timedelta(minutes=5)  # sem requisição: decide e liquida o diário pré-live (resultado em ~15–20 min)
 CALIBRATION_EVERY = timedelta(hours=24)  # sem requisição: só as previsões já liquidadas
 EARLY_ODDS_EVERY = timedelta(hours=3)  # ~1 requisição por jogo das próximas 48 h; para no piso do ao vivo
+HEALTH_EVERY = timedelta(minutes=10)  # sem requisição: avisos de saúde e andamento diário dos estudos
 TEAM_HISTORY_EVERY = timedelta(hours=6)  # 1 requisição por time sem amostra, no máximo 1 por dia
 LAB_HOURS_UTC = range(7, 10)  # madrugada no Brasil e manhã na Europa: nenhum jogo coletado para atrasar
 FIXTURES_MAX_AGE_SECONDS = 12 * 3600
@@ -86,6 +87,7 @@ JOBS = (
         "Projeção de cartões, escanteios e gols dos próximos jogos (modelos de contagem)",
         LINE_PROJECTIONS_EVERY,
     ),
+    Job("health", "Saúde da coleta e prazos dos estudos (avisos e andamento diário)", HEALTH_EVERY),  # por último
 )
 
 
@@ -103,9 +105,19 @@ def is_due(db: Session, job: Job, now: datetime) -> bool:
 
 
 def record(db: Session, name: str, now: datetime, ok: bool, detail: str) -> None:
-    run = db.get(JobRun, name) or JobRun(name=name)
+    """Grava a execução e conta as falhas seguidas; na 2ª falha seguida, avisa no sininho (saúde da coleta)."""
+    from intellisports.services import health  # tardia: a saúde lê as tarefas daqui
+
+    run = db.get(JobRun, name) or JobRun(name=name, failures=0)
     run.last_run_at, run.ok, run.detail = now, ok, detail[:500]
+    run.failures = 0 if ok else (run.failures or 0) + 1
     db.merge(run)
+    if run.failures == health.FAILURES_TO_ALERT:
+        label = next((j.label for j in JOBS if j.name == name), name)
+        body = f"{run.failures} falhas seguidas. Última: {run.detail}"
+        health.alert(
+            db, {"key": f"job:{name}", "title": f"Coleta com falha: {label}", "body": body, "link": "/dados"}, now
+        )
     db.commit()
 
 
@@ -309,6 +321,10 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                     f"{prelive_journal.run(db, now)} | CLV 24–48 h: {clv_protocol.run(db, now)} | "
                     f"casa lenta: {slow_book_protocol.run(db, now)} | múltiplas: {multiples.run(db, now)}"
                 )
+            elif job.name == "health":
+                from intellisports.services import health
+
+                detail = health.run(db, now)
             elif job.name == "calibration":
                 from intellisports.services import calibration
 

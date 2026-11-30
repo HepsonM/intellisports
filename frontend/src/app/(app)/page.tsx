@@ -5,6 +5,7 @@ import { Database, House, Scale } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { HealthBanner } from "@/components/home/health-banner";
 import { BankrollLine, EntriesNowCard, PathToBankCard } from "@/components/home/side-cards";
 import { TodayGames } from "@/components/home/today-games";
 import { Term } from "@/components/term";
@@ -121,6 +122,7 @@ export default function HomePage() {
           {dayTitle(new Date().toISOString())} · os jogos de hoje, as suas entradas e como vai o estudo.
         </p>
       </header>
+      <HealthBanner />
       <Pending />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}>

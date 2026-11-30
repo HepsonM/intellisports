@@ -734,3 +734,29 @@ modelo variam menos de jogo para jogo que as do mercado. Nos jogos de muitos gol
 de 5 pontos pega quase só esses casos. Corrigir isso exige informação nova (escalações, ritmo), não outra
 distribuição. Os mercados de gols continuam fora do diário e das múltiplas; a calibração v2 (b = 0 em gols) já faz as
 telas seguirem a casa.
+
+## 32. Saúde da coleta e prazos dos estudos (30/11/2026)
+
+Um buraco na coleta estraga os estudos sem ninguém ver. `services/health.py` (migração 0036, tarefa `health` a cada
+10 min, sem requisição) detecta:
+
+- **coletor parado:** nenhuma tarefa rodou nos últimos 30 min. Aparece só na tela, porque quem avisaria é o próprio
+  coletor;
+- **tarefa com 2+ falhas seguidas:** contadas em `job_runs.failures`; o aviso sai na 2ª falha;
+- **tarefa atrasada:** mais de 3× o intervalo dela, mais 1 h. O fechamento e o laboratório ficam de fora, porque
+  têm janela de horário;
+- **jogo ao vivo sem foto há 10+ min** com a bola rolando (no intervalo não conta);
+- **cota da API-Football abaixo de 10%** do dia.
+
+Os avisos vão para o sininho (tipo "Saúde da coleta"), no máximo uma vez a cada 6 h por problema. O Início mostra
+uma faixa enquanto o problema durar (`GET /api/observation/health`).
+
+**Prazos:** uma vez por dia, a mesma tarefa grava o andamento de cada estudo (`study_progress`, só números de
+coleta). O ritmo usa os últimos até 14 dias, com 2+ dias de fotos; antes disso, conta desde o registro. A previsão é
+a data em que o estudo chega ao tamanho registrado, com o aviso "passa do prazo" quando cai depois do prazo do
+protocolo. Aparece em Estudos ("Caminho até a banca") e no cartão do Início.
+
+**Primeira leitura (30/11):** pressão v2 por volta de 10/12, "quando o gol tende a sair" fecha o ajuste em 01/12,
+escanteio 10' termina a calibração em 04/12, e os estudos de 300 entradas ficam entre 18/12 e 12/01. Todos dentro do
+prazo. O ritmo "desde o registro" do ajuste do gol está inflado pelos 69 jogos anteriores ao registro; as fotos
+diárias corrigem isso em poucos dias.

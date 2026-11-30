@@ -736,6 +736,7 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
                 "code": (sec.get("protocol_hash") or "")[:8] or None,
                 "ready": bool(sec.get("ready")),
                 "study_key": (sec.get("protocol") or {}).get("key"),
+                "deadline": (sec.get("protocol") or {}).get("deadline"),
                 "hypothesis": (sec.get("protocol") or {}).get("hypothesis"),
             }
         )
@@ -753,6 +754,7 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
             "code": None,
             "ready": bool(rep.get("final")),
             "study_key": None,
+            "deadline": None,
             "hypothesis": "Apostas aprovadas pelo Agente de Risco e palpites manuais: CLV, ROI e acertos, descritivo.",
         }
     )
