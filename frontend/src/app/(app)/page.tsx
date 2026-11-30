@@ -92,6 +92,11 @@ function Pending() {
   );
 }
 
+/** A data de hoje lê o relógio: dentro de Suspense, para o Next.js não congelá-la no pré-render. */
+function TodayLabel() {
+  return <>{dayTitle(new Date().toISOString())}</>;
+}
+
 export default function HomePage() {
   return (
     <div className="flex flex-col gap-4">
@@ -100,7 +105,10 @@ export default function HomePage() {
           <House className="text-primary size-6" aria-hidden="true" /> Hoje
         </h1>
         <p className="text-muted-foreground text-sm">
-          {dayTitle(new Date().toISOString())} · os jogos de hoje e o que o sistema anotou em cada um.
+          <Suspense fallback="Hoje">
+            <TodayLabel />
+          </Suspense>{" "}
+          · os jogos de hoje e o que o sistema anotou em cada um.
         </p>
       </header>
       <StatusStrip />
