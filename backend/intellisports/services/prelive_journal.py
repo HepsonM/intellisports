@@ -5,12 +5,15 @@ cada candidato fica registrado com a decisão congelada e o resultado à mostra,
 
 - **Decisão:** até 70 min antes do apito, na foto de odds antecipada (a mesma regra dos estudos de valor das linhas):
   em cada mercado, o lado com valor (+5 pts sobre a casa sem margem, odd 1,40–5,00) de maior diferença, na casa de
-  referência (Pinnacle primeiro). Um por mercado por jogo.
+  referência (Pinnacle primeiro). Um por família de mercado por jogo (antes de 30/11, um por mercado).
 - **Liquidação:** 15 min depois da foto final do ao vivo (sem ela, 3 h depois do apito), como a casa liquida
   (90 minutos; jogo com prorrogação fica anulado, porque a contagem final inclui a prorrogação). CLV contra a foto
   de 1 h antes, na mesma casa e linha.
 - **Fora da banca, do Agente de Risco e do N.** É a descrição do quadro de valor. Escolher depois só o mercado que
   deu certo é uma hipótese nova e exige pré-registro, com jogos novos.
+- **Desde 30/11/2026** (análise das primeiras 127 entradas): chances com a calibração v2 (encolhidas na direção da
+  casa), mercados de gols fora (modelo reprovado), uma entrada por família por jogo e resumo separado por referência
+  (Pinnacle × casa comum). As entradas antigas ficam como foram decididas.
 - **Mercados em estudo ficam de fora** (cartões e escanteios no total, chutes no gol, escanteios por time): mostrar
   aqui o resultado deles revelaria o placar guardado dos estudos.
 """
@@ -22,6 +25,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from intellisports.domain import markets
 from intellisports.evaluation import settlement, stats
 from intellisports.models import LineProjection, LiveSnapshot, Match, PreliveJournalEntry, PrematchOdds, as_utc
 from intellisports.services import calibration, grid_lines, lines
@@ -40,6 +44,13 @@ STUDY_MARKETS = ("cards", "corners", "shots_on", "home_corners", "away_corners")
 CALIBRATING = {
     "cards_ah": "P(mandante com mais cartões) superestimada em 1–3 pontos fora da amostra (2022–2026)",
 }
+# Modelo reprovado no histórico: fica nas telas e no registro de previsões (a calibração continua medindo), mas não
+# entra no diário nem nas múltiplas até um modelo novo passar (decisão de 30/11/2026, depois de 127 entradas).
+REJECTED_MODEL = "modelo de gols por time reprovado no histórico (Modelo 4, 28/11/2026): CLV −5,2%, banca quebrada"
+REJECTED = {
+    key: REJECTED_MODEL for key in ("goals_1x2", "goals_dc", "goals_ou", "goals_ah", "btts", "home_goals", "away_goals")
+}
+SHARP_BOOKS = ("pinnacle",)  # referência afiada: diferença contra ela pesa mais que contra uma casa comum
 
 
 def market_name(key: str) -> str:
@@ -108,22 +119,33 @@ def freeze(db: Session, now: datetime) -> int:
         )
     ).all()
     added = logged = 0
-    shifts = calibration.shifts(db)
+    table = calibration.corrections(db)
     for match in soon:
         done = set(db.scalars(select(PreliveJournalEntry.market).where(PreliveJournalEntry.match_id == match.id)))
+        done_families = {markets.family_of(k) for k in done}
         row = db.get(PrematchOdds, (match.id, DECISION_SOURCE))
         if row is None:
             continue
         logged += calibration.log_match(db, match, DECISION_SOURCE, now)
+        best_by_family: dict[str | None, tuple[str, str, dict[str, Any]]] = {}
         for key, (book, raw) in candidates(db, match.id, DECISION_SOURCE).items():
-            # Em calibração sem correção ajustada: fora. Com a correção em vigor, as chances já vêm corrigidas.
-            if key in done or (key in CALIBRATING and key not in shifts):
+            # Em calibração sem correção própria ajustada, ou com modelo reprovado: fora. Com a correção v2 em vigor,
+            # as chances já vêm encolhidas na direção da casa.
+            if key in done or key in REJECTED or (key in CALIBRATING and key not in table):
                 continue
-            found = calibration.adjust(key, raw, shifts.get(key, 0.0))
+            found = calibration.correct(key, raw, table)
             best = [p for p in found if p["value"]]
             if not best:
                 continue
             p = max(best, key=lambda p: p["edge"])
+            # Uma entrada por família por jogo (cartões do mandante, do visitante e handicap de cartões andam juntos:
+            # o mesmo árbitro decide as três): fica a de maior diferença.
+            family = markets.family_of(key)
+            if family in done_families:
+                continue
+            if family not in best_by_family or p["edge"] > best_by_family[family][2]["edge"]:
+                best_by_family[family] = (key, book, p)
+        for key, book, p in best_by_family.values():
             db.add(
                 PreliveJournalEntry(
                     match_id=match.id,
@@ -298,8 +320,16 @@ def evaluation(db: Session) -> dict[str, Any]:
         mine = [r for r in rows if r.market == key]
         if mine:
             by_market.append({"market": key, "market_name": market_name(key), **_summary(mine)})
+    sharp = [r for r in rows if r.book in SHARP_BOOKS]
+    soft = [r for r in rows if r.book not in SHARP_BOOKS]
     return {
         "total": _summary(rows),
+        # Contra a Pinnacle (afiada) × contra uma casa comum: a diferença contra a casa comum pesa menos.
+        "by_reference": [
+            {"key": "sharp", "label": "Contra a Pinnacle (referência afiada)", **_summary(sharp)},
+            {"key": "soft", "label": "Sem referência afiada (só outras casas)", **_summary(soft)},
+        ],
+        "rejected": [{"market": k, "market_name": market_name(k), "reason": v} for k, v in REJECTED.items()],
         "markets": by_market,
         "calibrating": [{"market": k, "market_name": market_name(k), "reason": v} for k, v in CALIBRATING.items()],
         "in_study": [{"market": k, "market_name": market_name(k)} for k in STUDY_MARKETS],

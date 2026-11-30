@@ -917,6 +917,8 @@ class CalibrationShift(Base):
     fitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     samples: Mapped[int] = mapped_column(Integer)
     shift: Mapped[float] = mapped_column(Double)
+    # Peso da discordância com a casa (calibração v2); vazio nas linhas da v1 (só deslocamento).
+    slope: Mapped[float | None] = mapped_column(Double)
     model_mean: Mapped[float] = mapped_column(Double)
     real_mean: Mapped[float] = mapped_column(Double)
     market_mean: Mapped[float] = mapped_column(Double)

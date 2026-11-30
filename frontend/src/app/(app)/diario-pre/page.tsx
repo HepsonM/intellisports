@@ -37,6 +37,9 @@ type Calibration = {
   settled: number;
   shift: number;
   fitted_at: string | null;
+  v2_shift: number;
+  v2_slope: number;
+  v2_own: boolean;
   status: "small" | "calibrated" | "corrected";
   model_mean?: number;
   real_mean?: number;
@@ -62,9 +65,11 @@ function CalibrationSection() {
       <h2 className="text-sm font-semibold">Calibração contínua</h2>
       <p className="text-muted-foreground text-xs leading-relaxed">
         Em cada jogo, a chance do modelo e a da casa sem margem em todas as linhas com preço ficam registradas; depois
-        do jogo, o que aconteceu. Uma vez por dia, cada mercado com 300 ou mais previsões liquidadas recebe uma correção
-        (só com jogos passados) que iguala a média prevista à real, e ela passa a valer nas chances do quadro e do
-        diário. Brier menor é melhor: o do modelo abaixo do da casa quer dizer que ele prevê melhor que ela.
+        do jogo, o que aconteceu. Uma vez por dia, só com jogos passados, cada mercado recebe a correção v2: o{" "}
+        <b>peso</b> diz quanto da discordância do modelo com a casa se confirmou (1 = toda, 0 = nada: aí vale a casa) e
+        o <b>deslocamento</b> corrige a média. Com 300 ou mais previsões, o mercado tem peso próprio; com menos, usa o
+        da família (cartões, escanteios, gols). Brier menor é melhor: o do modelo abaixo do da casa quer dizer que ele
+        prevê melhor que ela.
       </p>
       {query.isPending && <Skeleton className="h-40 rounded-xl" />}
       {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
@@ -77,7 +82,7 @@ function CalibrationSection() {
                 <th className="px-3 py-2 font-medium">Previsões</th>
                 <th className="px-3 py-2 font-medium">Modelo · real · casa</th>
                 <th className="px-3 py-2 font-medium">Brier modelo × casa</th>
-                <th className="px-3 py-2 font-medium">Correção</th>
+                <th className="px-3 py-2 font-medium">Peso · deslocamento</th>
                 <th className="px-3 py-2 font-medium">Situação</th>
               </tr>
             </thead>
@@ -97,7 +102,16 @@ function CalibrationSection() {
                   <td className="px-3 py-2 tabular-nums">
                     {c.brier_model === undefined ? "–" : `${br(c.brier_model, 3)} × ${br(c.brier_market ?? 0, 3)}`}
                   </td>
-                  <td className="px-3 py-2 tabular-nums">{c.shift ? br(c.shift, 2) : "–"}</td>
+                  <td className="px-3 py-2 tabular-nums">
+                    {c.v2_slope === 1 && c.v2_shift === 0 ? (
+                      "–"
+                    ) : (
+                      <>
+                        {br(c.v2_slope, 2)} · {c.v2_shift ? br(c.v2_shift, 2) : "0"}
+                        <span className="text-muted-foreground text-xs">{c.v2_own ? " próprio" : " da família"}</span>
+                      </>
+                    )}
+                  </td>
                   <td className="px-3 py-2">
                     <span
                       className={cn(
@@ -120,6 +134,8 @@ function CalibrationSection() {
 
 type Evaluation = {
   total: Summary;
+  by_reference: (Summary & { key: string; label: string })[];
+  rejected: { market: string; market_name: string; reason: string }[];
   markets: (Summary & { market: string; market_name: string })[];
   calibrating: { market: string; market_name: string; reason: string }[];
   in_study: { market: string; market_name: string }[];
@@ -131,6 +147,11 @@ const ABOUT = (
     com odd de 1,40 a 5,00, na Pinnacle quando ela tem o mercado) vira uma entrada simulada de 1 unidade. A decisão é
     congelada até 70 minutos antes do apito, na foto de odds antecipada, e a liquidação segue a regra da casa (90
     minutos). O CLV compara a odd tomada com a da foto de 1 hora antes, na mesma casa e linha.
+    <br />
+    <br />
+    Desde 30/11/2026: a chance do modelo passa pela calibração v2 (encolhida na direção da casa quando a discordância
+    não se confirma), os mercados de gols ficam de fora (modelo reprovado) e entra no máximo uma entrada por família por
+    jogo (cartões do mandante, do visitante e handicap de cartões andam juntos).
     <br />
     <br />É descritivo: fora da banca, do Agente de Risco e do N. Serve para aprender onde o modelo erra. Escolher
     depois só o mercado que deu certo é uma hipótese nova, que exige pré-registro e jogos novos.
@@ -246,6 +267,9 @@ export default function Page() {
                 <span>p</span>
               </div>
               <Row s={data.total} name="Todos os mercados" />
+              {data.by_reference.map((r) => (
+                <Row key={r.key} s={r} name={r.label} />
+              ))}
               {data.markets.map((m) => (
                 <Row key={m.market} s={m} name={m.market_name} />
               ))}
@@ -253,6 +277,14 @@ export default function Page() {
           )}
           <CalibrationSection />
           <section className="grid gap-3 md:grid-cols-2">
+            <div className="bg-card flex flex-col gap-2 rounded-xl border p-4 md:col-span-2">
+              <h2 className="text-sm font-semibold">Fora do diário: modelo reprovado</h2>
+              <p className="text-muted-foreground text-xs">
+                {data.rejected[0]?.reason ?? ""}. Seguem nas telas e no registro de previsões (a calibração continua
+                medindo), sem entradas novas.
+              </p>
+              <p className="text-xs">{data.rejected.map((m) => m.market_name).join(" · ")}</p>
+            </div>
             <div className="bg-card flex flex-col gap-2 rounded-xl border p-4">
               <h2 className="text-sm font-semibold">Fora do diário: em calibração</h2>
               <ul className="text-muted-foreground flex flex-col gap-1.5 text-xs">

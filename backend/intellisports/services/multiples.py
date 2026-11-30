@@ -16,6 +16,9 @@ Regra v1 (fixa no código desde as primeiras múltiplas registradas):
   as que passam, a de maior chance combinada (2 ou 3 jogos);
 - congelada 70 min antes do primeiro apito, na foto antecipada de odds; antes disso, só prévia;
 - perde quando uma perna perde; ganha quando todas ganham; perna anulada (jogo cancelado, prorrogação) sai da conta.
+
+Desde 30/11/2026: chances com a calibração v2 (encolhidas na direção da casa) e só escanteios (gols e vitória usam o
+modelo de gols reprovado).
 """
 
 import itertools
@@ -30,6 +33,9 @@ from intellisports.models import LiveSnapshot, Match, MultipleEntry, Team, as_ut
 from intellisports.services import calibration, grid_lines, prelive_journal
 
 FAMILIES = {"goals": "Múltipla de gols", "wins": "Múltipla de vitória", "corners": "Múltipla de escanteios"}
+# Gols e vitória usam o modelo de gols por time, reprovado no histórico: sem múltiplas novas desde 30/11/2026 (as
+# registradas continuam na avaliação). Volta quando um modelo de gols passar no Avaliador.
+ACTIVE = ("corners",)
 MIN_LEG_PROB = 0.55
 MIN_LEG_EDGE = 0.03  # modelo − casa sem margem, em cada perna
 LEG_ODDS = (1.25, 2.30)
@@ -44,7 +50,9 @@ GIVE_UP_AFTER = timedelta(days=7)
 SOURCE = "api_football_early"
 
 
-def _leg_options(db: Session, match: Match, family: str, shifts: dict[str, float]) -> list[dict[str, Any]]:
+def _leg_options(
+    db: Session, match: Match, family: str, table: dict[str, calibration.Correction]
+) -> list[dict[str, Any]]:
     keys: tuple[str, ...] = ("corners",) if family == "corners" else ()
     found = prelive_journal.candidates(db, match.id, SOURCE, keys=keys)
     market = {"goals": "goals_ou", "wins": "goals_1x2", "corners": "corners"}[family]
@@ -52,7 +60,7 @@ def _leg_options(db: Session, match: Match, family: str, shifts: dict[str, float
         return []
     book, raw = found[market]
     out = []
-    for p in calibration.adjust(market, raw, shifts.get(market, 0.0)):
+    for p in calibration.correct(market, raw, table):
         if family == "goals" and p["line"] not in (1.5, 2.5, 3.5):
             continue
         if family == "wins" and p["side"] not in ("home", "away"):
@@ -83,7 +91,7 @@ def _leg_options(db: Session, match: Match, family: str, shifts: dict[str, float
 
 def legs(db: Session, family: str, now: datetime, exclude: set[int]) -> list[dict[str, Any]]:
     """A perna mais provável de cada jogo das próximas 24 h que passa nas regras (fora os jogos em `exclude`)."""
-    shifts = calibration.shifts(db)
+    table = calibration.corrections(db)
     games = db.scalars(
         select(Match).where(Match.status == "scheduled", Match.kickoff_utc > now, Match.kickoff_utc <= now + HORIZON)
     ).all()
@@ -91,7 +99,7 @@ def legs(db: Session, family: str, now: datetime, exclude: set[int]) -> list[dic
     for match in games:
         if match.id in exclude:
             continue
-        options = _leg_options(db, match, family, shifts)
+        options = _leg_options(db, match, family, table)
         if options:
             out.append(max(options, key=lambda o: o["model"] * o["odd"]))  # a de maior valor esperado
     out.sort(key=lambda o: o["kickoff"])
@@ -135,7 +143,7 @@ def _used(db: Session, family: str, now: datetime) -> set[int]:
 
 def freeze(db: Session, now: datetime) -> int:
     added = 0
-    for family in FAMILIES:
+    for family in ACTIVE:
         combo = best_combo(legs(db, family, now, _used(db, family, now)))
         if combo is None:
             continue
@@ -247,6 +255,8 @@ def view(db: Session, now: datetime) -> dict[str, Any]:
     """Prévias (ainda não congeladas), múltiplas registradas e a avaliação por família."""
     previews = []
     for family, name in FAMILIES.items():
+        if family not in ACTIVE:
+            continue
         combo = best_combo(legs(db, family, now, _used(db, family, now)))
         if combo:
             previews.append(_value({"family": family, "name": name, "legs": _names(db, combo), **_summary(combo)}))

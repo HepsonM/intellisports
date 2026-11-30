@@ -9,7 +9,9 @@ from intellisports.config import MissingConfigurationError, Settings
 from intellisports.logging_config import JsonFormatter
 
 
-def test_web_requires_secrets():
+def test_web_requires_secrets(monkeypatch):
+    for name in ("DATABASE_URL", "JWT_SECRET", "CREDENTIALS_ENCRYPTION_KEY"):
+        monkeypatch.delenv(name, raising=False)  # dentro do container elas existem
     with pytest.raises(MissingConfigurationError, match="DATABASE_URL"):
         Settings(_env_file=None).assert_ready_for_web()
 

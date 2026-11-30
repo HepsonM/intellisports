@@ -225,12 +225,12 @@ def profit(market: GridMarket, line: float | None, side: str, odd: float, home: 
     return odd - 1.0 if (side == "yes") == both else -1.0
 
 
-def board(db: Session, match_id: int, shifts: dict[str, float] | None = None) -> list[dict[str, Any]]:
+def board(db: Session, match_id: int, table: dict[str, tuple[float, float]] | None = None) -> list[dict[str, Any]]:
     """Todos os mercados por placar de um jogo com preço: as escolhas (com a correção de calibração em vigor), com
     a casa e o horário do preço."""
     from intellisports.services import calibration  # tardia: a calibração importa este módulo
 
-    shifts = calibration.shifts(db) if shifts is None else shifts
+    table = calibration.corrections(db) if table is None else table
     out = []
     grids: dict[str, np.ndarray | None] = {}
     for market in GRID_MARKETS.values():
@@ -243,7 +243,7 @@ def board(db: Session, match_id: int, shifts: dict[str, float] | None = None) ->
         grid = grids[market.base]
         if grid is None:
             continue
-        for p in calibration.adjust(market.key, picks(market, grid, quotes), shifts.get(market.key, 0.0)):
+        for p in calibration.correct(market.key, picks(market, grid, quotes), table):
             out.append(
                 {
                     **p,

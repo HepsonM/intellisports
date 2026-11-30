@@ -135,7 +135,8 @@ def _setup(db):
     return match
 
 
-def test_freeze_once_with_value_and_settle_with_clv(session_factory):
+def test_freeze_once_with_value_and_settle_with_clv(session_factory, monkeypatch):
+    monkeypatch.setattr(prelive_journal, "REJECTED", {})  # a mecânica, com os mercados de gols do cenário
     with session_factory() as db:
         match = _setup(db)
         assert prelive_journal.freeze(db, NOW) == 2
@@ -183,7 +184,8 @@ def test_freeze_once_with_value_and_settle_with_clv(session_factory):
         assert len(listed) == 2 and all(not e["result_hidden"] for e in listed)
 
 
-def test_extra_time_is_void(session_factory):
+def test_extra_time_is_void(session_factory, monkeypatch):
+    monkeypatch.setattr(prelive_journal, "REJECTED", {})  # a mecânica, com os mercados de gols do cenário
     with session_factory() as db:
         match = _setup(db)
         prelive_journal.freeze(db, NOW)
@@ -263,12 +265,13 @@ def test_predictions_are_logged_once_and_settled(session_factory):
         assert (over.won, over.lost) == (1.0, 0.0)  # 3 gols: mais de 2,5
         home = next(r for r in db.query(PredictionLog) if r.market == "goals_1x2" and r.side == "home")
         assert (home.won, home.lost) == (1.0, 0.0)
-        assert calibration.fit(db, final + timedelta(days=1)).startswith("0 mercados")  # amostra pequena
+        assert calibration.fit(db, final + timedelta(days=1)).startswith("0 ajustes")  # amostra pequena
         report = {r["market"]: r for r in calibration.report(db)}
         assert report["goals_ou"]["status"] == "small" and report["goals_ou"]["settled"] == 1
 
 
-def test_settles_from_the_final_live_snapshot_before_the_calendar(session_factory):
+def test_settles_from_the_final_live_snapshot_before_the_calendar(session_factory, monkeypatch):
+    monkeypatch.setattr(prelive_journal, "REJECTED", {})  # a mecânica, com os mercados de gols do cenário
     with session_factory() as db:
         match = _setup(db)
         prelive_journal.freeze(db, NOW)
@@ -293,7 +296,8 @@ def test_settles_from_the_final_live_snapshot_before_the_calendar(session_factor
         assert got["goals_1x2"].profit == -1.0 and (got["goals_1x2"].home_n, got["goals_1x2"].away_n) == (0, 1)
 
 
-def test_decided_live_when_the_outcome_is_already_certain_and_checked_again_at_the_end(session_factory):
+def test_decided_live_when_the_outcome_is_already_certain_and_checked_again_at_the_end(session_factory, monkeypatch):
+    monkeypatch.setattr(prelive_journal, "REJECTED", {})  # a mecânica, com os mercados de gols do cenário
     with session_factory() as db:
         match = _setup(db)
         prelive_journal.freeze(db, NOW)  # goals_1x2 (mandante) e away_goals (menos de 0,5)
@@ -351,3 +355,63 @@ def test_neutral_venue_has_no_home_advantage():
     home, away = (next(r for r in rows if r.side == s) for s in ("home", "away"))
     assert home.league_mean == away.league_mean == pytest.approx(4.5)
     assert home.x["venue_for"] == away.x["venue_for"] == 0.0
+
+
+def test_rejected_goal_model_stays_out_of_the_journal(session_factory):
+    with session_factory() as db:
+        _setup(db)
+        assert prelive_journal.freeze(db, NOW) == 0  # o cenário só tem mercados de gols, do modelo reprovado
+        assert db.query(PreliveJournalEntry).count() == 0
+        assert {r["market"] for r in prelive_journal.evaluation(db)["rejected"]} >= {"goals_ou", "goals_1x2"}
+
+
+def test_one_entry_per_family_per_game(session_factory, monkeypatch):
+    monkeypatch.setattr(prelive_journal, "REJECTED", {})
+    with session_factory() as db:
+        match = _setup(db)
+        row = db.get(PrematchOdds, (match.id, "api_football_early"))
+        # Gols do mandante: mais de 1,5 com o modelo (~65%) bem acima da casa (~45%) → mesma família dos gols do
+        # visitante: só a de maior diferença entra.
+        row.prices = {**row.prices, "home_goals_books": {"pinnacle": {"1.5": {"over": 2.1, "under": 1.75}}}}
+        db.commit()
+        prelive_journal.freeze(db, NOW)
+        got = [e.market for e in db.query(PreliveJournalEntry)]
+        assert "goals_1x2" in got  # família resultado
+        assert len([m for m in got if m in ("home_goals", "away_goals")]) == 1
+
+
+def test_v2_recovers_overconfidence_and_shrinks_toward_the_market():
+    from types import SimpleNamespace
+
+    from intellisports.services import calibration
+
+    rng = np.random.default_rng(11)
+    n = 20000
+    market = rng.uniform(0.3, 0.7, n)
+    zm = np.log(market / (1 - market))
+    signal = rng.normal(0, 1.0, n)
+    true = 1 / (1 + np.exp(-(zm + 0.4 * signal)))  # só 40% da discordância é real
+    model = 1 / (1 + np.exp(-(zm + signal)))
+    won = (rng.uniform(size=n) < true).astype(float)
+    rows = [
+        SimpleNamespace(model=m, market_prob=k, won=w, lost=1 - w) for m, k, w in zip(model, market, won, strict=True)
+    ]
+    c, b = calibration.fit_v2(rows)  # type: ignore[arg-type]
+    assert b == pytest.approx(0.4, abs=0.08) and abs(c) < 0.1
+    picks = [
+        {"line": 9.5, "side": "over", "odd": 2.0, "model": 0.65, "market_prob": 0.5, "edge": 0.15, "value": True},
+        {"line": 9.5, "side": "under", "odd": 1.9, "model": 0.35, "market_prob": 0.5, "edge": -0.15, "value": False},
+    ]
+    table = {"_pooled:escanteios": (0.0, 0.3)}
+    fixed = calibration.correct("corners", picks, table)  # sem peso próprio: usa o da família
+    assert fixed[0]["model"] + fixed[1]["model"] == pytest.approx(1.0)
+    assert 0.5 < fixed[0]["model"] < 0.56 and fixed[0]["value"] is False
+    assert calibration.correct("corners", picks, {}) == picks  # sem correção ajustada, nada muda
+    assert calibration.correct("corners", picks, {"corners": (0.0, 1.0)}) == picks
+    three = [
+        {"line": None, "side": s, "odd": 3.0, "model": m, "market_prob": k, "edge": m - k, "value": False}
+        for s, m, k in (("home", 0.5, 0.4), ("draw", 0.2, 0.3), ("away", 0.3, 0.3))
+    ]
+    out = calibration.correct("corners_1x2", three, {"_pooled:escanteios": (0.0, 0.0)})
+    assert sum(p["model"] for p in out) == pytest.approx(1.0)
+    assert [p["model"] for p in out] == pytest.approx([0.4, 0.3, 0.3], abs=1e-3)  # peso 0: vale a casa

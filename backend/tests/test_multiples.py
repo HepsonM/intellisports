@@ -43,7 +43,8 @@ def _game(db, n, kickoff, over15=(1.40, 2.9)):
     return match
 
 
-def test_value_legs_close_in_time_frozen_70_minutes_before_and_settled(session_factory):
+def test_value_legs_close_in_time_frozen_70_minutes_before_and_settled(session_factory, monkeypatch):
+    monkeypatch.setattr(multiples, "ACTIVE", tuple(multiples.FAMILIES))  # a mecânica, com gols
     with session_factory() as db:
         games = [_game(db, i, NOW + timedelta(minutes=60 + 30 * i)) for i in range(3)]
         _game(db, 9, NOW + timedelta(hours=6))  # fora da janela de 3 h
@@ -78,7 +79,8 @@ def test_value_legs_close_in_time_frozen_70_minutes_before_and_settled(session_f
         assert row.profit == -1.0 and row.settled_at is not None  # perdeu uma perna: perdeu a múltipla
 
 
-def test_all_legs_won_pays_the_total_odd(session_factory):
+def test_all_legs_won_pays_the_total_odd(session_factory, monkeypatch):
+    monkeypatch.setattr(multiples, "ACTIVE", tuple(multiples.FAMILIES))  # a mecânica, com gols
     with session_factory() as db:
         games = [_game(db, i, NOW + timedelta(minutes=60 + 30 * i)) for i in range(2)]
         multiples.freeze(db, NOW)
@@ -109,3 +111,7 @@ def test_likely_but_badly_priced_combination_is_not_value():
         {"kickoff": "2026-11-29T17:00:00+00:00", "odd": 1.21, "model": 0.82, "market_prob": 0.80},
     ]
     assert multiples.best_combo(legs) is None  # odd 1,44 contra justa 1,54: valor −6%
+
+
+def test_only_corner_multiples_while_the_goal_model_is_rejected():
+    assert multiples.ACTIVE == ("corners",)

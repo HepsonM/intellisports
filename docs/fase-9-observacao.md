@@ -666,3 +666,46 @@ Pressão da Observação), com autorização do usuário para registrar estudos 
   por jogo, teste t pareado unilateral, p < 0,05. Resultado escondido até lá; os pesos do ajuste ficam à mostra.
   Prazo 31/05/2027. Não é independente da pressão v2.
 - Aprovado, os pesos dizem quais sinais antecipam o gol; uma regra contra a odd ao vivo seria outra tentativa.
+
+## 30. Análise das primeiras entradas e calibração v2 (30/11/2026)
+
+**Diário pré-live, 127 entradas liquidadas (28–29/11):** acerto de 55%, contra 51% da casa sem margem e 60%
+previstos pelo modelo. ROI de +7,8% ± 8,6% (indistinguível de zero) e CLV médio de +0,2%. O modelo exagera a
+própria vantagem:
+
+| Diferença modelo × casa | Entradas | Modelo dizia | Acertou |
+|---|---|---|---|
+| 5–8 pts | 71 | 57% | 52% |
+| 8–12 pts | 35 | 63% | 71% |
+| 12–20 pts | 18 | 65% | 28% |
+
+Outros pontos:
+
+- Mais/menos de gols acertou 40% (61% previstos) e as 2 múltiplas de gols perderam.
+- Contra a Pinnacle, as entradas deram −8,9%; contra a Bet365, +19%. Isso é coerente com a Pinnacle ser a referência
+  afiada, mas a amostra é pequena.
+- **Viés do "menos gols":** no registro de previsões, da linha 2,25 para cima, a chance de "mais" do modelo fica
+  1,3 a 3 pontos abaixo da casa em todas as linhas (por exemplo, linha 3: modelo 44,7% contra casa 47,6%; real 58,1%).
+  O modelo de gols tem a cauda direita mais fina que a do mercado: duas Poisson independentes, com a média estimada
+  tomada como certa e sem a incerteza dela. Como o diário exige 5 pontos de diferença, o lado "menos" já sai com 2–3
+  pontos de vantagem embutida, e quase todas as entradas de gols caem nele. É viés do modelo, não leitura do jogo.
+- **Handicap de escanteios:** o lado do mandante ganhou 39% contra 50% previstos, em 46 jogos. A liquidação foi
+  conferida jogo a jogo, sem nenhuma divergência, e a contagem de escanteios bate com a tabela dos jogos. É ruído
+  (1,5 erro-padrão).
+
+**Mudanças (diário, múltiplas e telas; descritivas, fora do N):**
+
+1. **Calibração v2** (`services/calibration.py`, migração 0035, coluna `slope`): chance final =
+   σ(logit(casa) + c + b · (logit(modelo) − logit(casa))), com c e b ajustados por máxima verossimilhança nas
+   previsões já liquidadas. Mercado com 300+ previsões tem c e b próprios; os outros usam o b da família. Primeira
+   medição, em 46 jogos: gols b = 0,00, cartões 0,45, escanteios 0,91. A soma de todas as famílias daria 0,05, com
+   IC 90% de 0 a 0,70, e seria decidida pelos gols, por isso o peso é por família. A v1 (só deslocamento) continua
+   gravada e é a do estudo de CLV 24–48 h, pré-registrado com ela.
+2. **Mercados de gols fora do diário** (`prelive_journal.REJECTED`) e **múltiplas só de escanteios**
+   (`multiples.ACTIVE`): o modelo de gols foi reprovado no histórico (Modelo 4). Continua nas telas e no registro de
+   previsões.
+3. **Resumo por referência** no diário: contra a Pinnacle × sem referência afiada.
+4. **Uma entrada por família por jogo** (a de maior diferença): cartões do mandante, do visitante e handicap de
+   cartões dependem do mesmo árbitro.
+
+As entradas anteriores ficam como foram decididas. Os estudos pré-registrados não mudam.

@@ -589,7 +589,7 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
     para a menor."""
     from intellisports.services import calibration, grid_lines  # tardia: os dois importam este módulo
 
-    shifts = calibration.shifts(db)
+    table = calibration.corrections(db)
     out = []
     games: dict[int, dict[str, Any]] = {}
     for market in MARKETS.values():
@@ -600,7 +600,7 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
                 continue
             books = _book_lines(db, game["match_id"], market)
             rows = ladder(proj.lam, proj.alpha, books.get(game["book"]), market.lines)
-            for pick in calibration.adjust(market.key, picks(rows), shifts.get(market.key, 0.0)):
+            for pick in calibration.correct(market.key, picks(rows), table):
                 if pick["edge"] < min_edge:
                     continue
                 side = "Mais" if pick["side"] == "over" else "Menos"
@@ -618,7 +618,7 @@ def value_board(db: Session, now: datetime, min_edge: float = 0.0) -> list[dict[
                     }
                 )
     for match_id, game in games.items():
-        for pick in grid_lines.board(db, match_id, shifts):
+        for pick in grid_lines.board(db, match_id, table):
             if pick["edge"] < min_edge:
                 continue
             out.append({**pick, "unit": "", "projection": None, **{k: game[k] for k in GAME_FIELDS}})

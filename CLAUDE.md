@@ -821,3 +821,14 @@ Wizard com barra de progresso, progresso salvo por usuário:
   09:13 de Brasília): pressão, chutes no gol, chutes, xG e escanteios dos últimos 10 min contra a base do modelo ao
   vivo v2 (congelada), para o gol de cada time nos 10 min seguintes; logística ajustada uma vez em 150 jogos, teste em
   300 jogos novos (log loss pareado por jogo, p < 0,05). **N de tentativas: 43.** 591 testes no backend.
+- **30/11/2026, análise das primeiras entradas e calibração v2** (`docs/fase-9-observacao.md`, seção 30; migração
+  0035):
+  - **Diário pré-live (127 entradas):** acerto 55% contra 51% da casa e 60% do modelo; ROI +7,8% ± 8,6%; CLV +0,2%.
+    Diferenças de 12–20 pts acertaram 28% (65% previstos): o modelo exagera a vantagem.
+  - **Viés do "menos gols":** acima da linha 2,25, o modelo de gols dá ao "mais" 1,3–3 pts menos que a casa (cauda
+    fina: duas Poisson sem a incerteza da média), então os candidatos caem quase todos no "menos".
+  - **Calibração v2:** chance = σ(logit(casa) + c + b · (logit(modelo) − logit(casa))); b por mercado (300+ previsões)
+    ou por família. Primeira medição: gols 0,00, cartões 0,45, escanteios 0,91. A v1 segue no estudo de CLV 24–48 h.
+  - **Diário:** sem mercados de gols (modelo reprovado), uma entrada por família por jogo, resumo por referência
+    (Pinnacle × casa comum). **Múltiplas:** só escanteios.
+  - Liquidação do handicap de escanteios conferida (46 jogos, sem divergência).
