@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GraduationCap, ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
 import { Suspense, useCallback, useState } from "react";
@@ -607,7 +609,12 @@ function BankrollContent() {
       <PageHeader
         icon={Wallet}
         title="Banca fictícia"
-        summary="Saldo, risco e histórico das apostas no papel. Nenhum dinheiro real."
+        summary="Saldo, risco e histórico das apostas no papel e dos seus palpites. Nenhum dinheiro real."
+        actions={
+          <Link href="/apostas" className="text-primary text-sm hover:underline">
+            Registrar um palpite ou ver sinais ›
+          </Link>
+        }
         about={
           <>
             Apostas no papel, com a odd do momento e sob o Agente de Risco. Nenhum dinheiro real. Lembre: a maioria dos

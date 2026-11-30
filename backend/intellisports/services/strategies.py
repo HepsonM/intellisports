@@ -7,9 +7,13 @@ liquidadas desde o início da temporada. "Zerar" abre uma temporada nova; as ant
 Honestidade embutida:
 - com cerca de 20 estratégias disputando, alguma sempre lidera por sorte no começo. Cada uma traz a margem de erro do
   ROI e um rótulo de confiança; liderar o ranking não gera sinal (isso continua exigindo o critério do estudo);
-- os estudos aparecem com o saldo à mostra por decisão do usuário (anotada como desvio em cada estudo); o tamanho fixo
-  e o critério de aprovação não mudam;
 - as famílias reprovadas no teste histórico (gols e resultado, modelo 4) levam essa marca.
+
+**30/11/2026, Resultados redesenhado (opção A do usuário):** os estudos pré-registrados saíram daqui. O saldo deles à
+mostra (desvio de 28/11, tarde) contradizia a regra registrada de guardar o total até a regra de parada e convidava a
+parar cedo ou reinterpretar; eles ficam em Estudos só com o andamento. Ficam o Diário e as Múltiplas (descritivos),
+sem posição nem ordem por saldo (a ordem é fixa por família; parados no fim), com o acerto contra o esperado pela casa,
+o lucro em unidades com a faixa provável, a meta de amostra e o detalhe por mercado e por referência.
 """
 
 import math
@@ -27,6 +31,9 @@ from intellisports.services import entries
 INITIAL = 1000.0
 STAKE = 10.0  # 1% da banca inicial, fixo: o saldo é a soma direta das entradas
 SMALL_SAMPLE = 50
+TARGET = 300  # amostra para tirar conclusão (a mesma dos estudos)
+FAMILY_ORDER = {"escanteios": 0, "cartoes": 1, "chutes": 2, "gols": 3, "resultado": 4}
+PAUSED_MULTIPLES = {"goals", "wins"}  # sem múltiplas novas desde 30/11 (modelo de gols reprovado)
 # Reprovados no teste histórico (modelo 4, 28/11/2026): os candidatos dessas famílias não têm valor provado.
 FAILED_IN_HISTORY = {"gols", "resultado"}
 FAILED_NOTE = "Reprovado no histórico: o modelo de gols e resultado perdeu para o mercado em 2018–2026 (CLV −5,2%)."
@@ -50,18 +57,38 @@ def new_season(db: Session, now: datetime, note: str | None = None) -> StrategyS
 
 def _confidence(n: int, low: float | None, high: float | None) -> tuple[str, str]:
     if n == 0:
-        return "empty", "sem entradas ainda"
+        return "empty", "Sem anotações encerradas ainda"
     if n < SMALL_SAMPLE or low is None or high is None:
-        return "small", f"amostra pequena ({n} de {SMALL_SAMPLE} para comparar)"
+        return "small", f"Pouca amostra: {n} de {SMALL_SAMPLE} para comparar"
     if low > 0:
-        return "positive", "positivo além da margem de erro"
+        return "positive", "Acima da casa, além da margem de erro"
     if high < 0:
-        return "negative", "negativo além da margem de erro"
-    return "luck", "ainda pode ser sorte (a margem de erro cruza o zero)"
+        return "negative", "Abaixo da casa, além da margem de erro"
+    return "luck", "Ainda pode ser sorte"
 
 
-def _summary(rows: list[tuple[datetime, float, float | None, float | None, float | None]]) -> dict[str, Any]:
-    """rows: (quando, lucro em unidades, odd, chance da casa, CLV)."""
+Row = tuple[datetime, float, float | None, float | None, float | None, str, str]
+
+
+def _breakdown(rows: list[Row], index: int, names: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Por mercado (index 5) ou por referência da odd (index 6): anotações, acertos, esperado pela casa e unidades."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        key = r[index]
+        b = out.setdefault(key, {"key": key, "label": (names or {}).get(key, key), "entries": 0, "wins": 0,
+                                 "expected": 0.0, "units": 0.0})  # fmt: skip
+        b["entries"] += 1
+        b["wins"] += int(r[1] > 0)
+        b["expected"] += r[3] or 0.0
+        b["units"] += r[1]
+    return sorted(
+        ({**b, "expected": round(b["expected"], 1), "units": round(b["units"], 2)} for b in out.values()),
+        key=lambda b: -b["entries"],
+    )
+
+
+def _summary(rows: list[Row]) -> dict[str, Any]:
+    """rows: (quando, lucro em unidades, odd, chance da casa, CLV, mercado, casa da odd)."""
     rows = sorted(rows, key=lambda r: r[0])
     n = len(rows)
     profits = [r[1] for r in rows]
@@ -79,7 +106,15 @@ def _summary(rows: list[tuple[datetime, float, float | None, float | None, float
     clvs = [r[4] for r in rows if r[4] is not None]
     implied = [r[3] for r in rows if r[3] is not None]
     code, label = _confidence(n, low, high)
+    from intellisports.services import prelive_journal  # tardia: o diário importa as linhas
+
+    names = {r[5]: prelive_journal.market_name(r[5]) for r in rows}
     return {
+        "expected_wins": round(sum(implied), 1) if implied else None,
+        "profit_ci_units": [round(low * n, 1), round(high * n, 1)] if low is not None and high is not None else None,
+        "target": TARGET,
+        "by_market": _breakdown(rows, 5, names),
+        "by_reference": _breakdown(rows, 6, {"pinnacle": "Pinnacle (referência afiada)"}),
         "entries": n,
         "wins": sum(1 for p in profits if p > 0),
         "losses": sum(1 for p in profits if p < 0),
@@ -102,6 +137,14 @@ def _summary(rows: list[tuple[datetime, float, float | None, float | None, float
 def seasons(db: Session) -> list[StrategySeason]:
     current_season(db)
     return list(db.scalars(select(StrategySeason).order_by(StrategySeason.id)))
+
+
+def _journal_href(family: str) -> str:
+    return f"/entradas?aba=todas&tipo=journal&familia={family}&periodo=tudo"
+
+
+def _multiple_href() -> str:
+    return "/entradas?aba=todas&tipo=multiple&periodo=tudo"
 
 
 def ranking(
@@ -133,50 +176,41 @@ def ranking(
 
     listing = entries.listing(db, user_id)["entries"]
     for e in listing:
-        if e["origin"] not in ("study", "journal") or e["status"] != "settled" or e["profit"] is None:
+        # Estudos pré-registrados ficam fora (o total deles só abre na regra de parada; ver o cabeçalho).
+        if e["origin"] != "journal" or e["status"] != "settled" or e["profit"] is None:
             continue
-        if e["origin"] == "study" and e.get("descriptive"):
-            continue  # mercado só descritivo dentro de um estudo (ex.: escanteios no estudo dos cartões)
         when = datetime.fromisoformat(e["decided_at"] or e["kickoff"])
         if not start <= when < end:
             continue
-        family = family_of(e["market"])
-        if e["origin"] == "study":
-            g = group(
-                f"study:{e['study_key']}", e["study_name"] or e["study_key"], "study", family,
-                f"/entradas?origem=study&estudo={e['study_key']}&periodo=tudo",
-            )  # fmt: skip
-            if g["family"] != family:
-                g["family"], g["family_label"] = None, "Várias"
-        else:
-            fam = family or "gols"
-            g = group(
-                f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam,
-                "/entradas?origem=journal&periodo=tudo",
-            )  # fmt: skip
-        g["rows"].append((when, float(e["profit"]), e.get("odd"), e.get("market_prob"), e.get("clv")))
+        fam = family_of(e["market"]) or "gols"
+        g = group(f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam, _journal_href(fam))
+        g["rows"].append((when, float(e["profit"]), e.get("odd"), e.get("market_prob"), e.get("clv"),
+                          e.get("market") or "", e.get("book") or ""))  # fmt: skip
 
     for row in db.scalars(select(MultipleEntry).where(MultipleEntry.profit.is_not(None))):
         when = as_utc(row.decided_at)
         if not start <= when < end:
             continue
         fam = MULTIPLE_FAMILY.get(row.family, "gols")
-        g = group(f"multiple:{row.family}", f"Múltiplas · {FAMILIES[fam]}", "multiple", fam, "/multiplas")
-        g["rows"].append((when, float(row.profit or 0.0), row.odd, row.market_prob, None))
+        g = group(f"multiple:{row.family}", f"Múltiplas · {FAMILIES[fam]}", "multiple", fam, _multiple_href())
+        g["rows"].append((when, float(row.profit or 0.0), row.odd, row.market_prob, None, "multiple", "múltipla"))
 
     # Estratégias ainda sem entradas liquidadas também aparecem (com saldo inicial), para a disputa ficar completa.
     for fam in ("resultado", "gols", "escanteios", "cartoes"):
-        group(f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam, "/entradas?origem=journal&periodo=tudo")
+        group(f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam, _journal_href(fam))
     for key, fam in MULTIPLE_FAMILY.items():
-        group(f"multiple:{key}", f"Múltiplas · {FAMILIES[fam]}", "multiple", fam, "/multiplas")
+        group(f"multiple:{key}", f"Múltiplas · {FAMILIES[fam]}", "multiple", fam, _multiple_href())
 
     out = []
     for g in groups.values():
         rows = g.pop("rows")
-        out.append({**g, **_summary(rows)})
-    out.sort(key=lambda s: (-(s["entries"] > 0), -s["bankroll"], -s["entries"]))
-    for position, s in enumerate(out, start=1):
-        s["position"] = position
+        paused = (g["kind"] == "journal" and g["family"] in FAILED_IN_HISTORY) or (
+            g["kind"] == "multiple" and g["key"].split(":", 1)[1] in PAUSED_MULTIPLES
+        )
+        out.append({**g, **_summary(rows), "paused": paused,
+                    "paused_reason": "parado: modelo de gols reprovado" if paused else None})  # fmt: skip
+    # Ordem fixa (nunca pelo saldo): ativas antes, depois a família; liderar seria sorte com amostra pequena.
+    out.sort(key=lambda s: (s["paused"], FAMILY_ORDER.get(s["family"] or "", 9), s["kind"] != "journal"))
     return {
         "season": {
             "id": season.id,

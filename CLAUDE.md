@@ -863,3 +863,13 @@ Wizard com barra de progresso, progresso salvo por usuário:
   lista na língua da Hoje (chances e frase de pressão), painel com a chance agora no topo e 3 abas (Resumo,
   Estatísticas, Escalação). Saíram "Domínio", selos, alertas e "Mais pressão agora". As odds ao vivo da casa saíram do
   Ao vivo: só na página do jogo, depois do apito.
+- **30/11/2026, Resultados redesenhado e estudos de volta à regra registrada** (`docs/fase-9-observacao.md`, seção
+  37; opção A do usuário):
+  - **Estudos:** o saldo deles saiu do ranking (o desvio de 28/11 à tarde revelava o total, que só abre na regra de
+    parada). Ficam em Estudos só com o andamento.
+  - **Resultados em 3 abas:**
+    - Resumo: cartões do Diário e das Múltiplas por família, sem posição nem ordem por saldo, com veredito, acerto
+      contra o esperado pela casa, unidades com faixa e amostra até 300, e detalhe por estratégia;
+    - Anotações;
+    - Banca e palpites.
+  - `/ranking` redireciona para o Resumo; a calibração foi para Estudos.

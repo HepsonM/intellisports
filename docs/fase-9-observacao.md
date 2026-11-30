@@ -871,3 +871,33 @@ Feita a partir da análise de UX e de produto, com a opção A do usuário: as o
 - a lista pode ser ordenada por **pressão agora, chutes, chutes no gol ou escanteios** (os jogos ao vivo primeiro,
   com o par de números na linha), além de campeonato e horário. Ordenar por números só organiza a lista, não indica
   onde apostar.
+
+## 37. Resultados redesenhado e estudos de volta à regra registrada (30/11/2026)
+
+Feito a partir da análise de UX e de produto e estatística, com a opção A do usuário.
+
+**O conflito encontrado:** a regra das 11:00 de 28/11 era guardar o total dos estudos até a regra de parada. À tarde,
+os estudos entraram no ranking com o saldo à mostra, e isso revelava o total. Ver o saldo parcial convida a parar
+cedo ou a reinterpretar o estudo. **Decisão (30/11): voltar à regra registrada.** Os estudos saíram do ranking e
+aparecem só em Estudos, com o andamento. O desvio de 28/11 (tarde) fica encerrado.
+
+**Resultados, de 6 abas para 3:**
+
+- **Resumo** (`/resultados`): um cartão por estratégia descritiva (Diário e Múltiplas por família), sem posição e
+  sem ordem por saldo. A ordem é fixa por família, e as paradas (modelo de gols reprovado) ficam recolhidas no fim.
+  Cada cartão traz:
+  - o veredito ("Pouca amostra", "Ainda pode ser sorte", "Acima/Abaixo da casa, além da margem de erro"); só os dois
+    últimos ganham cor;
+  - "acertou X de N, a casa esperava Y";
+  - o lucro em unidades com a faixa provável;
+  - a barra da amostra até 300.
+- **Detalhe da estratégia** (`/resultados/estrategia?k=`):
+  - o gráfico de unidades acumuladas;
+  - "o que deu certo e errado" por mercado, com o aviso de que escolher depois exige estudo novo;
+  - em "Ver detalhes": CLV, retorno com faixa, odd média, maior queda e Pinnacle × outras casas.
+- **Anotações** (`/entradas`): a lista de cada anotação. Os links das estratégias agora filtram a família.
+- **Banca e palpites** (`/banca`), com link para registrar um palpite ou ver sinais (`/apostas`).
+- **Destinos das telas antigas:** `/ranking` redireciona para o Resumo. A calibração do modelo (`/diario-pre`) foi
+  para Estudos › Calibração do modelo.
+- **API** (`services/strategies.py`): por estratégia, `expected_wins`, `profit_ci_units`, `target`, `by_market`,
+  `by_reference`, `paused` e o texto do veredito. Os estudos ficam fora.

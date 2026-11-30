@@ -41,10 +41,13 @@ def test_ranking_sums_settled_entries_with_flat_stake(session_factory, monkeypat
         assert cards["entries"] == 3 and cards["bankroll"] == pytest.approx(1000 + 10 * 0.8)
         assert cards["confidence"] == "small" and cards["roi_ci"] is not None
         assert by_key["journal:gols"]["note"] and by_key["journal:gols"]["bankroll"] == 990
-        assert by_key["study:line_value_shots_on_v1"]["bankroll"] == 1010
+        assert not any(k.startswith("study:") for k in by_key)  # estudos: total só na regra de parada (opção A)
         assert by_key["multiple:corners"]["bankroll"] == 1015 and by_key["multiple:corners"]["note"] is None
         assert by_key["journal:resultado"]["entries"] == 0  # aparece mesmo sem entradas
-        assert view["strategies"][0]["key"] == "multiple:corners"  # maior saldo primeiro
+        keys = [x["key"] for x in view["strategies"]]
+        assert keys.index("journal:escanteios") < keys.index("journal:cartoes")  # ordem fixa por família, não saldo
+        assert view["strategies"][-1]["paused"]  # paradas (modelo de gols reprovado) no fim
+        assert "position" not in view["strategies"][0]
         strategies.new_season(db, NOW + timedelta(hours=1), "teste")
         after = strategies.ranking(db, uuid.uuid4(), NOW + timedelta(hours=1))
         assert all(s["entries"] == 0 for s in after["strategies"])
