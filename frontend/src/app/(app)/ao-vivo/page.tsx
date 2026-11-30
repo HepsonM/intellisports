@@ -59,8 +59,12 @@ function LivePageContent() {
   const firstLive = board.data?.rows.find((r) => r.status === "live");
   // Tela larga: lista e jogo lado a lado (sem escolha, abre o primeiro ao vivo). Celular e tablet: o jogo abre num
   // painel em tela cheia só quando escolhido.
+  // O acompanhamento antigo (um jogo por vez) só conta se o jogo estiver mesmo ao vivo no quadro: em 29/11 um
+  // acompanhamento esquecido como ativo fazia a tela abrir um jogo de ontem ao lado da lista de hoje.
+  const trackedLive = board.data?.rows.find((r) => r.status === "live" && r.match_id === current?.match_id);
   const shown =
-    chosen ?? (wide ? ((current?.status === "active" ? current.match_id : null) ?? firstLive?.match_id ?? null) : null);
+    chosen ??
+    (wide ? ((current?.status === "active" ? trackedLive?.match_id : null) ?? firstLive?.match_id ?? null) : null);
   // Plano grátis: jogos sem coleta automática ainda precisam do botão "Acompanhar" (um por vez).
   const manual = data?.matches.filter((m) => !m.auto_source) ?? [];
   const select = (matchId: number) => router.replace(`/ao-vivo?jogo=${matchId}`, { scroll: false });

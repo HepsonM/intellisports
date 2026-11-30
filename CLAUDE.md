@@ -849,3 +849,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   vivo, Resultados, Estudos, Futebol) com abas no topo; Ajuda e Sistema em ícones no cabeçalho. Anotações de cada
   jogo agrupadas (Diário, Múltipla, Estudos recolhidos, com o nome do estudo), nome dos times no lugar de
   mandante e visitante, e aviso fixo de que nada é recomendação. Nenhum endereço de tela mudou.
+- **30/11/2026, coletor travado em 29/11 e vigia** (`workers/live.py`; `docs/fase-9-observacao.md`, seção 34): sem
+  fotos das 12:44 às 15:18 de Brasília de 29/11 (provável espera por bloqueio do banco durante a importação dos
+  eventos). Sete jogos perderam o fim, e a tela Ao vivo abria um jogo de ontem. Agora há limite de 2 min para
+  bloqueio, um vigia que reinicia o coletor quando uma volta passa de 20 min, aviso "Coleta parada desde …" ao
+  reiniciar e encerramento automático de acompanhamentos esquecidos. 604 testes no backend.

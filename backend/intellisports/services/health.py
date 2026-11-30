@@ -208,8 +208,33 @@ def forecast(db: Session, items: list[dict[str, Any]], now: datetime) -> list[di
     return out
 
 
+TRACK_STALE = timedelta(hours=3)
+
+
+def close_stale_tracks(db: Session, now: datetime) -> int:
+    """Acompanhamentos (um jogo por vez) esquecidos como ativos: jogo encerrado no calendário, ou sem foto há 3 h.
+    Em 29/11, com o coletor travado, 7 ficaram "ativos" e a tela Ao vivo abria um jogo de ontem."""
+    from intellisports.models import LiveTrack, Match
+
+    closed = 0
+    for track in db.scalars(select(LiveTrack).where(LiveTrack.status == "active")):
+        match = db.get(Match, track.match_id)
+        last = db.scalar(select(func.max(LiveSnapshot.captured_at)).where(LiveSnapshot.match_id == track.match_id))
+        seen = as_utc(last) if last is not None else as_utc(track.started_at)
+        if match is not None and match.status == "finished":
+            track.status, track.ended_at = "finished", now
+        elif now - seen > TRACK_STALE:
+            track.status, track.ended_at, track.last_error = "error", now, "sem fotos há 3 h"
+        else:
+            continue
+        closed += 1
+    return closed
+
+
 def run(db: Session, now: datetime) -> str:
-    """Tarefa a cada 10 min: avisa os problemas novos e grava o andamento do dia dos estudos (uma vez por dia)."""
+    """Tarefa a cada 10 min: avisa os problemas novos, encerra acompanhamentos esquecidos e grava o andamento do dia
+    dos estudos (uma vez por dia)."""
+    closed = close_stale_tracks(db, now)
     problems = [p for p in check(db, now) if p["key"] != "collector"]
     sent = sum(alert(db, p, now) for p in problems)
     today = now.astimezone(BRASILIA).date()
@@ -217,6 +242,7 @@ def run(db: Session, now: datetime) -> str:
     if db.scalar(select(func.count()).select_from(StudyProgress).where(StudyProgress.day == today)) == 0:
         saved = snapshot(db, _progress_items(db, now), today)
     db.commit()
-    return f"{len(problems)} problemas, {sent} avisos novos" + (
-        f"; andamento de {saved} estudos gravado" if saved else ""
-    )
+    out = f"{len(problems)} problemas, {sent} avisos novos"
+    if closed:
+        out += f"; {closed} acompanhamentos esquecidos encerrados"
+    return out + (f"; andamento de {saved} estudos gravado" if saved else "")

@@ -100,3 +100,54 @@ def test_forecast_uses_recent_pace_and_flags_a_missed_deadline(session_factory):
         assert health.snapshot(db, items, today) == 3
         assert health.snapshot(db, items, today) == 0  # uma vez por dia
         assert isinstance(today, date)
+
+
+def test_forgotten_tracks_are_closed(session_factory):
+    from intellisports.models import LiveTrack
+
+    with session_factory() as db:
+        _user(db)
+        user = db.query(User).first()
+        home, away = Team(country="Italy", name="Sassuolo"), Team(country="Italy", name="Napoli")
+        other = Team(country="Italy", name="Roma")
+        db.add_all([home, away, other])
+        db.flush()
+        done = Match(league="SERIE_A", season="2026/27", kickoff_utc=NOW - timedelta(days=1), home_team_id=home.id,
+                     away_team_id=away.id, status="finished", source="api_football")  # fmt: skip
+        silent = Match(league="SERIE_A", season="2026/27", kickoff_utc=NOW - timedelta(hours=5), home_team_id=other.id,
+                       away_team_id=away.id, status="live", source="api_football")  # fmt: skip
+        fresh = Match(league="SERIE_A", season="2026/27", kickoff_utc=NOW - timedelta(minutes=30),
+                      home_team_id=other.id, away_team_id=home.id, status="live", source="api_football")  # fmt: skip
+        db.add_all([done, silent, fresh])
+        db.flush()
+        for m, started in ((done, NOW - timedelta(days=1)), (silent, NOW - timedelta(hours=5)),
+                           (fresh, NOW - timedelta(minutes=30))):  # fmt: skip
+            db.add(LiveTrack(user_id=user.id, match_id=m.id, started_at=started, status="active"))
+        db.add(LiveSnapshot(match_id=fresh.id, captured_at=NOW - timedelta(minutes=1), status="1H", minute=29,
+                            extra=None, home_goals=0, away_goals=0, stats={}, source="api_football"))  # fmt: skip
+        db.commit()
+        assert health.close_stale_tracks(db, NOW) == 2
+        status = {t.match_id: t.status for t in db.query(LiveTrack)}
+        assert status == {done.id: "finished", silent.id: "error", fresh.id: "active"}
+
+
+def test_worker_reports_a_collection_gap_on_start(session_factory):
+    from intellisports.workers import live as worker
+
+    with session_factory() as db:
+        _user(db)
+        db.add(JobRun(name="calendar", last_run_at=NOW - timedelta(hours=2, minutes=34), ok=True, detail="",
+                      failures=0))  # fmt: skip
+        db.commit()
+        assert worker.report_gap(db, NOW) is True
+        assert "Coleta parada desde" in db.query(Notification).one().title
+        assert worker.report_gap(db, NOW + timedelta(minutes=1)) is False  # não repete em 6 h
+
+
+def test_heartbeat_goes_stale():
+    from intellisports.workers.live import Heartbeat
+
+    heart = Heartbeat()
+    assert not heart.stale(timedelta(minutes=20))
+    heart.at -= 21 * 60
+    assert heart.stale(timedelta(minutes=20))

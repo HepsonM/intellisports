@@ -782,3 +782,26 @@ frase explicando o que ele é. O grupo de estudos começa recolhido e mostra o n
 mercados de um time só trazem o nome do time ("Escanteios (Atalanta): Menos de 4,5"), e o handicap e o resultado
 também (`entryText` em `lib/games.ts`, usado também em Resultados › Entradas e na página do jogo). No topo de Hoje,
 fica fixo: "Nenhum modelo provou vantagem sobre a casa até agora. Nada aqui é recomendação."
+
+## 34. Coletor travado em 29/11 e vigia (30/11/2026)
+
+**O que aconteceu:** em 29/11, o coletor parou de registrar às 12:44 de Brasília e só voltou às 15:18, quando foi
+reiniciado. Não houve erro nem queda: o processo ficou parado no meio de uma volta do laço. A explicação mais
+provável é a espera por um bloqueio do banco durante a importação grande dos eventos históricos, que rodava na
+mesma hora. Sete jogos perderam o fim (Serie A e Bundesliga das 11:00 e 11:30). Os acompanhamentos deles ficaram
+"ativos", e a tela Ao vivo abria o Sassuolo × Napoli de ontem ao lado da lista de hoje (relatado pelo usuário em
+30/11).
+
+**Efeito nos estudos:** os gols e as fotos depois das 12:44 desses jogos não existem no banco. Os estudos usam só o
+que foi gravado, então esses trechos simplesmente não entram. Não há viés de escolha, só amostra menor.
+
+**Correções:**
+
+- espera por bloqueio no banco limitada a 2 min no coletor (`lock_timeout`): a consulta falha e o laço segue;
+- **vigia:** se uma volta do laço passar de 20 min, o processo se encerra e o Docker o reinicia;
+- ao iniciar, se a última tarefa tem mais de 30 min, o coletor avisa no sininho: "Coleta parada desde …";
+- a tarefa `health` encerra os acompanhamentos esquecidos (jogo encerrado, ou sem foto há 3 h);
+- a tela Ao vivo só abre o jogo do acompanhamento antigo se ele estiver mesmo ao vivo no quadro.
+
+**Lição:** importações grandes (eventos, histórico) devem rodar com o coletor protegido. O limite de bloqueio e o
+vigia fazem isso agora.
