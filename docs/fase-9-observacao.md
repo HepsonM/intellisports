@@ -709,3 +709,28 @@ Outros pontos:
    cartões dependem do mesmo árbitro.
 
 As entradas anteriores ficam como foram decididas. Os estudos pré-registrados não mudam.
+
+## 31. Modelo 5: gols por time com dispersão (30/11/2026)
+
+**Pré-registrado** (`trials/modelo_5_gols_com_dispersao.json`; N = 44). É o Modelo 4 mais a dispersão de cada lado
+(método dos momentos nos resíduos de treino) e um fator comum dos dois times, para testar se a cauda fina explicava
+o viés do "menos gols" (seção 30).
+
+**Reprovado:**
+
+- 1.237 apostas, ROI −8,1% (IC −14,8% a −1,3%);
+- CLV −4,9% contra a Pinnacle (p = 1,0);
+- banca quebrada (queda de 99,7%).
+
+**A hipótese da cauda também caiu:**
+
+- A dispersão estimada foi **α = 0 nos dois lados**: os gols de cada time, dadas as variáveis, não variam mais que uma
+  Poisson.
+- O fator comum é pequeno (σ = −0,11).
+- O log loss do mais/menos 2,5 ficou igual ao do Modelo 4 (0,6739 contra 0,6738), e o mercado segue melhor (0,6707).
+
+**Conclusão:** o viés do "menos" não vem da forma da distribuição. A explicação que sobra é a informação: as médias do
+modelo variam menos de jogo para jogo que as do mercado. Nos jogos de muitos gols, ele fica abaixo da casa, e o corte
+de 5 pontos pega quase só esses casos. Corrigir isso exige informação nova (escalações, ritmo), não outra
+distribuição. Os mercados de gols continuam fora do diário e das múltiplas; a calibração v2 (b = 0 em gols) já faz as
+telas seguirem a casa.

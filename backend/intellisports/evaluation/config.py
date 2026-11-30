@@ -36,7 +36,7 @@ MODEL_PARAMS: dict[str, set[str]] = {
     "dixon_coles": {"xi", "window_days", "ridge"},
     "table_context": {"side"},
     "meta_logit": {"C", "refit_every", "min_train"},
-    "team_goals": set(),
+    "team_goals": {"dispersion"},
     "sharp_reference": set(),
     "conditions": set(CONDITION_PARAMS),
     "lineup_absences": {"min_gap"},
@@ -172,7 +172,7 @@ def build_model(spec: ModelSpec, method: DevigMethod) -> Model:
     if spec.name == "team_goals":
         from intellisports.forecasting.team_goals import TeamGoalsModel  # tardia: usa o Avaliador
 
-        return TeamGoalsModel()
+        return TeamGoalsModel(**spec.params)
     params = {"method": method, **spec.params}
     if spec.name == "market":
         return MarketModel(**params)

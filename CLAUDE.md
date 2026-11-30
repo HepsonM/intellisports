@@ -832,3 +832,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Diário:** sem mercados de gols (modelo reprovado), uma entrada por família por jogo, resumo por referência
     (Pinnacle × casa comum). **Múltiplas:** só escanteios.
   - Liquidação do handicap de escanteios conferida (46 jogos, sem divergência).
+- **30/11/2026, Modelo 5 (gols por time com dispersão) reprovado** (`docs/fase-9-observacao.md`, seção 31): 1.237
+  apostas, ROI −8,1%, CLV −4,9%, banca quebrada. A dispersão estimada foi α = 0 e o log loss do mais/menos ficou igual
+  ao do Modelo 4: o viés do "menos" não vem da cauda, e sim de médias que variam menos que as do mercado. Gols
+  continuam fora do diário e das múltiplas. **N de tentativas: 44.**

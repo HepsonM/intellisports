@@ -9,6 +9,12 @@ A previsão é a matriz de placares de duas Poisson (gols do mandante e do visit
 tela, conferido em `scripts/diagnose_totals.py`), de onde o Avaliador tira 1X2, mais/menos e handicap asiático.
 Força relativa e jogo aberto vêm das odds de pré-fechamento (média das casas, sem margem), as mesmas que a regra de
 aposta vê na hora da decisão.
+
+**Com `dispersion=True` (Modelo 6, 30/11/2026):** a média de gols de cada time é estimada, não conhecida; a incerteza
+dela engorda a cauda (placares altos mais frequentes que duas Poisson preveem). Em cada reajuste, só com os jogos de
+treino: a dispersão de cada lado pelo método dos momentos (Var = μ + α·μ², α = Σ[(y − μ)² − μ] ÷ Σμ², entre 0 e
+0,5) e o fator comum dos dois times (jogo aberto: os dois marcam mais juntos) pela covariância dos resíduos do mesmo
+jogo (c = Σ e_m·e_v ÷ Σ μ_m·μ_v; σ = −√ln(1 + c) quando c > 0, como em `grid_markets.matrix`).
 """
 
 from collections import defaultdict, deque
@@ -23,6 +29,7 @@ from intellisports.forecasting import grid_markets, team_counts
 
 REFIT_EVERY = timedelta(days=28)
 MIN_TRAIN = 600  # linhas por lado antes da primeira previsão
+MAX_ALPHA = 0.5
 GRID_SIZE = 11
 
 
@@ -99,7 +106,10 @@ def _aux(stats: dict[str, float | None], side: str) -> int | None:
 class TeamGoalsModel:
     """Prevê com o estado de antes do jogo; aprende com o resultado; reajusta a regressão a cada 28 dias."""
 
-    def __init__(self) -> None:
+    def __init__(self, dispersion: bool = False) -> None:
+        self.dispersion = dispersion
+        self.alpha: dict[str, float] = {"home": 0.0, "away": 0.0}
+        self.sigma = 0.0
         self.state = OnlineState()
         self.pending: dict[int, dict[str, dict[str, float]] | None] = {}
         self.rows: dict[str, list[list[float]]] = {"home": [], "away": []}
@@ -118,7 +128,21 @@ class TeamGoalsModel:
             self.models[side] = PoissonRegressor(alpha=1e-4, max_iter=800).fit(
                 np.array(self.rows[side]), np.array(self.targets[side])
             )
+        if self.dispersion:
+            self._fit_dispersion()
         self.fitted_at = moment
+
+    def _fit_dispersion(self) -> None:
+        """α de cada lado e o fator comum, pelos momentos dos resíduos no treino (linhas do mesmo jogo alinhadas)."""
+        mu = {s: self.models[s].predict(np.array(self.rows[s])) for s in team_counts.SIDES}
+        y = {s: np.array(self.targets[s]) for s in team_counts.SIDES}
+        for s in team_counts.SIDES:
+            alpha = float(np.sum((y[s] - mu[s]) ** 2 - mu[s]) / np.sum(mu[s] ** 2))
+            self.alpha[s] = min(max(alpha, 0.0), MAX_ALPHA)
+        n = min(len(y["home"]), len(y["away"]))
+        cov = float(np.sum((y["home"][:n] - mu["home"][:n]) * (y["away"][:n] - mu["away"][:n])))
+        c = cov / float(np.sum(mu["home"][:n] * mu["away"][:n]))
+        self.sigma = -float(np.sqrt(np.log1p(c))) if c > 0 else 0.0
 
     def predict(self, match: MatchInfo) -> Forecast | None:
         feats = self.state.features(match.league, match.home_team_id, match.away_team_id, _market_features(match))
@@ -130,7 +154,9 @@ class TeamGoalsModel:
             side: float(self.models[side].predict(np.array([[feats[side][f] for f in team_counts.FEATURES]]))[0])
             for side in team_counts.SIDES
         }
-        grid = grid_markets.matrix(lam["home"], 0.0, lam["away"], 0.0, 0.0, GRID_SIZE)
+        grid = grid_markets.matrix(
+            lam["home"], self.alpha["home"], lam["away"], self.alpha["away"], self.sigma, GRID_SIZE
+        )
         return Forecast(score_matrix=grid)
 
     def update(self, result: MatchResult) -> None:
@@ -153,7 +179,13 @@ class TeamGoalsModel:
         )
 
     def describe(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             side: dict(zip(team_counts.FEATURES, (round(float(c), 4) for c in model.coef_), strict=True))
             for side, model in self.models.items()
         }
+        if self.dispersion:
+            out["dispersion"] = {
+                "alpha": {k: round(v, 4) for k, v in self.alpha.items()},
+                "sigma": round(self.sigma, 4),
+            }
+        return out
