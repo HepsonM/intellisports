@@ -1,6 +1,8 @@
 import {
   BadgePercent,
+  Bell,
   BookOpen,
+  CircleHelp,
   ClipboardCheck,
   ClipboardList,
   Compass,
@@ -8,14 +10,15 @@ import {
   FlaskConical,
   GraduationCap,
   History,
-  KeyRound,
-  Medal,
   House,
+  KeyRound,
+  Layers,
   ListChecks,
-  Bell,
+  Medal,
   Newspaper,
   NotebookPen,
   Radio,
+  Settings,
   Shield,
   ShieldCheck,
   ShieldHalf,
@@ -33,61 +36,104 @@ export type NavItem = {
   badge?: "live";
 };
 
+/** Uma seção do menu: um item na barra lateral e, dentro dela, as telas em abas no topo. */
+export type Section = NavItem & {
+  key: string;
+  about: string;
+  pages: NavItem[];
+  hidden?: string[]; // telas da seção abertas só por links (sem aba), para a seção ficar marcada
+};
+
 export type NavGroup = { title: string; items: NavItem[] };
 
-/** Telas agrupadas: a barra lateral mostra os grupos; a barra inferior do celular, as principais. */
-export const NAV_GROUPS: NavGroup[] = [
+/** Os 5 itens do menu (decisão do usuário em 30/11/2026: antes eram 22 telas em 7 grupos). */
+export const SECTIONS: Section[] = [
   {
-    title: "Hoje",
-    items: [
-      { href: "/", label: "Início", icon: House },
-      { href: "/ao-vivo", label: "Ao vivo", icon: Radio, badge: "live" },
-    ],
+    key: "hoje",
+    href: "/",
+    label: "Hoje",
+    icon: House,
+    about: "Os jogos de hoje, o que o sistema anotou em cada um e se a coleta está bem.",
+    pages: [{ href: "/", label: "Hoje", icon: House }],
+    hidden: ["/jogo"],
   },
   {
-    title: "Minhas entradas",
-    items: [
+    key: "aovivo",
+    href: "/ao-vivo",
+    label: "Ao vivo",
+    icon: Radio,
+    badge: "live",
+    about: "Os jogos rolando: placar, pressão, chances minuto a minuto e estatísticas.",
+    pages: [{ href: "/ao-vivo", label: "Jogos ao vivo", icon: Radio }],
+  },
+  {
+    key: "resultados",
+    href: "/entradas",
+    label: "Resultados",
+    icon: ListChecks,
+    about: "Como as anotações estão indo: entradas, diário, múltiplas, ranking e banca.",
+    pages: [
       { href: "/entradas", label: "Entradas", icon: ListChecks },
+      { href: "/diario-pre", label: "Diário pré-live", short: "Diário", icon: ClipboardList },
+      { href: "/multiplas", label: "Múltiplas", icon: Layers },
+      { href: "/ranking", label: "Ranking", icon: Medal },
       { href: "/banca", label: "Banca", icon: Wallet },
       { href: "/apostas", label: "Sinais e palpites", short: "Sinais", icon: Signal },
     ],
   },
   {
-    title: "Mercados",
-    items: [{ href: "/mercados", label: "Mercados", icon: BadgePercent }],
-  },
-  {
-    title: "Provas",
-    items: [
-      { href: "/estudos", label: "Estudos", icon: FlaskConical },
-      { href: "/ranking", label: "Ranking das estratégias", short: "Ranking", icon: Medal },
-      { href: "/diario-pre", label: "Diário pré-live", short: "Diário", icon: ClipboardList },
-      { href: "/maquina-do-tempo", label: "Máquina do tempo", short: "Máquina", icon: History },
+    key: "estudos",
+    href: "/estudos",
+    label: "Estudos",
+    icon: FlaskConical,
+    about: "O que está sendo provado agora e o que já foi testado e reprovado.",
+    pages: [
+      { href: "/estudos", label: "Em andamento", icon: FlaskConical },
       { href: "/avaliacao", label: "Testes históricos", short: "Testes", icon: ClipboardCheck },
+      { href: "/maquina-do-tempo", label: "Máquina do tempo", short: "Máquina", icon: History },
       { href: "/diario", label: "Regras ao vivo (arquivo)", short: "Regras", icon: NotebookPen },
     ],
+    hidden: ["/observacao"],
   },
   {
-    title: "Futebol",
-    items: [
+    key: "futebol",
+    href: "/competicoes",
+    label: "Futebol",
+    icon: Trophy,
+    about: "Consulta: competições, clubes, jogadores, mercados e notícias.",
+    pages: [
       { href: "/competicoes", label: "Competições", icon: Trophy },
       { href: "/clubes", label: "Clubes", icon: Shield },
       { href: "/jogadores", label: "Jogadores", icon: Users },
+      { href: "/mercados", label: "Mercados", icon: BadgePercent },
       { href: "/noticias", label: "Notícias", icon: Newspaper },
     ],
+    hidden: ["/linhas", "/odds-de-valor", "/frequencias"],
   },
+];
+
+/** Fora do menu principal: ícones de ajuda e de sistema no topo. */
+export const UTILITY: Section[] = [
   {
-    title: "Aprender",
-    items: [
-      { href: "/onboarding", label: "Começando do zero", icon: GraduationCap },
+    key: "ajuda",
+    href: "/como-funciona",
+    label: "Ajuda",
+    icon: CircleHelp,
+    about: "Como o sistema funciona, o curso do zero, o glossário e o jogo responsável.",
+    pages: [
       { href: "/como-funciona", label: "Como funciona", icon: Compass },
+      { href: "/onboarding", label: "Começando do zero", icon: GraduationCap },
       { href: "/aprendizado", label: "Glossário", icon: BookOpen },
       { href: "/jogo-responsavel", label: "Jogo responsável", icon: ShieldHalf },
     ],
   },
   {
-    title: "Sistema",
-    items: [
+    key: "sistema",
+    href: "/dados",
+    label: "Sistema",
+    icon: Settings,
+    about: "Dados e coleta, conexões com as fontes, notificações e segurança.",
+    pages: [
       { href: "/dados", label: "Dados e coleta", short: "Dados", icon: Database },
       { href: "/configuracoes/conexoes", label: "Conexões", icon: KeyRound },
       { href: "/configuracoes/notificacoes", label: "Notificações", icon: Bell },
@@ -96,8 +142,11 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-/** As quatro da barra inferior do celular (a quinta é "Mais"): as tarefas mais frequentes. */
-export const MOBILE_PRIMARY = ["/", "/ao-vivo", "/entradas", "/banca"];
+/** Todas as telas em grupos (busca Ctrl+K e "Como funciona"). */
+export const NAV_GROUPS: NavGroup[] = [...SECTIONS, ...UTILITY].map((s) => ({ title: s.label, items: s.pages }));
+
+/** As quatro seções da barra inferior do celular (a quinta é "Mais": Futebol, Ajuda, Sistema e aparência). */
+export const MOBILE_PRIMARY = ["hoje", "aovivo", "resultados", "estudos"];
 
 export const ALL_NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
@@ -105,10 +154,25 @@ export function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-// Telas fora do menu (abertas por links), só para o título no topo.
+/** A seção da tela aberta (pelas abas e pelas telas só de link). */
+export function currentSection(pathname: string): Section | undefined {
+  const all = [...SECTIONS, ...UTILITY];
+  let best: { section: Section; length: number } | undefined;
+  for (const section of all) {
+    for (const href of [...section.pages.map((p) => p.href), ...(section.hidden ?? [])]) {
+      if (isActive(pathname, href) && (!best || href.length > best.length)) best = { section, length: href.length };
+    }
+  }
+  return best?.section;
+}
+
+// Telas fora das abas (abertas por links), só para o título no topo.
 const HIDDEN: NavItem[] = [
   { href: "/jogo", label: "Jogo", icon: Radio },
-  { href: "/observacao", label: "Estudos · regra e registro", icon: FlaskConical },
+  { href: "/observacao", label: "Regra e registro do estudo", icon: FlaskConical },
+  { href: "/linhas", label: "Linhas", icon: BadgePercent },
+  { href: "/odds-de-valor", label: "Odds de valor", icon: BadgePercent },
+  { href: "/frequencias", label: "Frequências", icon: BadgePercent },
 ];
 
 export function currentItem(pathname: string): NavItem | undefined {

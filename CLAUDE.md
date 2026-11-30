@@ -845,3 +845,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Prazos:** andamento diário de cada estudo (`study_progress`), ritmo recente e data prevista em Estudos.
     Primeira leitura: pressão v2 ~10/12; os estudos de 300 entradas entre 18/12 e 12/01; todos dentro do prazo.
   - 601 testes no backend.
+- **30/11/2026, menu simplificado** (pedido do usuário; `docs/fase-9-observacao.md`, seção 33): 5 seções (Hoje, Ao
+  vivo, Resultados, Estudos, Futebol) com abas no topo; Ajuda e Sistema em ícones no cabeçalho. Anotações de cada
+  jogo agrupadas (Diário, Múltipla, Estudos recolhidos, com o nome do estudo), nome dos times no lugar de
+  mandante e visitante, e aviso fixo de que nada é recomendação. Nenhum endereço de tela mudou.

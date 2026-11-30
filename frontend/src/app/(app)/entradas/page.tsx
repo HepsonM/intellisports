@@ -6,14 +6,14 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
-import { Ficha, odd, StatusBadge, when } from "@/components/entries/entry-parts";
+import { Ficha, StatusBadge, when } from "@/components/entries/entry-parts";
 import { TeamLogo } from "@/components/explore/parts";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { DATE_PRESETS, type EntriesResponse, type Entry, todayBrasilia } from "@/lib/entries";
-import { FAMILIES, gameHref, type Game, KIND_LABEL, KINDS, kickoffTime, type NowView } from "@/lib/games";
+import { entryText, FAMILIES, gameHref, type Game, KIND_LABEL, KINDS, kickoffTime, type NowView } from "@/lib/games";
 import { pct } from "@/lib/lines";
 import { cn } from "@/lib/utils";
 
@@ -69,11 +69,7 @@ function EntryRow({ e, active, onClick }: { e: Entry; active: boolean; onClick: 
       )}
     >
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-sm">
-          <span className="text-muted-foreground">{e.family_label} · </span>
-          <span className="font-semibold">{e.selection_label}</span>
-          {e.odd ? <span className="tabular-nums"> a {odd(e.odd)}</span> : null}
-        </span>
+        <span className="truncate text-sm font-semibold">{entryText(e, e.home, e.away)}</span>
         <span className="text-muted-foreground truncate text-xs">
           {KIND_LABEL[e.kind ?? e.origin] ?? e.origin_label}
           {e.study_name && e.origin === "study" ? `: ${e.study_name}` : ""}

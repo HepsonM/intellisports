@@ -7,7 +7,7 @@ import { Callout } from "@/components/patterns/callout";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Term } from "@/components/term";
 import { FAMILIES, KINDS } from "@/lib/games";
-import { NAV_GROUPS } from "@/lib/nav";
+import { SECTIONS, UTILITY } from "@/lib/nav";
 
 const FLOW = [
   { title: "Jogo", text: "Uma partida, antes, durante ou depois.", href: "/" },
@@ -26,16 +26,6 @@ const FLOW = [
   },
   { title: "Prova", text: "Muitas entradas, critério registrado antes: aprova ou reprova.", href: "/estudos" },
 ];
-
-const GROUP_ABOUT: Record<string, string> = {
-  Hoje: "O que está acontecendo agora: jogos do dia e o ao vivo.",
-  "Minhas entradas": "Tudo o que foi registrado no papel e a banca fictícia.",
-  Mercados: "A opinião dos modelos sobre os próximos jogos. Opinião, não prova.",
-  Provas: "A evidência acumulada: estudos, ranking, diário, testes no histórico.",
-  Futebol: "Consulta: competições, clubes, jogadores e notícias.",
-  Aprender: "Para quem está começando: passos, glossário e jogo responsável.",
-  Sistema: "Dados coletados, conexões, notificações e segurança.",
-};
 
 export default function HowItWorksPage() {
   return (
@@ -156,12 +146,12 @@ export default function HowItWorksPage() {
       <section className="flex flex-col gap-3">
         <h2 className="font-semibold">5. Onde fica cada coisa</h2>
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {NAV_GROUPS.map((g) => (
-            <div key={g.title} className="bg-card flex flex-col gap-2 rounded-xl border p-3">
-              <span className="text-sm font-semibold">{g.title}</span>
-              <span className="text-muted-foreground text-xs">{GROUP_ABOUT[g.title] ?? ""}</span>
+          {[...SECTIONS, ...UTILITY].map((g) => (
+            <div key={g.key} className="bg-card flex flex-col gap-2 rounded-xl border p-3">
+              <span className="text-sm font-semibold">{g.label}</span>
+              <span className="text-muted-foreground text-xs">{g.about}</span>
               <span className="flex flex-wrap gap-1.5">
-                {g.items.map((item) => (
+                {g.pages.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}

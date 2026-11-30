@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { api } from "@/lib/api";
-import { NAV_GROUPS, type NavItem, isActive } from "@/lib/nav";
+import { type NavItem, SECTIONS, type Section, currentSection, isActive } from "@/lib/nav";
 import type { LiveBoard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -24,14 +24,16 @@ export function NavLink({
   collapsed = false,
   liveCount = 0,
   onNavigate,
+  active: forced,
 }: {
   item: NavItem;
   collapsed?: boolean;
   liveCount?: number;
   onNavigate?: () => void;
+  active?: boolean;
 }) {
   const pathname = usePathname();
-  const active = isActive(pathname, item.href);
+  const active = forced ?? isActive(pathname, item.href);
   const Icon = item.icon;
   const badge = item.badge === "live" && liveCount > 0 ? liveCount : null;
   return (
@@ -64,41 +66,70 @@ export function NavLink({
   );
 }
 
-/** Todas as telas, em grupos (barra lateral e painel "Mais" do celular). */
+/** As seções do menu (barra lateral e painel "Mais" do celular): uma linha por seção. */
 export function NavGroups({
   collapsed = false,
   onNavigate,
   skip = [],
+  sections = SECTIONS,
 }: {
   collapsed?: boolean;
   onNavigate?: () => void;
   skip?: string[];
+  sections?: Section[];
 }) {
+  const pathname = usePathname();
   const liveCount = useLiveCount();
+  const here = currentSection(pathname);
   return (
-    <div className="flex flex-col gap-4">
-      {NAV_GROUPS.map((group) => {
-        const items = group.items.filter((i) => !skip.includes(i.href));
-        if (!items.length) return null;
-        return (
-          <div key={group.title} className="flex flex-col gap-0.5">
-            {!collapsed && (
-              <p className="text-muted-foreground px-2.5 pb-1 text-[11px] font-semibold tracking-wide uppercase">
-                {group.title}
-              </p>
-            )}
-            {items.map((item) => (
-              <NavLink
-                key={item.href}
-                item={item}
-                collapsed={collapsed}
-                liveCount={liveCount}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </div>
-        );
-      })}
+    <div className="flex flex-col gap-0.5">
+      {sections
+        .filter((s) => !skip.includes(s.key))
+        .map((s) => (
+          <NavLink
+            key={s.key}
+            item={s}
+            collapsed={collapsed}
+            liveCount={liveCount}
+            onNavigate={onNavigate}
+            active={here?.key === s.key}
+          />
+        ))}
     </div>
+  );
+}
+
+/** As telas da seção aberta, em abas no topo do conteúdo (só quando a seção tem mais de uma). */
+export function SectionTabs() {
+  const pathname = usePathname();
+  const section = currentSection(pathname);
+  if (!section || section.pages.length < 2) return null;
+  const active = section.pages
+    .filter((p) => isActive(pathname, p.href))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  return (
+    <nav aria-label={section.label} className="-mx-3 mb-4 overflow-x-auto border-b px-3 sm:-mx-5 sm:px-5">
+      <ul className="flex min-w-max gap-1">
+        {section.pages.map((p) => {
+          const on = active?.href === p.href;
+          return (
+            <li key={p.href}>
+              <Link
+                href={p.href}
+                aria-current={on ? "page" : undefined}
+                className={cn(
+                  "-mb-px flex h-10 items-center border-b-2 px-3 text-sm font-medium whitespace-nowrap transition-colors",
+                  on
+                    ? "border-primary text-foreground"
+                    : "text-muted-foreground hover:text-foreground border-transparent",
+                )}
+              >
+                {p.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }

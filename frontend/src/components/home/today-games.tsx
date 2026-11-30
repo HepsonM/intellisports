@@ -11,7 +11,7 @@ import { TeamLogo } from "@/components/explore/parts";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { FAMILIES, type Game, gameHref, KIND_LABEL, kickoffTime, type TodayView } from "@/lib/games";
+import { ENTRY_GROUPS, entryText, FAMILIES, type Game, gameHref, kickoffTime, type TodayView } from "@/lib/games";
 import type { BoardRow, LiveBoard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +48,11 @@ function GameRow({ game, board, family }: { game: Game; board: BoardRow | undefi
   const pending = shown.filter((e) => e.status === "pending").length;
   const settled = shown.filter((e) => e.status === "settled");
   const won = settled.filter((e) => (e.profit ?? 0) > 0).length;
+  const groups = ENTRY_GROUPS.map((g) => ({
+    ...g,
+    short: { journal: "Diário", multiple: "Múltipla", bank: "Banca", study: "Estudos" }[g.key] ?? g.title,
+    items: shown.filter((e) => g.kinds.includes(e.kind ?? e.origin)),
+  })).filter((g) => g.items.length > 0);
   return (
     <li className="flex flex-col gap-2 py-3">
       <div className="flex items-start gap-3">
@@ -97,7 +102,7 @@ function GameRow({ game, board, family }: { game: Game; board: BoardRow | undefi
               className="hover:bg-muted flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
             >
               {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-              {shown.length} entrada{shown.length > 1 ? "s" : ""}
+              {groups.map((g) => `${g.short} ${g.items.length}`).join(" · ")}
               {settled.length ? ` · ${won}/${settled.length} certas` : pending ? " · aguardando" : ""}
             </button>
           )}
@@ -109,23 +114,63 @@ function GameRow({ game, board, family }: { game: Game; board: BoardRow | undefi
         </div>
       )}
       {open && (
-        <ul className="bg-muted/40 ml-12 flex flex-col divide-y rounded-lg border">
-          {shown.map((e) => (
+        <div className="ml-12 flex flex-col gap-2">
+          {groups.map((g) => (
+            <EntryGroup key={g.key} group={g} game={game} />
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
+type Group = (typeof ENTRY_GROUPS)[number] & { short: string; items: Game["entries"] };
+
+/** Um grupo de anotações do jogo; o de estudos começa recolhido (são muitas linhas e não são recomendação). */
+function EntryGroup({ group, game }: { group: Group; game: Game }) {
+  const [open, setOpen] = useState(group.key !== "study");
+  return (
+    <section className="bg-muted/40 rounded-lg border">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-start gap-2 px-3 py-2 text-left"
+      >
+        {open ? (
+          <ChevronDown className="mt-0.5 size-3.5 shrink-0" />
+        ) : (
+          <ChevronRight className="mt-0.5 size-3.5 shrink-0" />
+        )}
+        <span className="flex min-w-0 flex-col">
+          <span className="text-xs font-semibold">
+            {group.title} · {group.items.length}
+          </span>
+          <span className="text-muted-foreground text-[11px] leading-snug">{group.about}</span>
+        </span>
+      </button>
+      {open && (
+        <ul className="divide-y border-t">
+          {group.items.map((e) => (
             <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
               <span className="min-w-0">
-                <span className="text-muted-foreground">
-                  {e.family_label} · {KIND_LABEL[e.kind ?? e.origin] ?? e.origin_label}
-                  {e.moment === "live" && e.minute !== null ? ` · ao vivo ${e.minute}'` : ""} ·{" "}
-                </span>
-                <span className="font-medium">{e.selection_label}</span>
-                {e.odd ? ` a ${e.odd.toFixed(2).replace(".", ",")}` : ""}
+                {group.key === "study" && e.study_name && (
+                  <span className="text-muted-foreground block text-[11px]">
+                    {e.study_name}
+                    {e.descriptive ? " · só descritiva" : ""}
+                  </span>
+                )}
+                <span className="font-medium">{entryText(e, game.home, game.away)}</span>
+                {e.moment === "live" && e.minute !== null ? (
+                  <span className="text-muted-foreground"> · ao vivo {e.minute}&apos;</span>
+                ) : null}
               </span>
               <StatusBadge entry={e} />
             </li>
           ))}
         </ul>
       )}
-    </li>
+    </section>
   );
 }
 

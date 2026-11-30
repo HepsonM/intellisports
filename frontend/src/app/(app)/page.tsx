@@ -116,12 +116,19 @@ export default function HomePage() {
     <div className="flex flex-col gap-4">
       <header>
         <h1 className="font-heading flex items-center gap-2 text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
-          <House className="text-primary size-6" aria-hidden="true" /> Início
+          <House className="text-primary size-6" aria-hidden="true" /> Hoje
         </h1>
         <p className="text-muted-foreground text-sm">
-          {dayTitle(new Date().toISOString())} · os jogos de hoje, as suas entradas e como vai o estudo.
+          {dayTitle(new Date().toISOString())} · os jogos de hoje e o que o sistema anotou em cada um.
         </p>
       </header>
+      <p className="border-primary/40 bg-primary/5 rounded-xl border px-3 py-2 text-sm">
+        <b>Nenhum modelo provou vantagem sobre a casa até agora.</b>{" "}
+        <span className="text-muted-foreground">
+          Nada aqui é recomendação: são anotações de estudo, para medir se alguma ideia funciona. Quando um estudo for
+          aprovado, ele aparece em Resultados › Sinais e palpites.
+        </span>
+      </p>
       <HealthBanner />
       <Pending />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

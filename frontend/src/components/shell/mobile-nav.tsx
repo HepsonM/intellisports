@@ -8,7 +8,7 @@ import { useState } from "react";
 
 import { NavGroups, useLiveCount } from "@/components/shell/nav-links";
 import { api } from "@/lib/api";
-import { ALL_NAV, MOBILE_PRIMARY, isActive } from "@/lib/nav";
+import { MOBILE_PRIMARY, SECTIONS, UTILITY, currentSection } from "@/lib/nav";
 import { useAuth, usePrefs } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
@@ -19,8 +19,9 @@ export function BottomNav() {
   const liveCount = useLiveCount();
   const [open, setOpen] = useState(false);
   const { theme, colorblind, toggleTheme, toggleColorblind } = usePrefs();
-  const items = MOBILE_PRIMARY.map((href) => ALL_NAV.find((i) => i.href === href)!);
-  const moreActive = !items.some((i) => isActive(pathname, i.href));
+  const items = MOBILE_PRIMARY.map((key) => SECTIONS.find((s) => s.key === key)!);
+  const here = currentSection(pathname);
+  const moreActive = !items.some((s) => s.key === here?.key);
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -35,11 +36,11 @@ export function BottomNav() {
       className="bg-rail/95 supports-[backdrop-filter]:bg-rail/80 fixed inset-x-0 bottom-0 z-40 flex border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
       {items.map((item) => {
-        const active = isActive(pathname, item.href);
+        const active = here?.key === item.key;
         const Icon = item.icon;
         return (
           <Link
-            key={item.href}
+            key={item.key}
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(tab, active ? "text-primary" : "text-muted-foreground")}
@@ -63,7 +64,7 @@ export function BottomNav() {
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
           <Dialog.Popup className="bg-popover text-popover-foreground fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] transition-transform data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full">
             <div className="mb-3 flex items-center justify-between">
-              <Dialog.Title className="font-heading text-lg font-semibold">Todas as telas</Dialog.Title>
+              <Dialog.Title className="font-heading text-lg font-semibold">Mais</Dialog.Title>
               <Dialog.Close
                 aria-label="Fechar"
                 className="hover:bg-muted inline-flex size-10 items-center justify-center rounded-full"
@@ -72,6 +73,9 @@ export function BottomNav() {
               </Dialog.Close>
             </div>
             <NavGroups onNavigate={() => setOpen(false)} skip={MOBILE_PRIMARY} />
+            <div className="mt-3 border-t pt-3">
+              <NavGroups onNavigate={() => setOpen(false)} sections={UTILITY} />
+            </div>
             <div className="mt-4 flex flex-col gap-0.5 border-t pt-3">
               <button
                 type="button"

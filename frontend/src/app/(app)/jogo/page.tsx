@@ -14,6 +14,7 @@ import { MatchContextPanel } from "@/components/match-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { api } from "@/lib/api";
 import type { EntriesResponse } from "@/lib/entries";
+import { entryText } from "@/lib/games";
 import {
   BOOK_NAMES,
   br,
@@ -285,9 +286,7 @@ function GameEntries({ matchId }: { matchId: number }) {
               className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left"
             >
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-primary text-sm font-semibold">
-                  {e.selection_label} <span className="text-muted-foreground font-normal">· {e.market_label}</span>
-                </span>
+                <span className="text-primary text-sm font-semibold">{entryText(e, e.home, e.away)}</span>
                 <span className="text-muted-foreground text-xs">
                   {e.study_name ?? e.origin_label}
                   {e.minute !== null ? ` · aos ${e.minute}'` : e.decided_at ? ` · ${when(e.decided_at)}` : ""}

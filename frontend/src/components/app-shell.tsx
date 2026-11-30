@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { CircleHelp, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -9,9 +9,9 @@ import { NotificationBell } from "@/components/notification-bell";
 import { ResponsibleBanner } from "@/components/responsible-banner";
 import { CommandMenu } from "@/components/shell/command-menu";
 import { BottomNav } from "@/components/shell/mobile-nav";
-import { NavGroups } from "@/components/shell/nav-links";
+import { NavGroups, SectionTabs } from "@/components/shell/nav-links";
 import { UserMenu } from "@/components/shell/user-menu";
-import { currentItem } from "@/lib/nav";
+import { currentItem, currentSection } from "@/lib/nav";
 import { usePrefs } from "@/lib/stores";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +47,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const collapsed = usePrefs((s) => s.sidebarCollapsed);
   const toggleSidebar = usePrefs((s) => s.toggleSidebar);
   const here = currentItem(pathname);
+  const section = currentSection(pathname);
+  const title = section && here && section.label !== here.label ? `${section.label} · ${here.label}` : here?.label;
 
   return (
     <div className="flex min-h-full flex-1">
@@ -79,12 +81,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="lg:hidden">
               <Logo compact />
             </div>
-            <p className="min-w-0 truncate text-sm font-medium">{here?.label ?? "IntelliSports.AI"}</p>
+            <p className="min-w-0 truncate text-sm font-medium">{title ?? "IntelliSports.AI"}</p>
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
               <span className="bg-accent-soft text-primary hidden rounded-full px-3 py-1 text-xs font-semibold sm:inline">
                 Banca fictícia
               </span>
               <CommandMenu />
+              <Link
+                href="/como-funciona"
+                aria-label="Ajuda: como funciona, glossário e jogo responsável"
+                title="Ajuda"
+                className="hover:bg-muted hidden size-10 items-center justify-center rounded-full border sm:inline-flex"
+              >
+                <CircleHelp className="size-[18px]" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/dados"
+                aria-label="Sistema: dados e coleta, conexões, notificações e segurança"
+                title="Sistema"
+                className="hover:bg-muted hidden size-10 items-center justify-center rounded-full border sm:inline-flex"
+              >
+                <Settings className="size-[18px]" aria-hidden="true" />
+              </Link>
               <KillSwitch compact />
               <NotificationBell />
               <div className="hidden lg:block">
@@ -94,7 +112,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <ResponsibleBanner />
         </header>
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 pb-24 sm:px-5 lg:pb-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 pb-24 sm:px-5 lg:pb-8">
+          <SectionTabs />
+          {children}
+        </main>
       </div>
       <BottomNav />
     </div>

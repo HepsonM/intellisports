@@ -760,3 +760,25 @@ protocolo. Aparece em Estudos ("Caminho até a banca") e no cartão do Início.
 escanteio 10' termina a calibração em 04/12, e os estudos de 300 entradas ficam entre 18/12 e 12/01. Todos dentro do
 prazo. O ritmo "desde o registro" do ajuste do gol está inflado pelos 69 jogos anteriores ao registro; as fotos
 diárias corrigem isso em poucos dias.
+
+## 33. Menu simplificado (30/11/2026)
+
+Pedido do usuário ("está muito confuso"). O menu passou de 22 telas em 7 grupos para **5 seções** (`lib/nav.ts`,
+`SECTIONS`). Cada seção mostra as telas dela em abas no topo (`SectionTabs`). Nenhuma tela nem endereço mudou:
+
+| Seção | Abas |
+|---|---|
+| Hoje | Jogos do dia, saúde da coleta e anotações por jogo |
+| Ao vivo | Jogos ao vivo |
+| Resultados | Entradas, Diário pré-live, Múltiplas, Ranking, Banca, Sinais e palpites |
+| Estudos | Em andamento, Testes históricos, Máquina do tempo, Regras ao vivo (arquivo) |
+| Futebol | Competições, Clubes, Jogadores, Mercados, Notícias |
+
+**Ajuda** (como funciona, curso, glossário, jogo responsável) e **Sistema** (dados, conexões, notificações,
+segurança) saíram do menu e viraram ícones no topo; no celular, ficam em "Mais".
+
+**Anotações de cada jogo** (Hoje): agrupadas em Diário, Múltipla, Banca e palpites e Estudos, cada grupo com uma
+frase explicando o que ele é. O grupo de estudos começa recolhido e mostra o nome do estudo em cada linha. Os
+mercados de um time só trazem o nome do time ("Escanteios (Atalanta): Menos de 4,5"), e o handicap e o resultado
+também (`entryText` em `lib/games.ts`, usado também em Resultados › Entradas e na página do jogo). No topo de Hoje,
+fica fixo: "Nenhum modelo provou vantagem sobre a casa até agora. Nada aqui é recomendação."

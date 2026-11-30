@@ -99,3 +99,47 @@ export function dayTitle(iso: string) {
 export function gameHref(game: Pick<Game, "match_id" | "status">) {
   return `/jogo?id=${game.match_id}${game.status === "live" ? "&aba=aovivo" : ""}`;
 }
+
+type Labeled = { market_label: string; selection_label: string; odd: number | null };
+
+/** "Escanteios (Atalanta): menos de 4,5 a 2,07" — mercado e seleção com o nome dos times, em vez de
+ * "mandante/visitante". */
+export function entryText(e: Labeled, home: string, away: string): string {
+  const market = e.market_label
+    .replace(/ do mandante$/, ` (${home})`)
+    .replace(/ do visitante$/, ` (${away})`)
+    .replace(/^Resultado$/, "Vitória");
+  const selection = e.selection_label.replace(/^Mandante\b/, home).replace(/^Visitante\b/, away);
+  const odd = e.odd ? ` a ${e.odd.toFixed(2).replace(".", ",")}` : "";
+  return `${market}: ${selection}${odd}`;
+}
+
+/** Os grupos de anotação de um jogo, do mais simples ao mais técnico. */
+export const ENTRY_GROUPS: { key: string; title: string; about: string; kinds: string[] }[] = [
+  {
+    key: "journal",
+    title: "Diário (aprendizado)",
+    about: "Onde o modelo, já calibrado, vê 5+ pontos acima da casa. Anotação de 1 unidade para aprender; não é prova.",
+    kinds: ["journal"],
+  },
+  {
+    key: "multiple",
+    title: "Múltipla",
+    about: "Combinação de jogos próximos anotada 70 min antes. Estudo, não recomendação.",
+    kinds: ["multiple"],
+  },
+  {
+    key: "bank",
+    title: "Banca e palpites",
+    about: "Apostas no papel (só de modelo aprovado) e palpites seus.",
+    kinds: ["signal", "manual"],
+  },
+  {
+    key: "study",
+    title: "Estudos (provas em andamento)",
+    about:
+      "Cada estudo segue a regra registrada antes e anota sozinho, mesmo em mercados que hoje sabemos fracos; " +
+      "o resultado só vale no fim. Não são recomendações.",
+    kinds: ["study", "rule"],
+  },
+];
