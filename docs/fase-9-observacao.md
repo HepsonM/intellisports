@@ -805,3 +805,32 @@ que foi gravado, então esses trechos simplesmente não entram. Não há viés d
 
 **Lição:** importações grandes (eventos, histórico) devem rodar com o coletor protegido. O limite de bloqueio e o
 vigia fazem isso agora.
+
+## 35. Tela Hoje redesenhada (30/11/2026)
+
+Feita a partir do retorno do usuário e da análise de dois especialistas (UX e produto), com a opção B escolhida por
+ele: as anotações continuam na Hoje, recolhidas.
+
+- **Lista:**
+  - agrupada **por campeonato**, com país e ordem: as 5 ligas do estudo primeiro, e os grupos com jogo ao vivo no
+    topo;
+  - ou **por horário**, à escolha;
+  - abas Todos / Ao vivo / Por vir / Encerrados, com os encerrados visíveis e esmaecidos;
+  - busca por time ou campeonato e "Só com anotações";
+  - os grupos com jogo ao vivo ou começando em até 2 h abrem sozinhos.
+- **Leitura de cada jogo, só probabilidades, montada pelo código** (`services/games.py`, `_insight`):
+  - antes do jogo, a chance de cada resultado pelo mercado sem margem (Pinnacle, na foto mais recente antes do
+    apito);
+  - ao vivo, a do modelo ao vivo v2, com uma frase de pressão ("X cria mais", "jogo equilibrado", "pouca coisa
+    acontecendo"), no lugar dos números 0–100;
+  - no fim, quanto o mercado dava para o resultado que saiu.
+
+  Nada de odd de casa, "oportunidade" ou acertos do dia na Hoje.
+- **Anotações:** a contagem ("3 anotações") abre os grupos Diário, Múltipla e Estudos (este recolhido).
+- **Saíram da Hoje:**
+  - os filtros de família;
+  - os cartões "Entradas de agora", "Caminho até a banca" (já está em Estudos) e "Banca fictícia";
+  - o "Veredito honesto", que foi para o topo de Estudos.
+
+  No lugar, uma faixa de uma linha: nenhum modelo provou vantagem, a banca e por que está parada, e o próximo
+  resultado previsto.

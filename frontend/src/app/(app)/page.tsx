@@ -1,14 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Database, House, Scale } from "lucide-react";
+import { Database, House } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { HealthBanner } from "@/components/home/health-banner";
-import { BankrollLine, EntriesNowCard, PathToBankCard } from "@/components/home/side-cards";
+import { StatusStrip } from "@/components/home/status-strip";
 import { TodayGames } from "@/components/home/today-games";
-import { Term } from "@/components/term";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,24 +20,6 @@ function SeeAll({ href, children }: { href: string; children: React.ReactNode })
     <Link href={href} className="text-primary text-xs hover:underline">
       {children} ›
     </Link>
-  );
-}
-
-function VerdictCard() {
-  return (
-    <section className="bg-card flex flex-col gap-2 rounded-xl border p-4">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <Scale className="text-primary size-4" aria-hidden="true" /> Veredito honesto
-      </h2>
-      <p className="text-muted-foreground text-xs leading-relaxed">
-        Nenhum modelo próprio venceu a <Term id="odd-fechamento">odd de fechamento</Term> da Pinnacle: Elo, Dixon-Coles,
-        meta-modelo e o modelo de gols por time foram reprovados no histórico. O único efeito real até agora é a{" "}
-        <b className="text-foreground">casa lenta</b>: casas comuns demoram a copiar a Pinnacle (CLV de +1,77% nas
-        temporadas reservadas), em estudo daqui para frente. A maioria dos apostadores perde por causa da{" "}
-        <Term id="margem">margem</Term>.
-      </p>
-      <SeeAll href="/ranking">Ver o ranking das estratégias</SeeAll>
-    </section>
   );
 }
 
@@ -122,26 +103,12 @@ export default function HomePage() {
           {dayTitle(new Date().toISOString())} · os jogos de hoje e o que o sistema anotou em cada um.
         </p>
       </header>
-      <p className="border-primary/40 bg-primary/5 rounded-xl border px-3 py-2 text-sm">
-        <b>Nenhum modelo provou vantagem sobre a casa até agora.</b>{" "}
-        <span className="text-muted-foreground">
-          Nada aqui é recomendação: são anotações de estudo, para medir se alguma ideia funciona. Quando um estudo for
-          aprovado, ele aparece em Resultados › Sinais e palpites.
-        </span>
-      </p>
+      <StatusStrip />
       <HealthBanner />
       <Pending />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}>
-          <TodayGames />
-        </Suspense>
-        <div className="flex flex-col gap-4">
-          <EntriesNowCard />
-          <PathToBankCard />
-          <BankrollLine />
-          <VerdictCard />
-        </div>
-      </div>
+      <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}>
+        <TodayGames />
+      </Suspense>
     </div>
   );
 }

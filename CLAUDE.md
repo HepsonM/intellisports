@@ -854,3 +854,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   eventos). Sete jogos perderam o fim, e a tela Ao vivo abria um jogo de ontem. Agora há limite de 2 min para
   bloqueio, um vigia que reinicia o coletor quando uma volta passa de 20 min, aviso "Coleta parada desde …" ao
   reiniciar e encerramento automático de acompanhamentos esquecidos. 604 testes no backend.
+- **30/11/2026, tela Hoje redesenhada** (`docs/fase-9-observacao.md`, seção 35; análise de UX e de produto, opção B
+  do usuário): jogos por campeonato ou por horário, abas de situação, busca, encerrados visíveis. Leitura de cada jogo
+  só com probabilidades (mercado sem margem antes, modelo v2 ao vivo, chance que o mercado dava ao resultado no fim) e
+  frase de pressão no lugar dos números. Anotações recolhidas por jogo. Faixa única de honestidade e banca; veredito
+  movido para Estudos. 606 testes no backend.

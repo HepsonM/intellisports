@@ -20,6 +20,15 @@ export type Game = {
   entries: Entry[];
   entry_counts: { pending: number; settled: number; void: number };
   in_multiple: boolean;
+  league_country: string;
+  league_order: number;
+  // Só na lista de hoje: chance de cada resultado pelo mercado sem margem e, ao vivo, pelo modelo v2.
+  insight?: {
+    market: { home: number; draw: number; away: number; book: string; captured_at: string } | null;
+    live: { home: number; draw: number; away: number } | null;
+    result?: "home" | "draw" | "away";
+    result_prob: number | null;
+  };
 };
 
 export type TodayView = {
