@@ -112,7 +112,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <ResponsibleBanner />
         </header>
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 pb-24 sm:px-5 lg:pb-8">
+        <main
+          className={cn(
+            "mx-auto w-full flex-1 px-3 py-5 pb-24 sm:px-5 lg:pb-8",
+            pathname.startsWith("/ao-vivo") ? "max-w-none" : "max-w-[1440px]", // o Ao vivo usa a largura toda
+          )}
+        >
           <SectionTabs />
           {children}
         </main>

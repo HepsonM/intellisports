@@ -556,6 +556,7 @@ export type LiveWindow = {
 
 export type MatchLive = {
   market: LiveMarket | null;
+  prematch: { home: number; draw: number; away: number; book: string; captured_at: string } | null;
   actions: LiveAction[];
   possession_recent: [number, number][];
   peaks: [number, "home" | "away"][];
@@ -615,6 +616,17 @@ export type BoardRow = {
   next_goal: [number, number, number] | null;
   alerts_recent: number;
   last_update: string | null;
+  probs: [number, number, number] | null; // mandante, empate, visitante agora (modelo ao vivo v2)
+  reds: [number, number];
+  market: { home: number; draw: number; away: number; book: string; captured_at: string } | null;
+  result: "home" | "draw" | "away" | null;
+  result_prob: number | null;
+  league_name: string;
+  league_country: string;
+  league_order: number;
+  home_api_id: number | null;
+  away_api_id: number | null;
+  data_minutes: number;
 };
 
 export type LiveBoard = {

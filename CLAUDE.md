@@ -859,3 +859,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   só com probabilidades (mercado sem margem antes, modelo v2 ao vivo, chance que o mercado dava ao resultado no fim) e
   frase de pressão no lugar dos números. Anotações recolhidas por jogo. Faixa única de honestidade e banca; veredito
   movido para Estudos. 606 testes no backend.
+- **30/11/2026, tela Ao vivo redesenhada** (`docs/fase-9-observacao.md`, seção 36; opção A do usuário): largura toda,
+  lista na língua da Hoje (chances e frase de pressão), painel com a chance agora no topo e 3 abas (Resumo,
+  Estatísticas, Escalação). Saíram "Domínio", selos, alertas e "Mais pressão agora". As odds ao vivo da casa saíram do
+  Ao vivo: só na página do jogo, depois do apito.

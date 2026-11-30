@@ -1,11 +1,10 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, Radio, Square } from "lucide-react";
+import { ArrowLeft, Radio, Square } from "lucide-react";
 import { Suspense, useState } from "react";
 
 import { Dialog } from "@base-ui/react/dialog";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { LiveBoard } from "@/components/live/live-board";
@@ -75,15 +74,7 @@ function LivePageContent() {
       <PageHeader
         icon={Radio}
         title="Ao vivo"
-        summary="Todos os jogos de 11 competições, uma foto por minuto, com xG. Clique num jogo para ver os detalhes."
-        actions={
-          <Link
-            href="/ao-vivo/regras"
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-          >
-            <Bell className="size-3.5" aria-hidden="true" /> Regras de alerta (arquivo)
-          </Link>
-        }
+        summary="Os jogos rolando agora, os que começam nas próximas 3 horas e os encerrados há pouco. Escolha um jogo para ver os detalhes."
         about={
           <>
             Coletado sozinho pela API-Football Pro (cerca de 1 minuto de atraso). Premier League e Bundesliga também têm
@@ -92,7 +83,13 @@ function LivePageContent() {
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(380px,520px)_minmax(0,1fr)] xl:items-start">
+      <p className="border-primary/40 bg-primary/5 rounded-xl border px-3 py-2 text-sm">
+        <b>Nenhum componente ao vivo provou vantagem.</b>{" "}
+        <span className="text-muted-foreground">
+          Nada aqui é recomendação: a tela descreve o jogo. A maioria dos apostadores perde por causa da margem.
+        </span>
+      </p>
+      <div className="grid gap-4 xl:grid-cols-[minmax(400px,34%)_minmax(0,1fr)] xl:items-start">
         <Card className="xl:sticky xl:top-[6.5rem] xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
           <CardHeader>
             <CardTitle>Jogos agora</CardTitle>
@@ -142,7 +139,7 @@ function LivePageContent() {
           </Dialog.Portal>
         </Dialog.Root>
       )}
-      {(manual.length > 0 || current?.status === "active") && (
+      {manual.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Acompanhar um jogo (plano grátis)</CardTitle>

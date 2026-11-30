@@ -1,12 +1,11 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, MonitorPlay } from "lucide-react";
+import { ArrowLeftRight, Info, MonitorPlay } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { Chips } from "@/components/patterns/chips";
-import { Callout } from "@/components/patterns/callout";
 import { StatusPill } from "@/components/patterns/status-pill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
@@ -19,6 +18,7 @@ import { Term } from "@/components/term";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, formatDateTime, formatPct } from "@/lib/api";
 import { LEAGUE_NAMES } from "@/lib/football";
+import { pressurePhrase } from "@/lib/games";
 import type { LiveMarket, LiveMarketRow, LivePlayer, LiveStat, MatchLive } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -681,9 +681,6 @@ function PlayersView({ data }: { data: MatchLive }) {
 // --- Painel do jogo ------------------------------------------------------------------------------------------------
 
 function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => void }) {
-  const now = d.pressure.at(-1);
-  const xg = d.stats.find((s) => s.key === "xg");
-  const possession = d.possession_recent.at(-1)?.[1];
   const status =
     d.status === "FT" || d.status === "AET" || d.status === "PEN"
       ? "finished"
@@ -723,42 +720,6 @@ function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => vo
       <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-hidden="true">
         <div className="bg-primary h-full transition-[width] duration-700" style={{ width: `${progress * 100}%` }} />
       </div>
-      <div className="grid grid-cols-3 gap-2 text-center text-sm">
-        <div>
-          <p className="text-muted-foreground text-[11px] uppercase">
-            <Term id="pressao">Pressão</Term> agora
-          </p>
-          <p className="font-semibold tabular-nums">
-            <span key={`ph${now?.home}`} className="text-home flash px-0.5">
-              {now ? now.home.toFixed(0) : "–"}
-            </span>{" "}
-            ·{" "}
-            <span key={`pa${now?.away}`} className="text-away flash px-0.5">
-              {now ? now.away.toFixed(0) : "–"}
-            </span>
-          </p>
-        </div>
-        <div>
-          <p className="text-muted-foreground text-[11px] uppercase">
-            <Term id="xg">xG</Term>
-          </p>
-          <p className="font-semibold tabular-nums">
-            {xg ? `${fmt(xg.home_total, 2)} · ${fmt(xg.away_total, 2)}` : "–"}
-          </p>
-        </div>
-        <div>
-          <p className="text-muted-foreground text-[11px] uppercase">Posse 5&apos;</p>
-          <p className="font-semibold tabular-nums">
-            {possession !== undefined ? `${fmt(possession, 0)}% · ${fmt(100 - possession, 0)}%` : "–"}
-          </p>
-        </div>
-      </div>
-      {now && Math.min(now.home, now.away) < 1 && Math.max(now.home, now.away) >= 20 && (
-        <p className="text-muted-foreground text-center text-xs">
-          Pressão 0: o time não chutou nem teve escanteio nos últimos 10 minutos. Pode ter a bola (veja a posse) sem
-          criar chance: o índice mede chances, não território.
-        </p>
-      )}
       <div className="text-muted-foreground flex flex-wrap items-center justify-center gap-2 text-xs">
         <span>
           {SOURCE_NAMES[d.source] ?? d.source}
@@ -778,53 +739,103 @@ function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => vo
   );
 }
 
-function ProbabilityBars({ d }: { d: MatchLive }) {
+const EARLY_MINUTES = 8;
+
+/** Acima da dobra: a chance de cada resultado agora (modelo ao vivo), quem cria mais e o próximo gol. No começo do
+ * jogo, a chance do mercado antes do apito no lugar dos gráficos vazios. */
+function Headline({ d }: { d: MatchLive }) {
   const p = d.probabilities.at(-1);
-  if (!p) return null;
-  const parts = [
-    { label: d.home, value: p.home, className: "bg-home" },
-    { label: "Empate", value: p.draw, className: "bg-muted-foreground/40" },
-    { label: d.away, value: p.away, className: "bg-away" },
-  ];
+  const finished = ["FT", "AET", "PEN"].includes(d.status);
+  const pre = d.prematch;
+  const early = !finished && (d.minute ?? 0) < EARLY_MINUTES;
+  const last = d.pressure.at(-1);
+  const phrase = last ? pressurePhrase(d, [last.home, last.away]) : null;
+  const parts = p
+    ? [
+        { label: d.home, value: p.home, className: "bg-home" },
+        { label: "Empate", value: p.draw, className: "bg-muted-foreground/40" },
+        { label: d.away, value: p.away, className: "bg-away" },
+      ]
+    : [];
   return (
-    <div className="flex flex-col gap-1.5 text-sm">
-      <p className="text-muted-foreground text-xs">Resultado pelo modelo ao vivo (placar, tempo, força e expulsões)</p>
-      <div className="flex h-3 overflow-hidden rounded-full" aria-hidden="true">
-        {parts.map((x) => (
-          <div
-            key={x.label}
-            className={cn(x.className, "transition-[width] duration-500")}
-            style={{ width: `${x.value * 100}%` }}
-          />
-        ))}
-      </div>
-      <div className="flex justify-between text-xs tabular-nums">
-        {parts.map((x) => (
-          <span key={x.label}>
-            {x.label} {formatPct(x.value, 0)}
+    <div className="bg-card flex flex-col gap-2 rounded-xl border p-4 text-sm">
+      {p && !finished && (
+        <>
+          <p className="text-muted-foreground flex items-center gap-1 text-xs">
+            Chance de cada resultado agora
+            <Info
+              className="size-3.5"
+              aria-label="Modelo ao vivo: placar, minuto, força dos times antes do jogo e expulsões. A pressão não entra."
+            >
+              <title>
+                Modelo ao vivo: placar, minuto, força dos times antes do jogo e expulsões. A pressão não entra.
+              </title>
+            </Info>
+          </p>
+          <div className="flex h-3 overflow-hidden rounded-full" aria-hidden="true">
+            {parts.map((x) => (
+              <div
+                key={x.label}
+                className={cn(x.className, "transition-[width] duration-500")}
+                style={{ width: `${x.value * 100}%` }}
+              />
+            ))}
+          </div>
+          <div className="flex justify-between text-sm font-medium tabular-nums">
+            {parts.map((x) => (
+              <span key={x.label}>
+                {x.label} {formatPct(x.value, 0)}
+              </span>
+            ))}
+          </div>
+          <p className="text-muted-foreground text-xs tabular-nums">
+            Próximo gol: {d.home} {formatPct(p.next_goal_home, 0)} · {d.away} {formatPct(p.next_goal_away, 0)} · sem
+            mais gols {formatPct(p.no_more_goals, 0)}
+          </p>
+        </>
+      )}
+      {pre && (early || finished) && (
+        <p className="text-muted-foreground text-xs">
+          Antes do jogo, o mercado sem margem ({pre.book}): {d.home} {formatPct(pre.home, 0)} · empate{" "}
+          {formatPct(pre.draw, 0)} · {d.away} {formatPct(pre.away, 0)}.
+        </p>
+      )}
+      {!finished && phrase && !early && (
+        <p className="border-t pt-2">
+          <span
+            title={last ? `Índice de pressão ${last.home.toFixed(0)} × ${last.away.toFixed(0)} (0–100, em teste)` : ""}
+          >
+            Nos últimos 10 minutos: <b>{phrase}</b>
           </span>
-        ))}
-      </div>
-      <p className="text-muted-foreground text-xs tabular-nums">
-        Próximo gol: {d.home} {formatPct(p.next_goal_home, 0)} · {d.away} {formatPct(p.next_goal_away, 0)} · nenhum{" "}
-        {formatPct(p.no_more_goals, 0)}
-      </p>
+          <span className="text-muted-foreground text-xs"> · índice de pressão em teste, descreve e não prevê gol</span>
+        </p>
+      )}
+      {early && (
+        <p className="text-muted-foreground border-t pt-2 text-xs">
+          O jogo começou há pouco: os gráficos e a leitura de pressão aparecem a partir dos {EARLY_MINUTES} minutos.
+        </p>
+      )}
     </div>
   );
 }
 
 const MATCH_TABS = [
   { value: "resumo", label: "Resumo" },
-  { value: "pressao", label: "Pressão" },
   { value: "estatisticas", label: "Estatísticas" },
-  { value: "eventos", label: "Eventos" },
   { value: "escalacao", label: "Escalação" },
-  { value: "mercado", label: "Mercado" },
-  { value: "jogadores", label: "Jogadores" },
+  { value: "mercado", label: "Mercado (depois do jogo)" },
 ] as const;
 
-/** Tudo de um jogo gravado ao vivo: placar, pressão, estatísticas, eventos, escalação, jogadores e odds ao vivo. */
-export function MatchPanel({ matchId, gameLink = true }: { matchId: number; gameLink?: boolean }) {
+/** Um jogo ao vivo: placar e a chance agora no topo; Resumo (gráficos e lances), Estatísticas e Escalação. */
+export function MatchPanel({
+  matchId,
+  gameLink = true,
+  showMarket = false,
+}: {
+  matchId: number;
+  gameLink?: boolean;
+  showMarket?: boolean; // odds ao vivo da casa: só depois do apito, na página do jogo (nunca na tela Ao vivo)
+}) {
   const [source, setSource] = useState<string | null>(null);
   const [tab, setTab] = useState<string>("resumo");
   const query = useQuery({
@@ -856,11 +867,11 @@ export function MatchPanel({ matchId, gameLink = true }: { matchId: number; game
   if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
   const d = query.data;
   const hasPitch = d.players.some((p) => p.starter && p.formation_field);
+  const finished = ["FT", "AET", "PEN"].includes(d.status);
+  const marketTab = showMarket && finished && Boolean(d.market);
+  const early = !finished && (d.minute ?? 0) < EARLY_MINUTES;
   const available = MATCH_TABS.filter(
-    (t) =>
-      (t.value !== "escalacao" || hasPitch) &&
-      (t.value !== "mercado" || d.market) &&
-      (t.value !== "jogadores" || d.players.length),
+    (t) => (t.value !== "escalacao" || hasPitch) && (t.value !== "mercado" || marketTab),
   );
   const current = available.some((t) => t.value === tab) ? tab : "resumo";
   return (
@@ -871,18 +882,7 @@ export function MatchPanel({ matchId, gameLink = true }: { matchId: number; game
         </Link>
       )}
       <Scoreboard d={d} onSource={setSource} />
-      {d.alerts.length > 0 && (
-        <div
-          role="status"
-          className="border-primary/40 bg-accent-soft/40 flex flex-col gap-1 rounded-xl border p-3 text-sm"
-        >
-          {d.alerts.slice(0, 3).map((a) => (
-            <p key={a.id} className="flex items-start gap-2">
-              <Bell className="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" /> {a.message}
-            </p>
-          ))}
-        </div>
-      )}
+      <Headline d={d} />
       <Tabs value={current} onValueChange={(v) => setTab(String(v))}>
         <TabsList className="bg-rail/95 supports-[backdrop-filter]:bg-rail/80 sticky top-[5.5rem] z-10 backdrop-blur">
           {available.map((t) => (
@@ -892,36 +892,40 @@ export function MatchPanel({ matchId, gameLink = true }: { matchId: number; game
           ))}
         </TabsList>
         <TabsPanel value="resumo" className="flex flex-col gap-4">
-          <ProbabilityBars d={d} />
-          {d.windows.length > 0 && <WindowsCard data={d} />}
-          {d.probabilities.length > 0 && <ProbabilityChart data={d} />}
-          <Callout tone="honest">
-            Descrição, não sinal: a pressão ainda está em teste (protocolos v1 e v2) e o modelo ao vivo não gera
-            apostas.
-          </Callout>
+          {!early && d.probabilities.length > 0 && (
+            <section className="flex flex-col gap-1">
+              <h3 className="text-sm font-semibold">Como a chance mudou</h3>
+              <ProbabilityChart data={d} />
+            </section>
+          )}
+          {!early && d.pressure.length > 0 && (
+            <section className="flex flex-col gap-1">
+              <h3 className="text-sm font-semibold">Quem criou mais, minuto a minuto</h3>
+              <p className="text-muted-foreground text-xs">
+                Índice de pressão (chutes, escanteios e xG dos últimos 10 minutos), ainda em teste: descreve o jogo e
+                não prevê gol.
+              </p>
+              <PressureChart data={d} />
+            </section>
+          )}
+          <section className="flex flex-col gap-1">
+            <h3 className="text-sm font-semibold">Lances</h3>
+            <EventsList data={d} />
+          </section>
         </TabsPanel>
-        <TabsPanel value="pressao">
-          {d.pressure.length ? <PressureChart data={d} /> : <EmptyState title="Sem fotos suficientes ainda" />}
-        </TabsPanel>
-        <TabsPanel value="estatisticas">
+        <TabsPanel value="estatisticas" className="flex flex-col gap-6">
           <StatsBars data={d} />
-        </TabsPanel>
-        <TabsPanel value="eventos">
-          <EventsList data={d} />
+          {d.windows.length > 0 && <WindowsCard data={d} />}
+          {d.players.length > 0 && <PlayersView data={d} />}
         </TabsPanel>
         {hasPitch && (
           <TabsPanel value="escalacao">
             <Pitch data={d} />
           </TabsPanel>
         )}
-        {d.market && (
+        {marketTab && d.market && (
           <TabsPanel value="mercado">
             <MarketCard data={d} market={d.market} />
-          </TabsPanel>
-        )}
-        {d.players.length > 0 && (
-          <TabsPanel value="jogadores">
-            <PlayersView data={d} />
           </TabsPanel>
         )}
       </Tabs>

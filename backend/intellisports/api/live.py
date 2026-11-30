@@ -201,6 +201,18 @@ class BoardRow(BaseModel):
     next_goal: tuple[float, float, float] | None  # mandante, visitante, nenhum (modelo ao vivo, sem a pressão)
     alerts_recent: int
     last_update: datetime | None
+    # Redesenho do Ao vivo (30/11/2026): a mesma leitura da Hoje (só probabilidades), campeonato e escudos.
+    probs: tuple[float, float, float] | None = None  # mandante, empate, visitante agora (modelo ao vivo v2)
+    reds: tuple[int, int] = (0, 0)
+    market: dict[str, Any] | None = None  # 1X2 do mercado sem margem antes do apito
+    result: str | None = None  # home | draw | away, no fim
+    result_prob: float | None = None  # o que o mercado dava ao resultado que saiu
+    league_name: str = ""
+    league_country: str = ""
+    league_order: int = 50
+    home_api_id: int | None = None
+    away_api_id: int | None = None
+    data_minutes: int = 0  # fotos do jogo (os gráficos só aparecem com algumas)
 
 
 class Board(BaseModel):
@@ -213,7 +225,9 @@ class Board(BaseModel):
     quota_remaining: int | None
 
 
-def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: datetime) -> BoardRow:
+def _board_row(
+    db: Any, match: Match, home: str, away: str, user_id: Any, now: datetime, ids: tuple[Any, Any] = (None, None)
+) -> BoardRow:
     sources = live.sources_of(db, match.id)
     source = sources[0] if sources else None
     snaps = live.snapshots_of(db, match.id, source) if source else []
@@ -222,6 +236,8 @@ def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: d
     pressure_now = next_goal = None
     momentum: list[MomentumPoint] = []
     hot = superior = None
+    probs_now: tuple[float, float, float] | None = None
+    reds_count = (0, 0)
     if last is not None and source is not None:
         present = {k for side in ("home", "away") for k in last.stats.get(side, {})}
         for key in BOARD_STATS:
@@ -255,6 +271,8 @@ def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: d
                 red_away=sum(1 for e in reds if e.side == "away"),
             )
             next_goal = (probs.next_goal_home, probs.next_goal_away, probs.no_more_goals)
+            probs_now = (round(probs.home, 3), round(probs.draw, 3), round(probs.away, 3))
+            reds_count = (sum(1 for e in reds if e.side == "home"), sum(1 for e in reds if e.side == "away"))
     finished = match.status == "finished" or (last is not None and last.status in api_football.FINISHED)
     recent = db.scalars(
         select(AlertEvent.id).where(
@@ -263,7 +281,29 @@ def _board_row(db: Any, match: Match, home: str, away: str, user_id: Any, now: d
             AlertEvent.rule_id.in_(select(AlertRule.id).where(AlertRule.user_id == user_id)),
         )
     ).all()
+    from intellisports.services import games  # tardia: os jogos do dia usam o ao vivo
+    from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES
+
+    market = games._market_1x2(db, match)
+    hg = last.home_goals if last else match.home_goals
+    ag = last.away_goals if last else match.away_goals
+    result = result_prob = None
+    if finished and market and hg is not None and ag is not None:
+        result = "home" if hg > ag else ("away" if ag > hg else "draw")
+        result_prob = market[result]
+    league = ALL_LEAGUES.get(match.league) or LIVE_ONLY_LEAGUES.get(match.league)
     return BoardRow(
+        probs=probs_now,
+        reds=reds_count,
+        market=market,
+        result=result,
+        result_prob=result_prob,
+        league_name=league.name if league else match.league,
+        league_country=games.COUNTRY_PT.get(league.country, league.country) if league else "",
+        league_order=games.LEAGUE_ORDER.get(match.league, 50),
+        home_api_id=ids[0],
+        away_api_id=ids[1],
+        data_minutes=len(snaps),
         match_id=match.id,
         league=match.league,
         kickoff_utc=as_utc(match.kickoff_utc),
@@ -293,7 +333,7 @@ def board(user: UserDep, db: DbDep) -> Board:
     home, away = aliased(Team), aliased(Team)
     leagues = list(api_football.FEED_LEAGUE_IDS) if api_football.paid_plan(db, now) else list(api_football.LEAGUE_IDS)
     rows = db.execute(
-        select(Match, home.name, away.name)
+        select(Match, home.name, away.name, home.api_football_id, away.api_football_id)
         .join(home, home.id == Match.home_team_id)
         .join(away, away.id == Match.away_team_id)
         .where(
@@ -305,8 +345,8 @@ def board(user: UserDep, db: DbDep) -> Board:
         .order_by(Match.kickoff_utc, Match.id)
     ).all()
     out = []
-    for match, h, a in rows:
-        row = _board_row(db, match, h, a, user.id, now)
+    for match, h, a, hid, aid in rows:
+        row = _board_row(db, match, h, a, user.id, now, (hid, aid))
         if row.status == "finished" and (row.last_update is None or now - row.last_update > FINISHED_VISIBLE):
             continue  # encerrado há mais de 30 minutos (ou sem coleta): sai do quadro
         out.append(row)
@@ -435,6 +475,7 @@ class WindowRow(BaseModel):
 
 class MatchLive(BaseModel):
     market: MarketLive | None = None
+    prematch: dict[str, Any] | None = None  # 1X2 do mercado sem margem antes do apito (para comparar com agora)
     formation: dict[str, str] = {}  # mandante e visitante, ex.: "4-3-3"
     actions: list[ActionRow] = []
     possession_recent: list[tuple[int, float]] = []
@@ -645,8 +686,11 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
             .order_by(AlertEvent.at.desc())
         )
     )
+    from intellisports.services import games  # tardia: os jogos do dia usam o ao vivo
+
     return MatchLive(
         market=_market_live(db, match, data),
+        prematch=games._market_1x2(db, match),
         actions=[
             ActionRow(minute=a.minute, side=a.side, kind=a.kind, count=a.count, who=list(a.who))
             for a in live_insights.actions(data.snapshots)

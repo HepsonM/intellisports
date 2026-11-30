@@ -409,7 +409,7 @@ function GamePage() {
       {tab === "pre" && <PreGame game={game} market={market} liveHref={`/jogo?id=${id}&aba=aovivo`} />}
       {tab === "aovivo" &&
         (game.has_live ? (
-          <MatchPanel matchId={game.match_id} gameLink={false} />
+          <MatchPanel matchId={game.match_id} gameLink={false} showMarket />
         ) : (
           <EmptyState title={game.status === "scheduled" ? "O jogo ainda não começou" : "Sem acompanhamento ao vivo"}>
             {game.status === "scheduled"

@@ -109,6 +109,18 @@ export function gameHref(game: Pick<Game, "match_id" | "status">) {
   return `/jogo?id=${game.match_id}${game.status === "live" ? "&aba=aovivo" : ""}`;
 }
 
+/** Uma frase sobre quem cria mais nos últimos 10 minutos (índice de pressão em teste, 0 a 100), sem números. */
+export function pressurePhrase(teams: { home: string; away: string }, now: [number, number] | null | undefined) {
+  if (!now) return null;
+  const [h, a] = now;
+  if (Math.max(h, a) < 15) return "pouca coisa acontecendo";
+  const diff = Math.abs(h - a);
+  const team = h > a ? teams.home : teams.away;
+  if (diff >= 35) return `${team} domina`;
+  if (diff >= 15) return `${team} cria mais`;
+  return "jogo equilibrado";
+}
+
 type Labeled = { market_label: string; selection_label: string; odd: number | null };
 
 /** "Escanteios (Atalanta): menos de 4,5 a 2,07" — mercado e seleção com o nome dos times, em vez de

@@ -834,3 +834,30 @@ ele: as anotações continuam na Hoje, recolhidas.
 
   No lugar, uma faixa de uma linha: nenhum modelo provou vantagem, a banca e por que está parada, e o próximo
   resultado previsto.
+
+## 36. Tela Ao vivo redesenhada (30/11/2026)
+
+Feita a partir da análise de UX e de produto, com a opção A do usuário: as odds ao vivo da casa saem da tela.
+
+- **Largura:** o Ao vivo usa a tela toda. A lista ocupa ~1/3 e o jogo o resto.
+- **Lista** (`components/live/live-board.tsx`):
+  - na mesma língua da Hoje: chance de cada resultado agora (modelo ao vivo v2), "Mercado: …" antes do apito e "o
+    mercado dava X%" no fim;
+  - a frase de pressão, com o índice ao passar o mouse;
+  - escudos e cartões vermelhos;
+  - abas Todos / Ao vivo / Por vir / Encerrados, busca, e organização por campeonato ou por horário.
+  - **Saíram:** xG, barras e quadradinhos de pressão, chama e coroa, sino, filtros por liga e "Mais pressão agora".
+- **Painel do jogo** (`match-panel.tsx`):
+  - no topo, o placar e a chance de cada resultado agora, com o próximo gol e a frase de pressão;
+  - antes dos 8 minutos, aviso e a chance do mercado antes do jogo, no lugar de gráficos vazios;
+  - abas, de 7 para 3:
+    - Resumo: como a chance mudou, quem criou mais minuto a minuto e os lances;
+    - Estatísticas: números, períodos e jogadores;
+    - Escalação.
+  - **Saíram:** "Domínio", os selos Forte pressão e Superioridade (limites nunca testados) e os alertas.
+- **Odds ao vivo da casa:** fora da tela Ao vivo. Na página do jogo, a aba "Mercado (depois do jogo)" aparece só depois
+  do apito final. Continuam gravadas para o estudo "pressão contra a odd".
+- **API** (`/api/live/board`): `probs`, `reds`, `market`, `result_prob`, campeonato com país e ordem, escudos e
+  `data_minutes`. Em `/api/live/matches/{id}`: `prematch`.
+- Saíram do topo o link das regras de alerta (estão em Estudos) e o cartão do plano grátis. Este só volta se a coleta
+  deixar de ser automática.

@@ -1,12 +1,9 @@
 "use client";
 
-import { Crown, Flame } from "lucide-react";
 import { useState } from "react";
 
-import { ChartGuide } from "@/components/chart-guide";
 import { PHOTO_URL, PlayerPopover } from "@/components/live/player-card";
 import { Term } from "@/components/term";
-import { formatPct } from "@/lib/api";
 import type { LivePlayer, LiveWindow, MatchLive } from "@/lib/types";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
@@ -40,34 +37,16 @@ export function momentSentence(data: MatchLive): string | null {
   return `Últimos 15 minutos equilibrados${shotsText}.`;
 }
 
+/** Números por período (jogo todo, 1º tempo, 2º tempo, últimos 15'). Sem "Domínio" nem selos de pressão: eram
+ * limites nunca testados que pareciam sinais (redesenho do Ao vivo, 30/11/2026). */
 export function WindowsCard({ data }: { data: MatchLive }) {
   const [key, setKey] = useState<LiveWindow["key"]>("all");
   const w = data.windows.find((x) => x.key === key) ?? data.windows[0];
   if (!w) return null;
-  const sentence = momentSentence(data);
-  const dominance = w.dominance ?? 0.5;
   return (
     <div className="flex flex-col gap-3 text-sm">
-      {(data.strong_pressure || data.superiority || sentence) && (
-        <div className="flex flex-col gap-1 rounded-lg border px-3 py-2">
-          {sentence && <p>{sentence}</p>}
-          <div className="flex flex-wrap gap-2 text-xs">
-            {data.strong_pressure && (
-              <span className="flex items-center gap-1 rounded-full border px-2 py-0.5">
-                <Flame className={cn("size-3.5", data.strong_pressure === "home" ? "text-home" : "text-away")} />
-                Forte pressão: {data.strong_pressure === "home" ? data.home : data.away}
-              </span>
-            )}
-            {data.superiority && (
-              <span className="flex items-center gap-1 rounded-full border px-2 py-0.5">
-                <Crown className={cn("size-3.5", data.superiority === "home" ? "text-home" : "text-away")} />
-                Superioridade no jogo: {data.superiority === "home" ? data.home : data.away}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Período">
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Período">
+        <span className="text-muted-foreground mr-1 text-xs">Período:</span>
         {data.windows.map((x) => (
           <button
             key={x.key}
@@ -82,29 +61,14 @@ export function WindowsCard({ data }: { data: MatchLive }) {
           </button>
         ))}
       </div>
-      <div>
-        <div className="flex justify-between text-xs">
-          <span>
-            {data.home} · P {num(w.pressure[0], 1)}
-          </span>
-          <span className="text-muted-foreground">Domínio</span>
-          <span>
-            P {num(w.pressure[1], 1)} · {data.away}
-          </span>
-        </div>
-        <div
-          className="bg-muted mt-1 flex h-2.5 overflow-hidden rounded-full"
-          aria-label={`Domínio: ${formatPct(dominance, 0)}`}
-        >
-          <div className="bg-home h-full" style={{ width: `${dominance * 100}%` }} />
-          <div className="bg-away h-full flex-1" />
-        </div>
-        <div className="text-muted-foreground mt-0.5 flex justify-between text-xs">
-          <span>{formatPct(dominance, 0)}</span>
-          <span>{formatPct(1 - dominance, 0)}</span>
-        </div>
-      </div>
       <table className="w-full text-sm">
+        <thead className="text-muted-foreground text-xs">
+          <tr>
+            <th className="py-1 text-left font-normal">{data.home}</th>
+            <th />
+            <th className="text-right font-normal">{data.away}</th>
+          </tr>
+        </thead>
         <tbody>
           {WINDOW_STATS.filter((s) => w.stats[s.key]).map((s) => (
             <tr key={s.key} className="border-t">
@@ -124,21 +88,6 @@ export function WindowsCard({ data }: { data: MatchLive }) {
           )}
         </tbody>
       </table>
-      <ChartGuide title="Como ler este resumo">
-        <p>
-          <strong>P</strong> é a pressão média do time no período escolhido (0 a 100) e <strong>Domínio</strong> é a
-          fatia da pressão total que é dele. Compare os dois times do mesmo jogo, não com outros jogos.
-        </p>
-        <p>
-          <strong>Forte pressão</strong>: nos últimos 15 minutos, 7 minutos com pressão de 40+ (ou 5 com 50+).{" "}
-          <strong>Superioridade</strong>: pressão média no jogo 15 pontos acima da do adversário. São só descrição do
-          jogo, não sinal de aposta: a pressão ainda está em teste.
-        </p>
-        <p>
-          &quot;Últimos 15&apos;&quot; mostra o xG criado só nesse trecho: é o que ajuda a ver se o time continua
-          chegando com perigo agora.
-        </p>
-      </ChartGuide>
     </div>
   );
 }

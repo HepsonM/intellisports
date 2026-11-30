@@ -11,24 +11,12 @@ import { TeamLogo } from "@/components/explore/parts";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { ENTRY_GROUPS, entryText, type Game, gameHref, kickoffTime, type TodayView } from "@/lib/games";
+import { ENTRY_GROUPS, entryText, type Game, gameHref, kickoffTime, pressurePhrase, type TodayView } from "@/lib/games";
 import type { BoardRow, LiveBoard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const OPEN_WINDOW_MS = 2 * 60 * 60 * 1000; // campeonatos com jogo nas próximas 2 h abrem sozinhos
-
-/** Uma frase sobre quem cria mais nos últimos 10 minutos (índice de pressão em teste, 0 a 100), sem números. */
-export function pressurePhrase(game: Pick<Game, "home" | "away">, now: [number, number] | null | undefined) {
-  if (!now) return null;
-  const [h, a] = now;
-  if (Math.max(h, a) < 15) return "pouca coisa acontecendo";
-  const diff = Math.abs(h - a);
-  const team = h > a ? game.home : game.away;
-  if (diff >= 35) return `${team} domina`;
-  if (diff >= 15) return `${team} cria mais`;
-  return "jogo equilibrado";
-}
 
 /** A leitura do jogo em uma linha: só probabilidades (mercado sem margem; ao vivo, o modelo v2), nunca odd de casa. */
 function Reading({ game, board }: { game: Game; board: BoardRow | undefined }) {
