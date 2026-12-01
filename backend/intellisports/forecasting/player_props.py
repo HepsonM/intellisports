@@ -168,3 +168,56 @@ def project(
         rate90=round(rate, 3),
         minutes_seen=round(seen),
     )
+
+
+SLOT_MINUTES = 93.0  # 90 + acréscimos típicos: a vaga do titular dura o jogo todo
+
+
+def project_slot(
+    stat: str,
+    apps: Sequence[Appearance],
+    team_recent: Sequence[tuple[bool | None, float]],
+    prior90: float,
+    opp: float = 1.0,
+    venue: float = 1.0,
+) -> Projection:
+    """Titular confirmado, pela vaga (regra "Sub On Play On" de algumas casas): os números dele nos minutos dele mais
+    os de um substituto típico da posição (a média da posição) no resto do jogo."""
+    label, alpha, lines = STATS[stat]
+    rate, seen = rate_per90(apps, prior90)
+    _, _, start_min, _ = playing_chances(team_recent)
+    own = min(start_min, SLOT_MINUTES)
+    mean = (rate * own + prior90 * (SLOT_MINUTES - own)) / 90.0 * opp * venue
+    pmf = _nb_pmf(mean, alpha)
+    cdf, acc = [], 0.0
+    for v in pmf:
+        acc += v
+        cdf.append(acc)
+    return Projection(
+        stat=stat,
+        expected=round(mean, 3),
+        p_start=1.0,
+        p_sub=0.0,
+        expected_minutes=round(own, 1),
+        lines={line: round(1 - cdf[int(math.floor(line))], 4) for line in lines},
+        low=next(k for k, c in enumerate(cdf) if c >= 0.1),
+        high=next((k for k, c in enumerate(cdf) if c >= 0.9), MAX_COUNT),
+        rate90=round(rate, 3),
+        minutes_seen=round(seen),
+    )
+
+
+def pair_substitutions(starters: Sequence[tuple[int, float]], subs: Sequence[tuple[int, float]]) -> dict[int, int]:
+    """Quem entrou no lugar de quem, pelos minutos (a fonte grava só quem saiu): titular que saiu aos m minutos com o
+    reserva que jogou ~(93 − m). Pareamento guloso pelo encaixe mais próximo; o que sobra fica sem par (expulsão)."""
+    out_players = sorted((p for p in starters if p[1] < 88), key=lambda p: p[1])
+    free = list(subs)
+    pairs: dict[int, int] = {}
+    for pid, minutes in out_players:
+        if not free:
+            break
+        best = min(free, key=lambda s: abs(minutes + s[1] - SLOT_MINUTES))
+        if abs(minutes + best[1] - SLOT_MINUTES) <= 12:
+            pairs[pid] = best[0]
+            free.remove(best)
+    return pairs

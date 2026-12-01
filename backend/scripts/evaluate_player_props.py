@@ -59,6 +59,9 @@ def main() -> None:
     # Só quem entrou em campo, com a chance "se jogar" (modelo ÷ chance de jogar): é a que vale para props, em que a
     # casa devolve a aposta de quem não entra. (p_se_jogar, titular?, y)
     played_only: dict[tuple[str, float], list[tuple[float, bool, int]]] = defaultdict(list)
+    # Titular confirmado (escalação conhecida): (a) só o jogador e (b) a vaga (ele + quem entrou no lugar dele).
+    starter_own: dict[tuple[str, float], list[tuple[float, int]]] = defaultdict(list)
+    starter_slot: dict[tuple[str, float], list[tuple[float, int]]] = defaultdict(list)
 
     i = 0
     while i < len(rows):
@@ -78,6 +81,10 @@ def main() -> None:
             for side, team in sides.items():
                 opp_team = sides["away" if side == "home" else "home"]
                 played = {r[5]: r for r in game if r[3] == side}
+                pairs = pp.pair_substitutions(
+                    [(r[5], float(r[8] or 0)) for r in played.values() if r[7]],
+                    [(r[5], float(r[8] or 0)) for r in played.values() if not r[7]],
+                )
                 recent = list(team_games[team])
                 if len(recent) < 4:
                     continue
@@ -103,6 +110,15 @@ def main() -> None:
                         h, a = venue[(league, stat, "home")], venue[(league, stat, "away")]
                         ven = (2 * (h if side == "home" else a) / (h + a)) if h + a > 0 else 1.0
                         proj = pp.project(stat, apps, hist, prior90, opp, ven)
+                        if stat in ("shots", "shots_on", "fouls_committed") and actual is not None and actual[7]:
+                            own_val = actual[9 + k] or 0
+                            sub = played.get(pairs.get(pid, -1))
+                            slot_val = own_val + ((sub[9 + k] or 0) if sub is not None else 0)
+                            as_starter = pp.project(stat, apps, hist, prior90, opp, ven, lineup="starter")
+                            slot = pp.project_slot(stat, apps, hist, prior90, opp, ven)
+                            for line in as_starter.lines:
+                                starter_own[(stat, line)].append((as_starter.lines[line], int(own_val > line)))
+                                starter_slot[(stat, line)].append((slot.lines[line], int(slot_val > line)))
                         y_val = (actual[9 + k] or 0) if actual is not None else 0
                         base_mean = prior90 / 90 * avg_min
                         for line, p_model in proj.lines.items():
@@ -157,6 +173,22 @@ def main() -> None:
         pb = sum(b for _, b, _ in res) / n
         print(f"{pp.STATS[stat][0]:18} {line:>5} {n:>7} {real:6.3f} {pm:7.3f} {pb:6.3f} {llm:9.4f} {llb:8.4f} "
               f"{(1 - llm / llb) * 100:6.1f}%")  # fmt: skip
+    for title, store in (("Titular confirmado, só o jogador", starter_own),
+                         ("Titular confirmado, pela vaga (ele + substituto)", starter_slot)):  # fmt: skip
+        print(f"\n{title} (prevista -> real, por faixa):")
+        for key in sorted(store):
+            res = store[key]
+            groups: dict[int, list[tuple[float, int]]] = defaultdict(list)
+            for m, y in res:
+                groups[min(int(m * 10), 9)].append((m, y))
+            bins_line = " ".join(
+                f"{sum(m for m, _ in v) / len(v):.2f}->{sum(y for _, y in v) / len(v):.2f}({len(v)})"
+                for _, v in sorted(groups.items())
+                if len(v) >= 200
+            )
+            mean_p = sum(m for m, _ in res) / len(res)
+            mean_y = sum(y for _, y in res) / len(res)
+            print(f"  {pp.STATS[key[0]][0]} {key[1]}: média {mean_p:.3f} -> {mean_y:.3f} | {bins_line}")
     print("\nSó quem jogou, chance 'se jogar' (prevista -> real, por faixa):")
     for key in (("shots", 0.5), ("shots", 1.5), ("shots", 2.5), ("shots_on", 0.5), ("fouls_committed", 0.5),
                 ("saves", 2.5)):  # fmt: skip

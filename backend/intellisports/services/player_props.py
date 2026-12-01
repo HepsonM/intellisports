@@ -25,6 +25,8 @@ STATS = list(pp.STATS)
 POSITION_NAMES = {"G": "Goleiro", "D": "Defensor", "M": "Meio-campista", "F": "Atacante"}
 PRIOR_WINDOW = timedelta(days=550)  # ~1,5 temporada para a média da posição
 RECENT_GAMES = 20
+# Estatísticas cobertas pelo "Sub On Play On" da Bet365 em que a vaga foi avaliada no histórico (seção 39).
+SLOT_STATS = ("shots", "shots_on", "fouls_committed")
 
 
 def _measured(rows: list[PlayerMatchStat]) -> dict[int, set[str]]:
@@ -167,7 +169,8 @@ def match_players(db: Session, match_id: int) -> dict[str, Any] | None:
             if pos is None or last is None:
                 continue
             team_recent = [((g[pid].starter, float(g[pid].minutes or 0)) if pid in g else (None, 0.0)) for g in games]
-            props = {}
+            props: dict[str, Any] = {}
+            slot: dict[str, Any] = {}
             for s in STATS:
                 if s == "saves" and pos != "G":
                     continue
@@ -178,11 +181,13 @@ def match_players(db: Session, match_id: int) -> dict[str, Any] | None:
                 opp = pp.opponent_factor(conceded.get(s, []), league_conc.get(s, 0.0))
                 proj = pp.project(s, apps, team_recent, prior, opp, venue.get((side, s), 1.0))
                 props[s] = _proj_view(proj)
+                if s in SLOT_STATS:  # titular confirmado, pela vaga (regra "Sub On Play On" da Bet365)
+                    slot[s] = _proj_view(pp.project_slot(s, apps, team_recent, prior, opp, venue.get((side, s), 1.0)))
             out.append({
                 "player_id": pid, "name": html.unescape(last.name), "position": pos,
                 "position_name": POSITION_NAMES[pos], "side": side, "team": names.get(team_id, ""),
                 "photo": _photo(pid),
-                "games_seen": sum(1 for g in games if pid in g), "props": props,
+                "games_seen": sum(1 for g in games if pid in g), "props": props, "slot": slot,
             })  # fmt: skip
     out.sort(key=lambda p: (-(p["props"].get("shots", {}).get("p_start") or 0), p["side"], p["name"]))
     return {"match_id": match_id, "kickoff": kickoff.isoformat(), "players": out, "stats": _stat_meta()}
