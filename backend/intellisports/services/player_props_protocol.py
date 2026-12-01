@@ -276,8 +276,8 @@ def _closing_odd(db: Session, entry: dict[str, Any]) -> float | None:
     return float(odd) if odd else None
 
 
-def slot_shots(rows: list[PlayerMatchStat], player_id: int) -> tuple[int, int | None] | None:
-    """(chutes da vaga, reserva que entrou no lugar) ou None se ele não começou jogando."""
+def slot_total(rows: list[PlayerMatchStat], player_id: int, stat: str = "shots") -> tuple[int, int | None] | None:
+    """(total da vaga na estatística, reserva que entrou no lugar) ou None se ele não começou jogando."""
     mine = next((r for r in rows if r.player_id == player_id), None)
     if mine is None or not mine.starter:
         return None
@@ -286,7 +286,12 @@ def slot_shots(rows: list[PlayerMatchStat], player_id: int) -> tuple[int, int | 
     subs = [(r.player_id, float(r.minutes or 0)) for r in team if not r.starter]
     sub_id = pair_substitutions(starters, subs).get(player_id)
     sub = next((r for r in team if r.player_id == sub_id), None)
-    return int(mine.shots or 0) + (int(sub.shots or 0) if sub is not None else 0), sub_id
+    own = int(getattr(mine, stat) or 0)
+    return own + (int(getattr(sub, stat) or 0) if sub is not None else 0), sub_id
+
+
+def slot_shots(rows: list[PlayerMatchStat], player_id: int) -> tuple[int, int | None] | None:
+    return slot_total(rows, player_id, "shots")
 
 
 def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:

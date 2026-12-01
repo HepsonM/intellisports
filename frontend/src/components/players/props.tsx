@@ -304,8 +304,129 @@ type MatchPlayer = {
   team: string;
   games_seen: number;
   props: Record<string, Prop>;
+  slot?: Record<string, Prop>;
 };
-type MatchProps = { match_id: number; kickoff: string; players: MatchPlayer[]; stats: StatMeta[] };
+type HouseLine = { odds: Record<string, number>; actual?: number | null };
+type House = {
+  starters: number[] | null;
+  after_kickoff: boolean;
+  source: string | null;
+  captured_at: string | null;
+  finished: boolean;
+  players: Record<string, Record<string, HouseLine>>;
+};
+type MatchProps = { match_id: number; kickoff: string; players: MatchPlayer[]; stats: StatMeta[]; house?: House };
+
+const HOUSE_STATS = new Set(["shots", "fouls_committed"]);
+const SOURCE_LABEL: Record<string, string> = {
+  api_football_close: "~5 min antes do apito",
+  api_football_lineup: "logo depois da escalação",
+  api_football: "1 hora antes do apito",
+};
+const brTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+/** Depois do apito: a chance pela vaga (titular + quem entra no lugar) ao lado da odd da Bet365, só para consulta. */
+function HouseCompare({ d, stat, label }: { d: MatchProps; stat: string; label: string }) {
+  const house = d.house;
+  if (!house || !HOUSE_STATS.has(stat)) return null;
+  if (!house.after_kickoff)
+    return (
+      <p className="text-muted-foreground rounded-lg border border-dashed p-3 text-xs">
+        Pela vaga × Bet365: aparece aqui depois do apito, só para consulta (antes dele, viraria sugestão de aposta).
+      </p>
+    );
+  const starters = new Set(house.starters ?? []);
+  const rows = d.players.filter((p) => house.players[String(p.player_id)]?.[stat] && p.slot?.[stat]);
+  if (!house.source || !rows.length)
+    return (
+      <p className="text-muted-foreground rounded-lg border border-dashed p-3 text-xs">
+        Sem odds de {label.toLowerCase()} da Bet365 gravadas para este jogo.
+      </p>
+    );
+  const thresholds = [1, 2, 3, 4].filter((n) =>
+    rows.some((p) => house.players[String(p.player_id)][stat].odds[String(n)] !== undefined),
+  );
+  const ordered = [...rows].sort(
+    (a, b) =>
+      Number(starters.has(b.player_id)) - Number(starters.has(a.player_id)) ||
+      (b.slot?.[stat].expected ?? 0) - (a.slot?.[stat].expected ?? 0),
+  );
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border p-3">
+      <h3 className="text-sm font-semibold">Pela vaga × Bet365 · {label}</h3>
+      <p className="text-muted-foreground text-xs">
+        Em cada linha: a chance do nosso modelo <b>pela vaga</b> (como a casa liquida: se o titular sai, conta quem
+        entra no lugar) e, embaixo, a odd da Bet365 com a chance que ela embute (crua, com a margem dentro). Odds da
+        foto de {SOURCE_LABEL[house.source] ?? house.source}
+        {house.captured_at ? ` (${brTime(house.captured_at)})` : ""}. Só consulta, depois do apito.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm">
+          <thead className="text-muted-foreground text-xs">
+            <tr className="border-b text-left">
+              <th className="py-1.5 pr-2 font-normal">Jogador</th>
+              {thresholds.map((n) => (
+                <th key={n} className="pr-2 text-right font-normal">
+                  {n} ou mais
+                </th>
+              ))}
+              {house.finished && <th className="pr-2 text-right font-normal">Saiu (vaga)</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {ordered.map((p) => {
+              const line = house.players[String(p.player_id)][stat];
+              const slot = p.slot?.[stat];
+              const starter = starters.has(p.player_id);
+              return (
+                <tr
+                  key={p.player_id}
+                  className={cn("border-b last:border-0", !starter && house.starters && "opacity-60")}
+                >
+                  <td className="py-1.5 pr-2">
+                    <span className="font-medium">{p.name}</span>
+                    <span className={cn("ml-1.5 text-xs", p.side === "home" ? "text-home" : "text-away")}>
+                      {p.team}
+                    </span>
+                    {house.starters && !starter && (
+                      <span className="text-muted-foreground ml-1 text-xs">· não começou (a casa devolve)</span>
+                    )}
+                  </td>
+                  {thresholds.map((n) => {
+                    const odd = line.odds[String(n)];
+                    const chance = slot?.lines[`${n - 0.5}`];
+                    return (
+                      <td key={n} className="pr-2 text-right align-top tabular-nums">
+                        {chance !== undefined ? <b>{pct(chance)}</b> : "–"}
+                        <div className="text-muted-foreground text-[11px]">
+                          {odd !== undefined ? `${num(odd, 2)} (${pct(1 / odd)})` : "sem odd"}
+                        </div>
+                      </td>
+                    );
+                  })}
+                  {house.finished && (
+                    <td className="pr-2 text-right font-semibold tabular-nums">
+                      {line.actual === undefined ? "–" : line.actual === null ? "devolvida" : line.actual}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <ChartGuide title="Como ler este quadro">
+        <p>
+          Número em negrito: a chance do modelo de a vaga chegar a N ou mais. Embaixo: a odd da casa e a chance que ela
+          embute (1 ÷ odd). Como a casa só mostra o lado &quot;sim&quot;, essa chance inclui a margem dela, por isso
+          costuma ficar acima da do modelo mesmo quando os dois concordam. &quot;Saiu (vaga)&quot; soma o jogador e quem
+          entrou no lugar dele. Isto não é dica: o teste de valor contra a Bet365 é o estudo pré-registrado em Estudos.
+        </p>
+      </ChartGuide>
+    </section>
+  );
+}
 
 /** Props de todos os jogadores de um jogo, por estatística, ordenáveis. */
 export function MatchPlayersProps({ matchId }: { matchId: number }) {
@@ -321,6 +442,7 @@ export function MatchPlayersProps({ matchId }: { matchId: number }) {
   const d = query.data;
   if (!d.players.length) return <EmptyState title="Sem jogadores no nosso histórico para este jogo" />;
   const meta = d.stats.find((s) => s.key === stat) ?? d.stats[0];
+  const confirmed = d.house?.starters ? new Set(d.house.starters) : null;
   const rows = d.players
     .filter((p) => p.props[meta.key])
     .sort((a, b) =>
@@ -332,7 +454,9 @@ export function MatchPlayersProps({ matchId }: { matchId: number }) {
     <div className="flex flex-col gap-3">
       <StatChips stats={d.stats} value={meta.key} onChange={setStat} />
       <p className="text-muted-foreground text-xs">
-        Antes da escalação: quem o time vinha usando, com a chance de começar jogando. Ordenar só organiza a lista.
+        {confirmed
+          ? "Escalação confirmada na coluna Titular?. As chances desta tabela são de antes da escalação (com a chance de começar jogando). Ordenar só organiza a lista."
+          : "Antes da escalação: quem o time vinha usando, com a chance de começar jogando. Ordenar só organiza a lista."}
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[620px] text-sm">
@@ -370,7 +494,17 @@ export function MatchPlayersProps({ matchId }: { matchId: number }) {
                     </span>
                     <span className="text-muted-foreground ml-1 text-xs">· {p.position_name}</span>
                   </td>
-                  <td className="text-muted-foreground pr-2 text-xs tabular-nums">{pct(pr.p_start)}</td>
+                  <td className="text-muted-foreground pr-2 text-xs tabular-nums">
+                    {confirmed ? (
+                      confirmed.has(p.player_id) ? (
+                        <span className="text-foreground font-semibold">confirmado</span>
+                      ) : (
+                        "banco ou fora"
+                      )
+                    ) : (
+                      pct(pr.p_start)
+                    )}
+                  </td>
                   <td className="pr-2 text-right font-semibold tabular-nums">{num(pr.expected, 1)}</td>
                   {meta.lines.map((l) => (
                     <td key={l} className="pr-2 text-right tabular-nums">
@@ -384,6 +518,7 @@ export function MatchPlayersProps({ matchId }: { matchId: number }) {
         </table>
       </div>
       <p className="text-muted-foreground text-[11px] leading-relaxed">{MODEL_NOTE}</p>
+      <HouseCompare d={d} stat={meta.key} label={meta.label} />
     </div>
   );
 }

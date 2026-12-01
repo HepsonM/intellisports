@@ -111,3 +111,30 @@ def test_decides_only_starters_by_the_slot_after_the_lineup(session_factory, mon
         ppp.decide_safely(db, match, NOW + timedelta(minutes=5))
         assert ppp.run(db, NOW + timedelta(minutes=5)).startswith("0 jogos decididos")
         assert len(reg.result["entries"]) == 1
+
+
+def test_house_view_hides_odds_before_kickoff_and_settles_by_the_slot(session_factory):
+    from intellisports.services import player_props
+
+    with session_factory() as db:
+        _, match, kickoff = _world(db)
+        lineup = {"home": [1] + list(range(100, 110)), "away": list(range(200, 211)), "names": {"1": "Ali Ouattara"}}
+        db.add(PrematchOdds(match_id=match.id, source="api_football_lineup", captured_at=kickoff, books=1,
+                            prices={"lineup": lineup}))  # fmt: skip
+        book = {"Ali Ouattara": {"1": 1.5, "2": 3.0}}
+        db.add(PrematchOdds(match_id=match.id, source="api_football_close", captured_at=kickoff, books=1,
+                            prices={"player_shots_books": {"bet365": book}}))  # fmt: skip
+        db.add_all([
+            PlayerMatchStat(match_id=match.id, player_id=1, kickoff=kickoff, league="EPL", side="home",
+                            team_api_id=10, name="A. Ouattara", starter=True, minutes=70, shots=1),
+            PlayerMatchStat(match_id=match.id, player_id=5, kickoff=kickoff, league="EPL", side="home",
+                            team_api_id=10, name="Reserva", starter=False, minutes=23, shots=1),
+        ])  # fmt: skip
+        db.commit()
+        players = [{"player_id": 1, "name": "A. Ouattara"}]
+        before = player_props.house_view(db, match, players, kickoff - timedelta(minutes=1))
+        assert before["starters"][0] == 1 and before["players"] == {} and not before["after_kickoff"]
+        after = player_props.house_view(db, match, players, NOW)
+        shots = after["players"]["1"]["shots"]
+        assert after["source"] == "api_football_close" and shots["odds"] == {"1": 1.5, "2": 3.0}
+        assert shots["actual"] == 2  # 1 dele + 1 de quem entrou no lugar

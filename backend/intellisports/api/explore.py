@@ -367,8 +367,10 @@ def props_match(match_id: int, db: DbDep, _: UserDep) -> dict[str, Any]:
     from intellisports.services import player_props
 
     view = player_props.match_players(db, match_id)
-    if view is None:
+    match = db.get(Match, match_id)
+    if view is None or match is None:
         fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
+    view["house"] = player_props.house_view(db, match, view["players"], datetime.now(UTC))
     return view
 
 

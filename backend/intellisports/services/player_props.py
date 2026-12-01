@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from intellisports.forecasting import player_props as pp
-from intellisports.models import Match, PlayerMatchStat, Team, as_utc
+from intellisports.models import Match, PlayerMatchStat, PrematchOdds, Team, as_utc
 
 STATS = list(pp.STATS)
 POSITION_NAMES = {"G": "Goleiro", "D": "Defensor", "M": "Meio-campista", "F": "Atacante"}
@@ -27,6 +27,12 @@ PRIOR_WINDOW = timedelta(days=550)  # ~1,5 temporada para a média da posição
 RECENT_GAMES = 20
 # Estatísticas cobertas pelo "Sub On Play On" da Bet365 em que a vaga foi avaliada no histórico (seção 39).
 SLOT_STATS = ("shots", "shots_on", "fouls_committed")
+# Odds de jogador gravadas (Bet365, só o lado "N ou mais") por estatística, e as fotos em ordem de preferência: a de
+# ~5 min antes do apito, a tirada com a escalação e a de 1 hora antes.
+HOUSE_BETS = {"shots": "player_shots_books", "fouls_committed": "player_fouls_books"}
+HOUSE_BOOK = "bet365"
+HOUSE_SOURCES = ("api_football_close", "api_football_lineup", "api_football")
+LINEUP_SOURCE = "api_football_lineup"
 
 
 def _measured(rows: list[PlayerMatchStat]) -> dict[int, set[str]]:
@@ -150,7 +156,7 @@ def match_players(db: Session, match_id: int) -> dict[str, Any] | None:
     league_conc = _league_conceded(db, match.league, kickoff)
     teams = {db.get(Team, match.home_team_id), db.get(Team, match.away_team_id)}
     names = {t.api_football_id: t.name for t in teams if t is not None}
-    out = []
+    out: list[dict[str, Any]] = []
     for side, team_id in (("home", ids[0]), ("away", ids[1])):
         if team_id is None:
             continue
@@ -304,3 +310,58 @@ def compare(db: Session, league: str, stat: str, now: datetime, min_minutes: int
     out.sort(key=lambda r: -(r["per90"] or 0))
     return {"league": league, "stat": stat, "label": pp.STATS[stat][0], "min_minutes": min_minutes,
             "players": out[:limit]}  # fmt: skip
+
+
+def house_view(db: Session, match: Match, players: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """Escalação confirmada (quando já saiu) e, só depois do apito, as odds da Bet365 e o resultado pela vaga.
+
+    Antes do apito as odds ficam escondidas: a tela é consulta, não sugestão de aposta."""
+    from intellisports.services import player_props_protocol as ppp  # tardia: o protocolo importa este módulo
+
+    lineup_row = db.get(PrematchOdds, (match.id, LINEUP_SOURCE))
+    lineup = ((lineup_row.prices or {}).get("lineup") or {}) if lineup_row is not None else {}
+    starters = [int(x) for side in ("home", "away") for x in lineup.get(side) or []]
+    out: dict[str, Any] = {
+        "starters": starters or None,
+        "after_kickoff": now >= as_utc(match.kickoff_utc),
+        "source": None,
+        "captured_at": None,
+        "finished": match.status == "finished",
+        "players": {},
+    }
+    if not out["after_kickoff"]:
+        return out
+
+    def has_props(r: PrematchOdds | None) -> bool:
+        return r is not None and any(((r.prices or {}).get(k) or {}).get(HOUSE_BOOK) for k in HOUSE_BETS.values())
+
+    row = next((r for src in HOUSE_SOURCES if has_props(r := db.get(PrematchOdds, (match.id, src)))), None)
+    if row is None:
+        return out
+    out["source"], out["captured_at"] = row.source, as_utc(row.captured_at).isoformat()
+    rows = list(db.scalars(select(PlayerMatchStat).where(PlayerMatchStat.match_id == match.id)))
+    measured = {s for s in HOUSE_BETS if any(getattr(r, s) is not None for r in rows)}
+    names = lineup.get("names") or {}
+
+    def surname(name: str) -> str:
+        return (ppp._norm(name).split() or [""])[-1]
+
+    surnames = [surname(names.get(str(p["player_id"])) or p["name"]) for p in players]
+    for p in players:
+        pid = p["player_id"]
+        candidates = [p["name"], names.get(str(pid)) or ""]
+        unique = surnames.count(surname(candidates[1] or candidates[0])) <= 1
+        view: dict[str, Any] = {}
+        for stat, key in HOUSE_BETS.items():
+            book = ((row.prices or {}).get(key) or {}).get(HOUSE_BOOK) or {}
+            book_name = ppp.find_in_book(candidates, book, unique) if book else None
+            if book_name is None:
+                continue
+            item: dict[str, Any] = {"odds": book[book_name]}
+            if out["finished"] and stat in measured:
+                slot = ppp.slot_total(rows, pid, stat)
+                item["actual"] = slot[0] if slot is not None else None  # None: não começou (a casa devolve)
+            view[stat] = item
+        if view:
+            out["players"][str(pid)] = view
+    return out

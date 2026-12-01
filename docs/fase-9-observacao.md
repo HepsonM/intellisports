@@ -1033,3 +1033,9 @@ entrada; não muda a regra registrada): 3 de 20 titulares de linha ficavam sem p
 "J. Philogene" × "Jaden Philogene-Bidace", "A. Fatawu" × "Issahaku Fatawu"). `find_in_book` aceita nome de uma
 palavra, sobrenome composto e, se o sobrenome for único na casa e entre os titulares, prenome diferente. Com isso
 20 de 20 parearam; nenhum dos três teria entrada.
+
+**Aba Jogadores do jogo (01/12/2026, pedido do usuário):** com a escalação gravada, a coluna "Titular?" mostra
+"confirmado" ou "banco ou fora". Em Chutes e Faltas cometidas, o quadro **Pela vaga × Bet365** aparece só depois do
+apito (antes, seria sugestão de aposta): chance do modelo pela vaga, odd da Bet365 com a chance crua que ela embute
+(foto de ~5 min antes, ou a da escalação, ou a de 1 h antes) e, com o jogo encerrado, quanto a vaga fez (jogador +
+quem entrou no lugar; "devolvida" se não começou). Só consulta (`player_props.house_view`).
