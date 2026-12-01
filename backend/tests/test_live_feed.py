@@ -677,3 +677,59 @@ def test_parse_odds_keeps_team_corner_lines():
     _, prices = live_feed.parse_odds(body)
     assert prices["home_corners_books"] == {"bet365": {"5.5": {"over": 1.8, "under": 1.91}}}
     assert prices["away_corners_books"]["bet365"]["3.5"]["under"] == 2.1
+
+
+def lineup_fx(fid, n_home=11, n_away=11):
+    item = fx(fid, 39, "Arsenal", "Chelsea")
+
+    def xi(base, n):
+        return [{"player": {"id": base + i, "name": f"{'H' if base == 100 else 'A'}{i}"}} for i in range(n)]
+
+    item["lineups"] = [{"team": {"id": fid * 10}, "startXI": xi(100, n_home)},
+                       {"team": {"id": fid * 10 + 1}, "startXI": xi(200, n_away)}]  # fmt: skip
+    return item
+
+
+def test_starting_xi_only_with_both_full_lineups():
+    xi = live_feed.parse_starting_xi(lineup_fx(900))
+    assert xi is not None and xi["home"][0] == 100 and len(xi["away"]) == 11 and xi["names"]["200"] == "A0"
+    assert live_feed.parse_starting_xi(lineup_fx(900, n_away=0)) is None
+    assert live_feed.parse_starting_xi(fx(900, 39, "Arsenal", "Chelsea")) is None
+
+
+def test_props_lineup_then_closing_snapshot(world, monkeypatch):
+    factory, settings, _, epl_id = world
+    decided: list[int] = []
+    from intellisports.services import player_props_protocol
+
+    monkeypatch.setattr(player_props_protocol, "decide_safely", lambda db, match, now: decided.append(match.id))
+    api = FakeApi()
+    shots = [{"name": "Bet365", "bets": [{"name": "Home Player Shots", "values": [{"value": "H1 - 2", "odd": "2.1"}]}]}]
+    with factory() as db:
+        paid(db)
+        match = db.get(Match, epl_id)
+        match.api_football_id = 900
+        db.add(PrematchOdds(match_id=epl_id, source=live_feed.EARLY_SOURCE, captured_at=KICKOFF - timedelta(hours=5),
+                            books=1, prices={"player_shots_books": {"bet365": {"H1": {"2": 2.0}}}}))  # fmt: skip
+        db.commit()
+        # 45 min antes: escalação ainda não saiu; nada gravado, nova tentativa só depois de 5 min.
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea")]
+        api.routes["/odds?fixture="] = [{"bookmakers": shots}]
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=45), api, sleep=lambda s: None)
+        assert db.get(PrematchOdds, (epl_id, live_feed.LINEUP_SOURCE)) is None
+        calls = len(api.calls)
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=43), api, sleep=lambda s: None)
+        assert len(api.calls) == calls
+        # 30 min antes: escalação saiu; foto de odds com a escalação e decisão.
+        api.routes["/fixtures?ids="] = [lineup_fx(900)]
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=30), api, sleep=lambda s: None)
+        row = db.get(PrematchOdds, (epl_id, live_feed.LINEUP_SOURCE))
+        assert row.prices["lineup"]["home"][1] == 101
+        assert row.prices["player_shots_books"]["bet365"]["H1"] == {"2": 2.1}
+        assert decided == [epl_id]
+        # 5 min antes: foto de fechamento, uma vez só.
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=5), api, sleep=lambda s: None)
+        assert db.get(PrematchOdds, (epl_id, live_feed.CLOSE_SOURCE)) is not None
+        calls = len(api.calls)
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=3), api, sleep=lambda s: None)
+        assert len(api.calls) == calls

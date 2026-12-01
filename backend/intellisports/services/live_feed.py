@@ -101,6 +101,7 @@ def reset() -> None:
     global _state
     _state = FeedState()
     _players_signature.clear()
+    _lineup_checked.clear()
 
 
 def enabled(db: Session, now: datetime) -> bool | None:
@@ -345,8 +346,8 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
         for key, bets_of in PLAYER_BETS.items():  # mercado de jogadores, por casa
             merged: dict[str, dict[str, float]] = {}
             for bet in bets_of:
-                for player, lines in _player_lines(bets.get(bet, [])).items():
-                    merged.setdefault(player, {}).update(lines)
+                for player, offered in _player_lines(bets.get(bet, [])).items():
+                    merged.setdefault(player, {}).update(offered)
             if merged:
                 extra_books.setdefault(f"{key}_books", {})[name] = merged
         for key, (bet, reader) in EXTRA_BETS.items():  # demais mercados por casa (diário pré-live)
@@ -555,6 +556,112 @@ def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: date
     row.captured_at, row.books, row.prices = now, books, prices
     db.merge(row)
     return books
+
+
+# --- Escalação e odds de props perto do apito (estudo dos chutes do jogador, 01/12/2026) ---------------------------
+# Só jogos em que a foto antecipada já mostrou chutes de jogador na Bet365. A escalação vem da mesma consulta
+# `/fixtures?ids=` (sai ~20 a 40 min antes do apito); com ela, uma foto de odds (decisão) e outra ~5 min antes do
+# apito (fechamento, para o CLV). ~3 requisições por jogo.
+LINEUP_SOURCE = "api_football_lineup"
+CLOSE_SOURCE = "api_football_close"
+LINEUP_FROM = timedelta(minutes=50)
+LINEUP_RECHECK = timedelta(minutes=5)
+LINEUP_ODDS_UNTIL = timedelta(minutes=8)  # a foto da decisão precisa de 8+ min até o apito
+CLOSE_WITHIN = timedelta(minutes=6)
+PROPS_PER_TICK = 6
+_lineup_checked: dict[int, datetime] = {}
+
+
+def parse_starting_xi(item: dict[str, Any]) -> dict[str, Any] | None:
+    """{"home": [ids], "away": [ids], "names": {id: nome}} só quando os dois times têm os 11 titulares."""
+    home_id = ((item.get("teams") or {}).get("home") or {}).get("id")
+    out: dict[str, Any] = {"home": [], "away": [], "names": {}}
+    for block in item.get("lineups") or []:
+        side = "home" if (block.get("team") or {}).get("id") == home_id else "away"
+        for entry in block.get("startXI") or []:
+            player = entry.get("player") or {}
+            if player.get("id"):
+                out[side].append(int(player["id"]))
+                out["names"][str(player["id"])] = str(player.get("name") or "")[:60]
+    return out if len(out["home"]) == 11 and len(out["away"]) == 11 else None
+
+
+def _has_player_props(db: Session, match: Match) -> bool:
+    row = db.get(PrematchOdds, (match.id, EARLY_SOURCE))
+    return bool(((row.prices or {}).get("player_shots_books") or {}).get("bet365")) if row is not None else False
+
+
+def props_candidates(db: Session, now: datetime) -> tuple[list[Match], list[Match]]:
+    """(jogos para buscar a escalação, jogos para a foto de fechamento)."""
+    rows = db.scalars(
+        select(Match)
+        .where(
+            Match.api_football_id.is_not(None),
+            Match.status == "scheduled",
+            Match.kickoff_utc > now,
+            Match.kickoff_utc <= now + LINEUP_FROM,
+        )
+        .order_by(Match.kickoff_utc, Match.id)
+    ).all()
+    lineup, close = [], []
+    for match in rows:
+        if not _has_player_props(db, match):
+            continue
+        left = as_utc(match.kickoff_utc) - now
+        if db.get(PrematchOdds, (match.id, LINEUP_SOURCE)) is None:
+            checked = _lineup_checked.get(match.id)
+            if left > LINEUP_ODDS_UNTIL and (checked is None or now - checked >= LINEUP_RECHECK):
+                lineup.append(match)
+        elif left <= CLOSE_WITHIN and db.get(PrematchOdds, (match.id, CLOSE_SOURCE)) is None:
+            close.append(match)
+    return lineup[:PROPS_PER_TICK], close[:PROPS_PER_TICK]
+
+
+def poll_props(
+    db: Session,
+    key: str,
+    now: datetime,
+    due: tuple[list[Match], list[Match]],
+    fetch: Callable[..., HttpResponse],
+    sleep: Callable[[float], None],
+    first: bool,
+) -> tuple[bool, int, int]:
+    """Escalação + odds da decisão, e a foto de fechamento. Devolve (first, escalações gravadas, fechamentos)."""
+    from intellisports.services import player_props_protocol  # tardia: o protocolo lê o modelo de props
+
+    lineup, close = due
+    ready: list[tuple[Match, dict[str, Any]]] = []
+    if lineup:
+        if not first:
+            sleep(SPACING_SECONDS)
+        first = False
+        by_fixture = {m.api_football_id: m for m in lineup}
+        for match in lineup:
+            _lineup_checked[match.id] = now
+        ids = "-".join(str(m.api_football_id) for m in lineup)
+        for item in api_football.call(db, key, f"/fixtures?ids={ids}", now, fetch):
+            found = by_fixture.get(int((item.get("fixture") or {}).get("id") or 0))
+            xi = parse_starting_xi(item)
+            if found is not None and xi is not None:
+                ready.append((found, xi))
+    for match, xi in ready:
+        sleep(SPACING_SECONDS)
+        books, prices = parse_odds(api_football.call(db, key, f"/odds?fixture={match.api_football_id}", now, fetch))
+        row = PrematchOdds(match_id=match.id, source=LINEUP_SOURCE)
+        row.captured_at, row.books, row.prices = now, books, {**prices, "lineup": xi}
+        db.merge(row)
+        db.commit()
+        player_props_protocol.decide_safely(db, match, now)
+    for match in close:
+        if not first:
+            sleep(SPACING_SECONDS)
+        first = False
+        books, prices = parse_odds(api_football.call(db, key, f"/odds?fixture={match.api_football_id}", now, fetch))
+        row = PrematchOdds(match_id=match.id, source=CLOSE_SOURCE)
+        row.captured_at, row.books, row.prices = now, books, prices
+        db.merge(row)
+        db.commit()
+    return first, len(ready), len(close)
 
 
 # --- Odds ao vivo (só estudo; casa não informada pela fonte, provável bet365) ---------------------------------------
@@ -788,7 +895,8 @@ def poll_due(
     _state.last_tick = now
     matches = window_matches(db, now)
     odds = odds_candidates(db, now)
-    if not matches and not odds:
+    props_due = props_candidates(db, now)
+    if not matches and not odds and not any(props_due):
         return 0
     try:
         key = load_secret(db, settings, API_FOOTBALL)
@@ -825,6 +933,7 @@ def poll_due(
             odds_stored += int(store_odds(db, match, items, now) > 0)
             db.commit()
             prelive.evaluate_match(db, match, now)
+        first, lineups, closes = poll_props(db, key, now, props_due, fetch, sleep, first)
         in_play = {m.api_football_id: m for m in stored if m.status == "live"}
         live_odds_stored = 0
         if in_play:  # uma requisição traz as odds ao vivo de todos os jogos do mundo
@@ -849,6 +958,8 @@ def poll_due(
         for user_id in _alert_users(db):
             alerts.evaluate_safely(db, user_id, match, now, SOURCE)
     _record(
-        db, FEED_JOB, now, True, f"{len(stored)} fotos, {odds_stored} odds pré-jogo, {live_odds_stored} odds ao vivo"
-    )
+        db, FEED_JOB, now, True,
+        f"{len(stored)} fotos, {odds_stored} odds pré-jogo, {live_odds_stored} odds ao vivo, "
+        f"{lineups} escalações com props, {closes} fechamentos de props",
+    )  # fmt: skip
     return len(stored)

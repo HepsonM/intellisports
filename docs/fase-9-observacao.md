@@ -986,3 +986,41 @@ projeções por linha, **antes da escalação**, contra a base "média da posiç
   (frequências, com o aviso de amostra pequena);
 - **saíram a lista "Diferenças"** (onde a casa paga mais) **e as prévias de múltiplas**, que induziam a apostar;
 - `/odds-de-valor` e `/multiplas` redirecionam.
+
+## 40. Pré-registro dos chutes do jogador contra a Bet365 (01/12/2026)
+
+**Por que o primeiro ensaio dava 30 pontos de diferença contra a casa.** As regras da Bet365 (páginas de ajuda,
+pesquisa de 01/12/2026; o site não foi aberto por causa da MP 1.394):
+
+- aposta pré-jogo em jogador que não começa jogando é **devolvida**: a odd vale "dado que ele é titular";
+- **"Sub On Play On"** (chutes, chutes no gol, faltas, desarmes, defesas): se o titular sai, os números de quem entra no
+  lugar dele **se somam**. A aposta vale pela vaga nos 90 minutos.
+
+O modelo antes da escalação subestima os titulares em ~8–10 pts e ignora o substituto. **Pela vaga, com o titular
+confirmado** (`player_props.project_slot`: ritmo dele nos minutos típicos dele e média da posição no resto dos 93
+minutos), o modelo fica calibrado no histórico de 2025/26: chutes 1+ 47,5% → 49,4%, 2+ 22,2% → 22,6%, faltas 1+
+60,2% → 59,7%. Leve exagero só nas linhas altas (chutes no gol 2+, chutes 4+). Num jogo de ensaio, a diferença média
+contra a odd crua da casa caiu para ~15 pts, que deve ser principalmente a margem desse mercado (só tem o lado "sim").
+
+**Coleta perto do apito** (`live_feed.poll_props`, no coletor, só jogos com chutes de jogador na foto antecipada):
+
+1. a partir de 50 min antes, `/fixtures?ids=` (até 6 jogos por requisição, nova tentativa a cada 5 min) até sair a
+   escalação com os 11 de cada lado;
+2. com a escalação, uma foto de odds (fonte `api_football_lineup`, escalação junto) e a decisão na hora;
+3. ~5 min antes do apito, a foto de fechamento (fonte `api_football_close`) para o CLV.
+
+~3 requisições por jogo. A foto de 1 hora antes (`api_football`) fica intocada.
+
+**Protocolo registrado pelo usuário em 01/12/2026, 10:39 de Brasília** (`player_shots_value_v1`, código `d56fe664`,
+`services/player_props_protocol.py`; aba Estudos):
+
+- só titulares confirmados, chance pela vaga; chutes do jogador N ou mais (N de 1 a 4), Bet365;
+- valor esperado (chance × odd − 1) de 10% ou mais, odd de 1,40 a 5,00, uma entrada por jogo, 1 unidade;
+- liquidação pela vaga: chutes do titular + os do reserva que entrou no lugar dele (pareado pelos minutos; expulso não
+  tem substituto); titular que acabou não começando: devolvida;
+- CLV contra a foto de ~5 min antes;
+- aprovação em 300 entradas: lucro médio > 0 (t unilateral, p < 0,05) e CLV médio > 0; lacrado até lá; prazo
+  31/05/2027 (inconclusivo sem as 300).
+
+**Aviso honesto:** com a folga de 10% sobre a odd crua, devem passar poucas entradas por rodada. O estudo pode chegar
+ao prazo como inconclusivo. **N de tentativas: 45.** 617 testes no backend.

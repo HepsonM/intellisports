@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from intellisports.models import Match, PlayerMatchStat, ProtocolRegistration, Team, User
+from intellisports.models import Match, PlayerMatchStat, PrematchOdds, ProtocolRegistration, Team, User
 from intellisports.services import live_feed
 from intellisports.services import player_props_protocol as ppp
 
@@ -30,33 +30,73 @@ def test_same_player_by_surname_and_initial():
     assert not ppp.same_player("B. Saka", "B. Silva")
 
 
-def test_settles_by_player_shots_and_voids_when_he_did_not_play(session_factory):
+def _world(db, status="finished"):
+    user = User(email="p@exemplo.com", password_hash="x", adult_confirmed_at=NOW)
+    home, away = Team(country="England", name="A"), Team(country="England", name="B")
+    db.add_all([user, home, away])
+    db.flush()
+    kickoff = NOW - timedelta(hours=5) if status == "finished" else NOW + timedelta(minutes=30)
+    match = Match(league="EPL", season="2026/27", kickoff_utc=kickoff, home_team_id=home.id,
+                  away_team_id=away.id, status=status, source="api_football")  # fmt: skip
+    db.add(match)
+    db.flush()
+    return user, match, kickoff
+
+
+def test_settles_by_the_slot_and_voids_when_he_did_not_start(session_factory):
     with session_factory() as db:
-        user = User(email="p@exemplo.com", password_hash="x", adult_confirmed_at=NOW)
-        home, away = Team(country="England", name="A"), Team(country="England", name="B")
-        db.add_all([user, home, away])
-        db.flush()
-        kickoff = NOW - timedelta(hours=5)
-        match = Match(league="EPL", season="2026/27", kickoff_utc=kickoff, home_team_id=home.id,
-                      away_team_id=away.id, status="finished", source="api_football")  # fmt: skip
-        db.add(match)
-        db.flush()
+        user, match, kickoff = _world(db)
 
-        def stat(pid, shots):
+        def stat(pid, shots, starter=True, minutes=90, red=0):
             return PlayerMatchStat(match_id=match.id, player_id=pid, kickoff=kickoff, league="EPL", side="home",
-                                   name=f"P{pid}", starter=True, minutes=90, shots=shots)  # fmt: skip
+                                   team_api_id=10, name=f"P{pid}", starter=starter, minutes=minutes, shots=shots,
+                                   red=red)  # fmt: skip
 
-        db.add_all([stat(1, 3), stat(2, None)])
+        # 1 saiu aos 70 e o 5 entrou (23 min); 3 foi expulso aos 40 (sem substituto); 4 veio do banco.
+        db.add_all([stat(1, 1, minutes=70), stat(5, 2, starter=False, minutes=23), stat(2, None),
+                    stat(3, 0, minutes=40, red=1), stat(4, 3, starter=False, minutes=60)])  # fmt: skip
         entry = {"match_id": match.id, "kickoff": kickoff.isoformat(), "market": "player_shots", "odd": 2.5,
                  "book_name": "X", "threshold": 2}  # fmt: skip
-        entries = [{**entry, "player_id": pid} for pid in (1, 2, 9)]
+        entries = [{**entry, "player_id": pid} for pid in (1, 2, 3, 4, 9)]
         reg = ProtocolRegistration(user_id=user.id, key=ppp.PROTOCOL_KEY, registered_at=kickoff - timedelta(days=1),
                                    protocol=ppp.PROTOCOL, protocol_hash="h",
                                    result={"decided": {}, "entries": entries})  # fmt: skip
         db.add(reg)
         db.commit()
-        assert ppp.settle(db, reg, NOW) == 3
+        assert ppp.settle(db, reg, NOW) == 5
         got = {e["player_id"]: e for e in reg.result["entries"]}
-        assert got[1]["profit"] == 1.5 and got[1]["total"] == 3  # 3 chutes: 2 ou mais
+        assert got[1]["total"] == 3 and got[1]["sub_player_id"] == 5 and got[1]["profit"] == 1.5  # 1 + 2 da vaga
         assert got[2]["profit"] == -1.0  # vazio com outros medidos no jogo = 0 chutes
-        assert "não entrou" in got[9]["void"]
+        assert got[3]["total"] == 0 and got[3]["sub_player_id"] is None  # expulso: ninguém entra no lugar
+        assert "não começou" in got[4]["void"] and "não começou" in got[9]["void"]
+
+
+def test_decides_only_starters_by_the_slot_after_the_lineup(session_factory, monkeypatch):
+    from intellisports.services import player_props
+
+    def proj(chance2):
+        return {"lines": {"0.5": 0.8, "1.5": chance2, "2.5": 0.2, "3.5": 0.05}}
+
+    players = [
+        {"player_id": 1, "name": "A. Ouattara", "side": "home", "slot": {"shots": proj(0.50)}},  # 0,50 × 2,40 = +20%
+        {"player_id": 2, "name": "B. Saka", "side": "home", "slot": {"shots": proj(0.70)}},  # banco: fica de fora
+        {"player_id": 3, "name": "C. Palmer", "side": "away", "slot": {"shots": proj(0.45)}},  # 0,45 × 2,30 = +3,5%
+    ]
+    monkeypatch.setattr(player_props, "match_players", lambda db, mid: {"players": players})
+    with session_factory() as db:
+        user, match, kickoff = _world(db, status="scheduled")
+        reg = ppp.register(db, user, NOW - timedelta(hours=1))
+        lineup = {"home": [1] + list(range(100, 110)), "away": [3] + list(range(200, 210)),
+                  "names": {"1": "Ali Ouattara"}}  # fmt: skip
+        book = {"Ali Ouattara": {"2": 2.40}, "Bukayo Saka": {"2": 3.0}, "Cole Palmer": {"2": 2.30}}
+        db.add(PrematchOdds(match_id=match.id, source=ppp.DECISION_SOURCE, captured_at=NOW, books=1,
+                            prices={"player_shots_books": {"bet365": book}, "lineup": lineup}))  # fmt: skip
+        db.commit()
+        ppp.decide_safely(db, match, NOW)
+        entries = reg.result["entries"]
+        assert len(entries) == 1 and entries[0]["player_id"] == 1 and entries[0]["threshold"] == 2
+        assert entries[0]["edge"] == 0.2 and reg.result["decided"] == {str(match.id): 1}
+        # Decidido uma vez só; depois do apito, nada.
+        ppp.decide_safely(db, match, NOW + timedelta(minutes=5))
+        assert ppp.run(db, NOW + timedelta(minutes=5)).startswith("0 jogos decididos")
+        assert len(reg.result["entries"]) == 1

@@ -897,3 +897,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
     pré-registro.
   - **Futebol:** "Jogos da semana" no lugar de Mercados; saíram "Diferenças" e as prévias de múltiplas.
   - 611 testes no backend.
+- **01/12/2026, pré-registro dos chutes do jogador contra a Bet365** (`docs/fase-9-observacao.md`, seção 40):
+  - **Regras da casa:** jogador que não começa = devolvida; "Sub On Play On" soma os chutes de quem entra no lugar.
+    Modelo pela vaga com titular confirmado (`project_slot`) calibrado no histórico; diferença contra a odd crua caiu
+    de ~30 para ~15 pts (margem de um mercado só com o lado "sim").
+  - **Coleta perto do apito** (`live_feed.poll_props`): escalação a partir de 50 min antes, foto de odds com a
+    escalação (`api_football_lineup`) e de fechamento ~5 min antes (`api_football_close`); ~3 requisições por jogo.
+  - **Registrado pelo usuário às 10:39 de Brasília** (`player_shots_value_v1`, código `d56fe664`): só titulares,
+    valor esperado ≥ 10%, odd 1,40–5,00, uma entrada por jogo, liquidação pela vaga, CLV contra a foto de ~5 min;
+    300 entradas; prazo 31/05/2027. **N de tentativas: 45.** 617 testes no backend.
