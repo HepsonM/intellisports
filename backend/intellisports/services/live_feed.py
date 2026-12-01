@@ -342,6 +342,13 @@ def parse_odds(items: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
             side_lines = _over_under_lines(bets.get(bet, []))
             if side_lines:
                 team_corner_books[side][name] = side_lines
+        for key, bets_of in PLAYER_BETS.items():  # mercado de jogadores, por casa
+            merged: dict[str, dict[str, float]] = {}
+            for bet in bets_of:
+                for player, lines in _player_lines(bets.get(bet, [])).items():
+                    merged.setdefault(player, {}).update(lines)
+            if merged:
+                extra_books.setdefault(f"{key}_books", {})[name] = merged
         for key, (bet, reader) in EXTRA_BETS.items():  # demais mercados por casa (diário pré-live)
             found = reader(bets.get(bet, []))
             if found:
@@ -446,6 +453,26 @@ def _double_chance(values: list[dict[str, Any]]) -> dict[str, float]:
 
 def _yes_no(values: list[dict[str, Any]]) -> dict[str, float]:
     return _named(values, {"Yes": "yes", "No": "no"})
+
+
+# Mercado de jogadores (Bet365, conferido em 30/11/2026): "Nome - N" = N ou mais. Só o lado "sim" existe, então a margem
+# de cada linha não sai das odds; o estudo dos props usa a odd crua (folga de valor esperado, ver o protocolo).
+PLAYER_BETS = {
+    "player_shots": ("Home Player Shots", "Away Player Shots"),
+    "player_fouls": ("Player Fouls Committed",),
+    "player_saves": ("Goalkeeper Saves",),
+}
+
+
+def _player_lines(values: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """{"Nome": {"2": odd}}: N ou mais."""
+    out: dict[str, dict[str, float]] = {}
+    for v in values:
+        name, sep, n = str(v.get("value") or "").strip().rpartition(" - ")
+        odd = api_football._number(v.get("odd"))
+        if sep and n.strip().isdigit() and odd and odd > 1:
+            out.setdefault(name.strip(), {})[n.strip()] = float(odd)
+    return out
 
 
 def _over_under_lines(values: list[dict[str, Any]]) -> dict[str, dict[str, float]]:

@@ -313,9 +313,9 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
 
                 detail = feed.run_early_odds(db, settings, now)
             elif job.name == "line_value":
-                from intellisports.services import line_value_protocol
+                from intellisports.services import line_value_protocol, player_props_protocol
 
-                detail = line_value_protocol.run(db, now)
+                detail = f"{line_value_protocol.run(db, now)} | chutes do jogador: {player_props_protocol.run(db, now)}"
             elif job.name == "prelive_journal":
                 from intellisports.services import clv_protocol, multiples, prelive_journal, slow_book_protocol
 

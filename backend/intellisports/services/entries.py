@@ -40,6 +40,7 @@ STUDY_SHORT = {
     PRESSURE_ODDS_KEY: "Pressão × odd ao vivo",
     "clv_early_pinnacle_v1": "CLV 24–48 h (Pinnacle)",
     "slow_book_pinnacle_v1": "Casa lenta × Pinnacle",
+    "player_shots_value_v1": "Chutes do jogador × Bet365",
 }
 BET_SELECTIONS = {"home": "Mandante", "draw": "Empate", "away": "Visitante", "over": "Mais", "under": "Menos"}
 BET_MARKETS = {"1x2": "Resultado", "ou": "Gols", "ah": "Handicap asiático"}
@@ -121,7 +122,7 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                         "result_text": e.get("void") or (None if hidden else text),
                     }
                 )
-        elif reg.key in ("clv_early_pinnacle_v1", "slow_book_pinnacle_v1"):
+        elif reg.key in ("clv_early_pinnacle_v1", "slow_book_pinnacle_v1", "player_shots_value_v1"):
             from intellisports.services import prelive_journal  # tardia: o diário importa as linhas
 
             for e in state.get("entries") or []:
@@ -136,7 +137,9 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
                         "descriptive": False,
                         "match_id": e["match_id"],
                         "market": e["market"],
-                        "market_label": prelive_journal.market_name(e["market"]),
+                        "market_label": "Chutes do jogador"
+                        if e["market"] == "player_shots"
+                        else prelive_journal.market_name(e["market"]),
                         "selection_label": e.get("selection_label") or e["side"],
                         "odd": e["odd"],
                         "book": e.get("book") or "pinnacle",

@@ -56,6 +56,9 @@ def main() -> None:
     venue: dict[tuple[str, str, str], float] = defaultdict(float)  # (liga, estat, lado) → soma
 
     results: dict[tuple[str, float], list[tuple[float, float, int]]] = defaultdict(list)  # (p_modelo, p_base, y)
+    # Só quem entrou em campo, com a chance "se jogar" (modelo ÷ chance de jogar): é a que vale para props, em que a
+    # casa devolve a aposta de quem não entra. (p_se_jogar, titular?, y)
+    played_only: dict[tuple[str, float], list[tuple[float, bool, int]]] = defaultdict(list)
 
     i = 0
     while i < len(rows):
@@ -107,6 +110,11 @@ def main() -> None:
                             p_base = 1 - sum(math.exp(-base_mean) * base_mean**n / math.factorial(n)
                                              for n in range(cutoff + 1))  # fmt: skip
                             results[(stat, line)].append((p_model, p_base, int(y_val > line)))
+                            plays = proj.p_start + proj.p_sub
+                            if actual is not None and plays > 0:
+                                played_only[(stat, line)].append(
+                                    (min(1.0, p_model / plays), bool(actual[7]), int(y_val > line))
+                                )
         # Atualiza o estado com o jogo (depois da previsão)
         for side, team in sides.items():
             team_games[team].append({r[5]: (bool(r[7]), float(r[8] or 0)) for r in game if r[3] == side})
@@ -149,6 +157,22 @@ def main() -> None:
         pb = sum(b for _, b, _ in res) / n
         print(f"{pp.STATS[stat][0]:18} {line:>5} {n:>7} {real:6.3f} {pm:7.3f} {pb:6.3f} {llm:9.4f} {llb:8.4f} "
               f"{(1 - llm / llb) * 100:6.1f}%")  # fmt: skip
+    print("\nSó quem jogou, chance 'se jogar' (prevista -> real, por faixa):")
+    for key in (("shots", 0.5), ("shots", 1.5), ("shots", 2.5), ("shots_on", 0.5), ("fouls_committed", 0.5),
+                ("saves", 2.5)):  # fmt: skip
+        for starter in (True, False):
+            res = [(m, y) for m, st, y in played_only.get(key, []) if st == starter]
+            if not res:
+                continue
+            groups: dict[int, list[tuple[float, int]]] = defaultdict(list)
+            for m, y in res:
+                groups[min(int(m * 10), 9)].append((m, y))
+            bins_text = " ".join(
+                f"{sum(m for m, _ in v) / len(v):.2f}->{sum(y for _, y in v) / len(v):.2f}({len(v)})"
+                for _, v in sorted(groups.items())
+                if len(v) >= 200
+            )
+            print(f"  {pp.STATS[key[0]][0]} {key[1]} {'titular' if starter else 'banco'}: {bins_text}")
     print("\nCalibração (modelo), por faixa da chance prevista:")
     for key in (("shots", 0.5), ("shots", 1.5), ("shots_on", 0.5), ("fouls_committed", 0.5), ("tackles", 0.5),
                 ("saves", 2.5), ("yellow", 0.5), ("goals", 0.5), ("assists", 0.5)):  # fmt: skip

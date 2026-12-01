@@ -60,6 +60,11 @@ STUDY_TEXT: dict[str, dict[str, str]] = {
         "why": "É o único efeito que já apareceu no histórico (preço melhor que o fechamento em 2023–2026).",
         "judged_by": "Em 300 entradas, o preço anotado precisa ser melhor que o fechamento, além da margem de erro.",
     },
+    "player_shots": {
+        "question": "O modelo de chutes do jogador acha linhas em que a Bet365 erra?",
+        "why": "Os chutes foram o prop mais forte no histórico (o modelo erra 8% a 21% menos que a média da posição).",
+        "judged_by": "Em 300 entradas, lucro médio positivo e difícil de ser sorte, e preço melhor que o fechamento.",
+    },
     "observation": {
         "question": "As apostas no papel e os seus palpites batem o fechamento?",
         "why": "É a observação de 91 dias combinada no início da Fase 9.",
