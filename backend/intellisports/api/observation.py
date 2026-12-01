@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from intellisports.api.deps import DbDep, UserDep, fail
 from intellisports.models import Observation, as_utc
-from intellisports.services import health
+from intellisports.services import health, study_catalog
 from intellisports.services import observation as obs_service
 
 router = APIRouter(prefix="/api/observation", tags=["observation"])
@@ -90,15 +90,60 @@ def collection_health(user: UserDep, db: DbDep) -> dict[str, Any]:
     return {"checked_at": now.isoformat(), "problems": health.check(db, now)}
 
 
+def _studies(db: Any, user_id: Any, now: datetime) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    obs = obs_service.get(db, user_id)
+    if obs is None:
+        return [], {}
+    report = obs_service.report(db, obs, now)
+    items = [study_catalog.enrich(i) for i in health.forecast(db, obs_service.progress(report), now)]
+    return items, report
+
+
 @router.get("/studies")
 def studies(user: UserDep, db: DbDep) -> dict[str, Any]:
-    """Tela Estudos: N de tentativas e o andamento de cada protocolo (sem resultado até a regra de parada)."""
-    from intellisports.evaluation.trials import trial_count
+    """Tela Estudos: N de tentativas (e de onde vem) e o andamento de cada protocolo, com a pergunta em leigo, a fase e
+    a data prevista. Sem resultado até a regra de parada."""
+    from intellisports.evaluation.trials import trial_breakdown, trial_count
 
-    obs = obs_service.get(db, user.id)
-    now = datetime.now(UTC)
-    items = health.forecast(db, obs_service.progress(obs_service.report(db, obs, now)), now) if obs else []
-    return {"trials_in_n": trial_count(db, user.id), "studies": items}
+    items, _ = _studies(db, user.id, datetime.now(UTC))
+    waiting = [i for i in items if not i.get("ready") and i.get("eta") and i["key"] != "observation"]
+    nxt = min(waiting, key=lambda i: i["eta"], default=None)
+    return {
+        "trials_in_n": trial_count(db, user.id),
+        "breakdown": trial_breakdown(db, user.id),
+        "studies": items,
+        "next_answer": {"key": nxt["key"], "name": nxt["question_plain"], "eta": nxt["eta"]} if nxt else None,
+    }
+
+
+@router.get("/studies/{key}")
+def study_detail(key: str, user: UserDep, db: DbDep) -> dict[str, Any]:
+    """Um estudo: andamento, a coleta dia a dia e a regra lacrada (o protocolo com o lacre). Sem resultado antes da
+    regra de parada (o resultado só vem quando o estudo já tem resposta)."""
+    from sqlalchemy import select
+
+    from intellisports.models import StudyProgress
+
+    items, report = _studies(db, user.id, datetime.now(UTC))
+    item = next((i for i in items if i["key"] == key), None)
+    if item is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Estudo não encontrado.")
+    section = report.get(key) or {}
+    days = db.scalars(select(StudyProgress).where(StudyProgress.key == key).order_by(StudyProgress.day)).all()
+    return {
+        **item,
+        "protocol": section.get("protocol") or {},
+        "protocol_hash": section.get("protocol_hash"),
+        "registered_at": section.get("registered_at"),
+        "result": section.get("result") if item.get("ready") else None,
+        "progress": [{"day": d.day.isoformat(), "done": d.done, "unit": d.unit, "target": d.target} for d in days],
+    }
+
+
+@router.get("/history")
+def tested(user: UserDep, db: DbDep) -> dict[str, Any]:
+    """O que já foi testado: veredito e lição de cada teste e as regras ao vivo arquivadas."""
+    return study_catalog.history(db, user.id)
 
 
 @router.post("/start")

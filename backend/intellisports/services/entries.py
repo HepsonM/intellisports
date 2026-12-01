@@ -75,10 +75,11 @@ def _study_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     regs = db.scalars(select(ProtocolRegistration).where(ProtocolRegistration.user_id == user_id)).all()
     for reg in regs:
-        # Decisão do usuário em 28/11/2026: cada entrada mostra o resultado assim que liquida; o acumulado do estudo
-        # (lucro, acerto, p) continua guardado até a regra de parada (anotado no registro como desvio).
-        hidden = False
+        # 30/11/2026 (opção A do usuário, redesenho de Estudos): o resultado de cada entrada também fica lacrado até a
+        # regra de parada. Mostrar o ganhou/perdeu entrada por entrada (decisão de 28/11) deixava somar o total de
+        # cabeça. A entrada continua visível (jogo, mercado, odd); o resultado abre com o estudo.
         aggregate_hidden = reg.finished_at is None
+        hidden = aggregate_hidden
         name = STUDY_SHORT.get(reg.key, (reg.protocol or {}).get("name", reg.key))
         title = (reg.protocol or {}).get("name", name)
         state = reg.result or {}

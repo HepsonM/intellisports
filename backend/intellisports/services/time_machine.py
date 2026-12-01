@@ -15,7 +15,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from intellisports.evaluation import trials
@@ -200,6 +200,25 @@ def explore(db: Session, user_id: uuid.UUID, c: Conditions) -> tuple[TimeMachine
     return tm, trials.start_run(db, trial)
 
 
+# Temporadas reservadas (2023/24–2025/26) gastas como prova: cada validação olha para elas, e configurações vizinhas
+# validadas em série acabam "aprendendo" o holdout. A Estratégia 4 (casa lenta) já usou as mesmas temporadas. Depois
+# de 3 usos, a validação vira exploração (não prova nada; a prova passa a ser um estudo em jogos novos). 30/11/2026.
+HOLDOUT_LIMIT = 3
+HOLDOUT_PRIOR_USES = 1  # Estratégia 4 (casa lenta), nas mesmas temporadas
+
+
+def holdout_uses(db: Session, user_id: uuid.UUID, before: Any = None) -> int:
+    """Quantas vezes as temporadas reservadas já foram usadas como prova (validações + usos anteriores)."""
+    q = (
+        select(func.count())
+        .select_from(TimeMachineRun)
+        .where(TimeMachineRun.user_id == user_id, TimeMachineRun.kind == "prelive", TimeMachineRun.role == "validate")
+    )
+    if before is not None:
+        q = q.where(TimeMachineRun.created_at < before)
+    return int(db.scalar(q) or 0) + HOLDOUT_PRIOR_USES
+
+
 def validate(db: Session, user_id: uuid.UUID, explore_id: uuid.UUID) -> tuple[TimeMachineRun, BacktestRun]:
     parent = db.get(TimeMachineRun, explore_id)
     if parent is None or parent.user_id != user_id or parent.role != "explore":
@@ -218,10 +237,17 @@ def validate(db: Session, user_id: uuid.UUID, explore_id: uuid.UUID) -> tuple[Ti
 def execute(db: Session, tm: TimeMachineRun, run: BacktestRun) -> None:
     trial = _trial(db, tm)
     trials.execute(db, trial, run)
-    if tm.role == "explore" and run.report:
-        # Exploração escolhe o que validar; nunca vira componente aprovado (não gera sinais).
+    spent = tm.role == "validate" and holdout_uses(db, tm.user_id, tm.created_at) >= HOLDOUT_LIMIT
+    if (tm.role == "explore" or spent) and run.report:
+        # Exploração escolhe o que validar; nunca vira componente aprovado (não gera sinais). Validação com as
+        # temporadas reservadas já gastas também não prova nada: vale como exploração.
         verdict = dict(run.report.get("verdict") or {})
         verdict["status"] = "exploracao"
+        if spent:
+            verdict["note"] = (
+                f"Temporadas reservadas já usadas {HOLDOUT_LIMIT}+ vezes: esta validação vale só como exploração. "
+                "A prova agora é um estudo pré-registrado em jogos novos."
+            )
         run.report = {**run.report, "verdict": verdict}
         db.commit()
 
@@ -285,18 +311,20 @@ def overview(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
     for item in items:
         item["validated"] = item["id"] in validated_parents
 
-    def rank_key(item: dict[str, Any]) -> tuple[float, float]:
-        return (item["clv"] if item["clv"] is not None else -1.0, item["roi"] or -1.0)
-
+    # Sem ranking pelo CLV (convidava a garimpar sorte): as mais recentes primeiro (30/11/2026).
     ranked = [i for i in items if i["role"] == "explore" and i["status"] == "done" and i["bets"] >= MIN_RANKED_BETS]
+    n = trials.trial_count(db, user_id)
     return {
-        "trials_in_n": trials.trial_count(db, user_id),
+        "trials_in_n": n,
+        "next_n": n + 1,
+        "holdout_used": holdout_uses(db, user_id),
+        "holdout_limit": HOLDOUT_LIMIT,
         "explore_seasons": EXPLORE_SEASONS,
         "reserve_seasons": RESERVE_SEASONS,
         "leagues": [{"id": key, "name": ALL_LEAGUES[key].name} for key in LEAGUES],
         "min_ranked_bets": MIN_RANKED_BETS,
-        "explorations": sorted(ranked, key=rank_key, reverse=True),
-        "validations": sorted([i for i in items if i["role"] == "validate"], key=rank_key, reverse=True),
+        "explorations": ranked,
+        "validations": [i for i in items if i["role"] == "validate"],
         "recent": items[:30],
     }
 

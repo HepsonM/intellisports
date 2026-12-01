@@ -75,6 +75,11 @@ def register(
 def trial_count(db: Session, user_id: uuid.UUID) -> int:
     """Testes que contam no N, as regras de alerta registradas e as hipóteses do protocolo da observação (regra 7:
     regra de alerta também é tentativa)."""
+    return sum(trial_breakdown(db, user_id).values())
+
+
+def trial_breakdown(db: Session, user_id: uuid.UUID) -> dict[str, int]:
+    """De onde vem o N: testes no histórico, regras de alerta, estudos pré-registrados e variações exploradas."""
     tests = int(
         db.scalar(select(func.count()).select_from(Trial).where(Trial.user_id == user_id, Trial.counts_in_n)) or 0
     )
@@ -99,7 +104,8 @@ def trial_count(db: Session, user_id: uuid.UUID) -> int:
         for digest in db.scalars(select(RuleExploration.config_hash).where(RuleExploration.user_id == user_id))
         if digest not in rule_hashes
     )
-    return tests + rules + sum(1 for q in questions if q.get("counts_in_n")) + later + explored
+    protocols = sum(1 for q in questions if q.get("counts_in_n")) + later
+    return {"tests": tests, "rules": rules, "protocols": protocols, "explorations": explored}
 
 
 def _sharpe_variance(db: Session, user_id: uuid.UUID, exclude: uuid.UUID) -> float | None:

@@ -20,8 +20,8 @@ export function VerdictCard() {
         temporadas reservadas), em estudo daqui para frente. A maioria dos apostadores perde por causa da{" "}
         <Term id="margem">margem</Term>.
       </p>
-      <Link href="/ranking" className="text-primary text-xs hover:underline">
-        Ver o ranking das estratégias ›
+      <Link href="/estudos/historico" className="text-primary text-xs hover:underline">
+        Ver o que já foi testado ›
       </Link>
     </section>
   );

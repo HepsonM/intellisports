@@ -321,4 +321,5 @@ def test_study_entry_decided_live_does_not_count_until_the_final_whistle(session
         assert entry["early_profit"] == pytest.approx(1.07) and entry["decided_minute"] == 70
         assert "profit" not in entry  # não conta na amostra antes do apito final
         row = entries.listing(db, user.id, origin="study")["entries"][0]
-        assert row["status"] == "settled" and "decidida aos 70'" in row["result_text"]
+        # Resultado de cada entrada de estudo lacrado até a regra de parada (opção A, 30/11/2026).
+        assert row["status"] == "settled" and row["result_hidden"] and row["result_text"] is None

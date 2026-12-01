@@ -901,3 +901,35 @@ aparecem só em Estudos, com o andamento. O desvio de 28/11 (tarde) fica encerra
   para Estudos › Calibração do modelo.
 - **API** (`services/strategies.py`): por estratégia, `expected_wins`, `profit_ci_units`, `target`, `by_market`,
   `by_reference`, `paused` e o texto do veredito. Os estudos ficam fora.
+
+## 38. Estudos redesenhado e resultado por entrada lacrado (30/11/2026)
+
+Feito a partir da análise de UX e de estatística, com a opção A do usuário.
+
+**Resultado por entrada lacrado:** a decisão de 28/11 (cada entrada de estudo mostra o ganhou/perdeu) deixava somar o
+total de cabeça. Agora o resultado de cada entrada de estudo também fica lacrado até a regra de parada
+(`services/entries.py`). A entrada continua visível: jogo, mercado e odd.
+
+**Estudos, de 5 abas para 3:**
+
+- **Em teste** (`/estudos`):
+  - faixa no topo: "nenhuma ideia venceu o mercado", quantos em teste, a próxima resposta e "já testamos N ideias"
+    com a explicação da moeda e de onde vem o número (`trials.trial_breakdown`);
+  - um cartão por estudo, ordenado pela data da resposta, com:
+    - a pergunta em leigo e por que importa;
+    - o andamento com o ritmo e a data prevista;
+    - "será julgado por", em uma frase;
+    - a situação (Ajustando o modelo, Calibrando, Coletando, Atrasado, Resposta pronta);
+    - "resultado lacrado".
+- **Detalhe de cada estudo** (`/estudos/estudo?k=`): o andamento com a coleta dia a dia, a regra lacrada em uma frase
+  (com o texto original do registro e o lacre) e o que acontece se aprovar ou reprovar.
+- **Já testados** (`/estudos/historico`): o veredito geral e cada teste com o selo e a lição em uma frase (Modelos 1–5,
+  Estratégias 1–5, regras ao vivo arquivadas). Os controles ficam à parte ("o motor não inventa lucro"). Os números
+  completos continuam em `/avaliacao`, e a calibração em `/diario-pre`, as duas abertas só por link.
+- **Explorar o passado** (Máquina do tempo):
+  - o ranking pelo CLV virou "Últimas explorações";
+  - o custo aparece antes de rodar ("as ideias passam de N para N+1");
+  - **limite de uso das temporadas reservadas:** depois de 3 usos como prova (a Estratégia 4 já conta 1), a validação
+    vale só como exploração, e a prova passa a ser um estudo em jogos novos (`time_machine.HOLDOUT_LIMIT`).
+- Os textos de leigo ficam em `services/study_catalog.py`, fora dos protocolos lacrados: mudá-los não mexe em registro
+  nem em critério.

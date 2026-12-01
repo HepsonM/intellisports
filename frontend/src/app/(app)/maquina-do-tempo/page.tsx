@@ -45,6 +45,9 @@ type Run = {
 };
 type Overview = {
   trials_in_n: number;
+  next_n: number;
+  holdout_used: number;
+  holdout_limit: number;
   explore_seasons: string[];
   reserve_seasons: string[];
   leagues: { id: string; name: string }[];
@@ -260,8 +263,8 @@ function Builder({ data, onStarted }: { data: Overview; onStarted: (id: string) 
         </details>
       ))}
       <p className="text-muted-foreground text-xs">
-        Mais condições = menos jogos. Abaixo de {data.min_ranked_bets} apostas a estratégia nem entra no ranking, e
-        abaixo de 300 a validação fica inconclusiva.
+        Mais condições = menos jogos. Abaixo de {data.min_ranked_bets} apostas a estratégia nem entra na lista, e abaixo
+        de 300 a validação fica inconclusiva.
       </p>
       {start.isError && <p className="text-destructive text-sm">{start.error.message}</p>}
       <button
@@ -270,8 +273,16 @@ function Builder({ data, onStarted }: { data: Overview; onStarted: (id: string) 
         disabled={start.isPending}
         className="bg-primary text-primary-foreground flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-60"
       >
-        <Play className="size-4" aria-hidden="true" /> Explorar no passado (soma 1 no N se for nova)
+        <Play className="size-4" aria-hidden="true" /> Explorar no passado
       </button>
+      <p className="text-muted-foreground text-xs">
+        Custo: se a configuração for nova, as ideias testadas passam de {data.trials_in_n} para {data.next_n}, e a prova
+        exigida de qualquer achado fica um pouco maior. Temporadas reservadas já usadas como prova: {data.holdout_used}{" "}
+        de {data.holdout_limit}
+        {data.holdout_used >= data.holdout_limit
+          ? " (esgotadas: uma validação agora vale só como exploração; a prova passa a ser um estudo em jogos novos)."
+          : "."}
+      </p>
     </section>
   );
 }
@@ -569,13 +580,14 @@ function TimeMachinePage() {
                   <Detail id={selected} />
                 ) : (
                   <EmptyState title="Nenhuma estratégia aberta">
-                    Monte as condições e clique em Explorar, ou abra uma do ranking abaixo.
+                    Monte as condições e clique em Explorar, ou abra uma das explorações abaixo.
                   </EmptyState>
                 )}
                 <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-                  <h2 className="font-semibold">Ranking das explorações</h2>
+                  <h2 className="font-semibold">Últimas explorações</h2>
                   <p className="text-muted-foreground -mt-2 text-xs">
-                    Pelo CLV contra a Pinnacle, com {data.min_ranked_bets}+ apostas. Liderar aqui não é prova.
+                    As mais recentes primeiro, com {data.min_ranked_bets}+ apostas. Sem ranking: a melhor de muitas
+                    tentativas quase sempre é sorte.
                   </p>
                   <RankList
                     runs={data.explorations}

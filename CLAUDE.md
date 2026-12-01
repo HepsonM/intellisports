@@ -873,3 +873,14 @@ Wizard com barra de progresso, progresso salvo por usuário:
     - Anotações;
     - Banca e palpites.
   - `/ranking` redireciona para o Resumo; a calibração foi para Estudos.
+- **30/11/2026, Estudos redesenhado e resultado por entrada lacrado** (`docs/fase-9-observacao.md`, seção 38; opção A
+  do usuário):
+  - **Lacre:** o ganhou/perdeu de cada entrada de estudo também fica lacrado até a regra de parada, porque a decisão
+    de 28/11 deixava somar o total.
+  - **Três abas:**
+    - Em teste: pergunta em leigo, andamento, data da resposta, como será julgado e situação;
+    - Já testados: veredito e lição de cada teste;
+    - Explorar o passado.
+  - **"Já testamos N ideias"**, com a explicação e de onde vem o número.
+  - **Máquina do tempo:** sem ranking; custo visível; temporadas reservadas valem como prova só 3 vezes, contando a
+    Estratégia 4.
