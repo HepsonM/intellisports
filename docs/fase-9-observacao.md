@@ -1024,3 +1024,12 @@ contra a odd crua da casa caiu para ~15 pts, que deve ser principalmente a marge
 
 **Aviso honesto:** com a folga de 10% sobre a odd crua, devem passar poucas entradas por rodada. O estudo pode chegar
 ao prazo como inconclusivo. **N de tentativas: 45.** 617 testes no backend.
+
+**Primeiro jogo real (Coventry × Ipswich, 01/12/2026, apito 17:00 de Brasília):** fotos gravadas na ordem certa
+(antecipada 15:50, 1 h antes 16:00, escalação + odds 16:30, fechamento 16:54; 9 casas, 42 jogadores com chutes na
+Bet365). Decisão: **sem entrada** (melhor caso: Matt Grimes 3+ a 11,00, valor esperado +4,6%, abaixo dos 10%). Na
+média das linhas, a casa crua dava 39% e o modelo 25%. **Correção do pareamento de nomes** (antes de qualquer
+entrada; não muda a regra registrada): 3 de 20 titulares de linha ficavam sem par ("Emersonn" × "Emersonn Silva",
+"J. Philogene" × "Jaden Philogene-Bidace", "A. Fatawu" × "Issahaku Fatawu"). `find_in_book` aceita nome de uma
+palavra, sobrenome composto e, se o sobrenome for único na casa e entre os titulares, prenome diferente. Com isso
+20 de 20 parearam; nenhum dos três teria entrada.

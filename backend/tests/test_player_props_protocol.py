@@ -30,6 +30,17 @@ def test_same_player_by_surname_and_initial():
     assert not ppp.same_player("B. Saka", "B. Silva")
 
 
+def test_find_in_book_cases_seen_in_coventry_ipswich():
+    book = {n: {} for n in ("Emersonn Silva", "Issahaku Fatawu", "Jaden Philogene-Bidace", "Abdoul Ouattara",
+                            "Bobby Thomas", "Brandon Thomas-Asante")}  # fmt: skip
+    assert ppp.find_in_book(["Emersonn"], book, True) == "Emersonn Silva"
+    assert ppp.find_in_book(["J. Philogene"], book, True) == "Jaden Philogene-Bidace"
+    assert ppp.find_in_book(["A. Fatawu"], book, True) == "Issahaku Fatawu"
+    assert ppp.find_in_book(["A. Fatawu"], book, False) is None  # outro titular com o mesmo sobrenome: não arrisca
+    assert ppp.find_in_book(["B. Thomas"], book, True) == "Bobby Thomas"
+    assert ppp.find_in_book(["C. Walton"], book, True) is None  # goleiro: não há linha de chutes
+
+
 def _world(db, status="finished"):
     user = User(email="p@exemplo.com", password_hash="x", adult_confirmed_at=NOW)
     home, away = Team(country="England", name="A"), Team(country="England", name="B")

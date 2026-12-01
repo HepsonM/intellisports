@@ -132,6 +132,39 @@ def same_player(ours: str, theirs: str) -> bool:
     return a[-1] == b[-1] and a[0][0] == b[0][0]
 
 
+def find_in_book(names: list[str], book: dict[str, Any], unique_surname: bool) -> str | None:
+    """O nome da casa para um jogador nosso (conferido em Coventry × Ipswich, 01/12/2026):
+
+    1. mesmo sobrenome e inicial ("A. Ouattara" × "Ali Ouattara");
+    2. nome de uma palavra só dentro do nome da casa ("Emersonn" × "Emersonn Silva");
+    3. sobrenome composto na casa ("J. Philogene" × "Jaden Philogene-Bidace");
+    4. sobrenome único na casa e entre os titulares do jogo, com prenome diferente na fonte ("A. Fatawu" ×
+       "Issahaku Fatawu"); `unique_surname` diz se nenhum outro titular do jogo tem o mesmo sobrenome.
+    """
+    ours = [_norm(n).split() for n in names if n and _norm(n)]
+    theirs = {n: _norm(n).split() for n in book}
+    theirs = {n: t for n, t in theirs.items() if t}
+    for n in book:
+        if any(same_player(x, n) for x in names if x):
+            return n
+    for o in ours:
+        if len(o) == 1:
+            found = [n for n, t in theirs.items() if o[0] in t]
+            if len(found) == 1:
+                return found[0]
+    for o in ours:
+        if len(o) > 1:
+            found = [n for n, t in theirs.items() if o[-1] in t[1:] and t[0][0] == o[0][0]]
+            if len(found) == 1:
+                return found[0]
+    if unique_surname:
+        for o in ours:
+            found = [n for n, t in theirs.items() if o[-1] in t[1:]]
+            if len(found) == 1:
+                return found[0]
+    return None
+
+
 def _book_lines(row: PrematchOdds | None) -> dict[str, dict[str, float]]:
     if row is None:
         return {}
@@ -150,13 +183,16 @@ def decide(db: Session, match: Match, row: PrematchOdds | None = None) -> dict[s
         return None
     view = player_props.match_players(db, match.id) or {}
     options = []
+    lineup_names = lineup.get("names", {})
+    surnames = [(_norm(lineup_names.get(str(p)) or "").split() or [""])[-1] for p in starters]
     for player in view.get("players", []):
         proj = (player.get("slot") or {}).get("shots")
         if player["player_id"] not in starters or not proj:
             continue
         # O nome da escalação é o mesmo da casa com mais frequência que o do histórico ("A. Ouattara").
-        names = [player["name"], lineup.get("names", {}).get(str(player["player_id"])) or ""]
-        book_name = next((n for n in book if any(same_player(x, n) for x in names if x)), None)
+        names = [player["name"], lineup_names.get(str(player["player_id"])) or ""]
+        surname = (_norm(names[1] or names[0]).split() or [""])[-1]
+        book_name = find_in_book(names, book, surnames.count(surname) <= 1)
         if book_name is None:
             continue
         for n in THRESHOLDS:
