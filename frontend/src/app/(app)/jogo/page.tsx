@@ -10,6 +10,7 @@ import { Ficha, odd, StatusBadge, when } from "@/components/entries/entry-parts"
 import { TeamLogo } from "@/components/explore/parts";
 import { LineDetail } from "@/components/lines/line-detail";
 import { MatchPanel } from "@/components/live/match-panel";
+import { MatchPlayersProps } from "@/components/players/props";
 import { MatchContextPanel } from "@/components/match-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { api } from "@/lib/api";
@@ -74,6 +75,7 @@ type GridPick = {
 const TABS = [
   { key: "resumo", label: "Resumo" },
   { key: "pre", label: "Pré-jogo" },
+  { key: "jogadores", label: "Jogadores" },
   { key: "aovivo", label: "Ao vivo" },
   { key: "entradas", label: "Entradas" },
   { key: "noticias", label: "Notícias e contexto" },
@@ -417,6 +419,7 @@ function GamePage() {
               : "Este jogo não foi gravado ao vivo (fora das competições coletadas ou sem cota no dia)."}
           </EmptyState>
         ))}
+      {tab === "jogadores" && <MatchPlayersProps matchId={game.match_id} />}
       {tab === "entradas" && <GameEntries matchId={game.match_id} />}
       {tab === "noticias" && (
         <div className="flex flex-col gap-3">

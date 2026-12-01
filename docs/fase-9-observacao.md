@@ -933,3 +933,56 @@ total de cabeça. Agora o resultado de cada entrada de estudo também fica lacra
     vale só como exploração, e a prova passa a ser um estudo em jogos novos (`time_machine.HOLDOUT_LIMIT`).
 - Os textos de leigo ficam em `services/study_catalog.py`, fora dos protocolos lacrados: mudá-los não mexe em registro
   nem em critério.
+
+## 39. Mercado de jogadores (props) e Futebol redesenhado (30/11–01/12/2026)
+
+Pedido do usuário ("principalmente mercado de jogadores"), com a análise de UX e de produto.
+
+**Dados** (`player_match_stats`, migração 0037; `services/player_stats.py`):
+
+- números por jogador em cada jogo: minutos, se começou, posição, chutes, chutes no gol, gols, assistências, faltas
+  cometidas e sofridas, cartões, desarmes, interceptações, defesas, passes para chute e nota;
+- **importados do cache** da API-Football sem gastar cota: **60.089 jogos e 1,78 milhão de linhas** (2015–2026);
+- daqui para frente, a tarefa `player_stats` (a cada 6 h) busca os jogos encerrados sem números, 20 por requisição
+  (os 28 jogos dos últimos 10 dias custaram 2 requisições);
+- a fonte às vezes manda vazio onde seria 0: num jogo em que algum jogador tem a estatística, vazio vale 0; senão, a
+  estatística não foi medida;
+- **odds de props existem** na API-Football (Bet365): chutes 1+/2+/3+, faltas cometidas, defesas do goleiro, gol a
+  qualquer momento e assistência. Ainda não são gravadas. Comparar a projeção com a casa exige pré-registro.
+
+**Modelo** (`forecasting/player_props.py`):
+
+- minutos esperados como mistura de cenários (titular, banco, fora), pelos últimos 8 jogos do time;
+- ritmo por 90 minutos encolhido para a média da posição na liga (450 minutos de peso);
+- ajuste pelo que o adversário cede e pelo mando;
+- distribuição binomial negativa.
+
+**Avaliação fora da amostra** (`scripts/evaluate_player_props.py`, jogos das 5 ligas desde jul/2024, ~216 mil
+projeções por linha, **antes da escalação**, contra a base "média da posição × minutos"):
+
+| Estatística | Melhora no log loss |
+|---|---|
+| Chutes (1+ a 4+) | 7,9% a 21,1% |
+| Chutes no gol | 4,4% a 15,5% |
+| Faltas cometidas / sofridas | 5,6–14,9% / 7,4–17,6% |
+| Desarmes | 5,7% a 18,1% |
+| Defesas do goleiro | 6,0% a 18,2% |
+| Gol / assistência / cartão | 2,1% / 1,2% / 1,0% |
+
+**Calibração:** boa em chutes e defesas (ex.: 0,35 → 0,35; 0,55 → 0,55). Leve exagero no topo em faltas e desarmes
+(0,74 → 0,70). Nos eventos raros, as chances altas saem menores: cartão 0,32 → 0,21, gol 0,34 → 0,28, assistência
+0,23 → 0,16. A tela avisa disso nessas três estatísticas. É construção de modelo, fora do N.
+
+**Telas:**
+
+- **Jogador:** números jogo a jogo (médias dos últimos 10, forma em barras por estatística, casa × fora, lista jogo a
+  jogo) e a projeção do próximo jogo: esperado, faixa provável, chance de 1+/2+/3+, chance de ser titular e minutos;
+- **página do jogo › Jogadores:** os props de todos os jogadores dos dois times, por estatística, ordenáveis;
+- **Jogadores › Comparar:** liga e estatística por 90 minutos, com mínimo de minutos.
+
+**Futebol:**
+
+- "Mercados" virou **Jogos da semana**, com as abas "O que esperar" (projeções) e "Últimos jogos dos times"
+  (frequências, com o aviso de amostra pequena);
+- **saíram a lista "Diferenças"** (onde a casa paga mais) **e as prévias de múltiplas**, que induziam a apostar;
+- `/odds-de-valor` e `/multiplas` redirecionam.

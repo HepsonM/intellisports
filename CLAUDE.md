@@ -884,3 +884,16 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **"Já testamos N ideias"**, com a explicação e de onde vem o número.
   - **Máquina do tempo:** sem ranking; custo visível; temporadas reservadas valem como prova só 3 vezes, contando a
     Estratégia 4.
+- **01/12/2026, mercado de jogadores (props) e Futebol redesenhado** (`docs/fase-9-observacao.md`, seção 39; migração
+  0037):
+  - **Dados:** `player_match_stats` com 60.089 jogos e 1,78 milhão de linhas, do cache e sem cota; tarefa
+    `player_stats` a cada 6 h (20 jogos por requisição).
+  - **Modelo** (`forecasting/player_props.py`): minutos como mistura, ritmo por 90 encolhido para a posição,
+    adversário e mando. Fora da amostra, desde jul/2024 e antes da escalação, erra 4–21% menos que a média da posição
+    em chutes, chutes no gol, faltas, desarmes e defesas, e é bem calibrado; nos eventos raros (cartão, gol,
+    assistência) exagera as chances altas.
+  - **Telas:** perfil com forma e projeção, props do jogo, comparar.
+  - **Odds de props existem na API-Football** (Bet365) e ainda não são gravadas. Valor contra a casa exige
+    pré-registro.
+  - **Futebol:** "Jogos da semana" no lugar de Mercados; saíram "Diferenças" e as prévias de múltiplas.
+  - 611 testes no backend.

@@ -839,6 +839,39 @@ class JobRun(Base):
     failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # falhas seguidas (0 = última ok)
 
 
+class PlayerMatchStat(Base):
+    """Números de um jogador num jogo (API-Football, `/fixtures?ids=`: escalação e estatísticas por jogador), base do
+    mercado de jogadores (props). Campo vazio na fonte fica vazio aqui: a fonte às vezes manda nulo onde seria 0, e
+    isso é tratado no modelo por liga e temporada (30/11/2026)."""
+
+    __tablename__ = "player_match_stats"
+    __table_args__ = (Index("ix_player_match_stats_player_kickoff", "player_id", "kickoff"),)
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)  # código do jogador na API-Football
+    kickoff: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    league: Mapped[str] = mapped_column(String(20))
+    side: Mapped[str] = mapped_column(String(4))  # home | away
+    team_api_id: Mapped[int | None] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(120))
+    position: Mapped[str | None] = mapped_column(String(2))  # G, D, M, F
+    starter: Mapped[bool] = mapped_column(Boolean)
+    minutes: Mapped[int | None] = mapped_column(SmallInteger)
+    shots: Mapped[int | None] = mapped_column(SmallInteger)
+    shots_on: Mapped[int | None] = mapped_column(SmallInteger)
+    goals: Mapped[int | None] = mapped_column(SmallInteger)
+    assists: Mapped[int | None] = mapped_column(SmallInteger)
+    fouls_committed: Mapped[int | None] = mapped_column(SmallInteger)
+    fouls_drawn: Mapped[int | None] = mapped_column(SmallInteger)
+    yellow: Mapped[int | None] = mapped_column(SmallInteger)
+    red: Mapped[int | None] = mapped_column(SmallInteger)
+    tackles: Mapped[int | None] = mapped_column(SmallInteger)
+    interceptions: Mapped[int | None] = mapped_column(SmallInteger)
+    saves: Mapped[int | None] = mapped_column(SmallInteger)
+    key_passes: Mapped[int | None] = mapped_column(SmallInteger)
+    rating: Mapped[float | None] = mapped_column(Double)
+
+
 class StudyProgress(Base):
     """Andamento diário de cada estudo (só números de coleta), para o ritmo e a data prevista (`services/health.py`).
     A mesma chave em outra fase (ajuste → teste) tem outra unidade."""

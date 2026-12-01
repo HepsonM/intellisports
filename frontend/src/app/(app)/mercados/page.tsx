@@ -5,9 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { Frequencies } from "@/components/markets/frequencies";
-import { MultiplesBoard, MultiplesBoardAbout } from "@/components/markets/multiples-board";
 import { Projections, ProjectionsAbout } from "@/components/markets/projections";
-import { ValueBoard, ValueBoardAbout } from "@/components/markets/value-board";
 import { PageHeader } from "@/components/patterns/page-header";
 import { LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
@@ -21,29 +19,20 @@ const FREQUENCIES_ABOUT = (
   </>
 );
 
+// Redesenho de 30/11/2026: saíram "Diferenças" (lista de onde a casa paga mais) e as prévias de "Múltiplas" (bilhete
+// pronto): induziam a apostar. As anotações das múltiplas seguem em Resultados.
 const TABS = [
   {
-    key: "diferencas",
-    label: "Diferenças",
-    summary: "Onde o modelo passa da casa sem margem, em todos os jogos da semana.",
-    about: ValueBoardAbout,
-  },
-  {
     key: "projecoes",
-    label: "Projeções",
-    summary: "Projeção do modelo × preço da casa, mercado a mercado, com o histórico dos times.",
+    label: "O que esperar",
+    summary: "Gols, escanteios, cartões e chutes esperados em cada jogo, e a chance de cada linha pelo modelo.",
     about: ProjectionsAbout,
   },
   {
-    key: "multiplas",
-    label: "Múltiplas",
-    summary: "Múltiplas de 2 ou 3 jogos próximos que pagam acima da odd justa do modelo.",
-    about: MultiplesBoardAbout,
-  },
-  {
     key: "frequencias",
-    label: "Frequências",
-    summary: "Quantas vezes cada mercado saiu nos últimos jogos de cada time.",
+    label: "Últimos jogos dos times",
+    summary:
+      "Em quantos dos últimos jogos de cada time a linha saiu. Com 5 a 10 jogos, a margem de erro é grande: é contexto, não estimativa.",
     about: FREQUENCIES_ABOUT,
   },
 ] as const;
@@ -56,11 +45,11 @@ function MarketsPage() {
     <div className="flex flex-col gap-4">
       <PageHeader
         icon={BadgePercent}
-        title="Mercados"
-        summary="O que os modelos veem nos próximos jogos: opinião do modelo hoje, não prova (a prova fica em Provas)."
+        title="Jogos da semana"
+        summary="O que os dados e os modelos esperam de cada jogo. Nenhum modelo provou vantagem sobre a casa: nada aqui é recomendação."
         about={tab.about}
       />
-      <div className="flex gap-1 overflow-x-auto border-b" role="tablist" aria-label="Mercados">
+      <div className="flex gap-1 overflow-x-auto border-b" role="tablist" aria-label="Jogos da semana">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -78,9 +67,7 @@ function MarketsPage() {
         ))}
       </div>
       <p className="text-muted-foreground -mt-2 text-xs">{tab.summary}</p>
-      {tab.key === "diferencas" && <ValueBoard />}
       {tab.key === "projecoes" && <Projections />}
-      {tab.key === "multiplas" && <MultiplesBoard />}
       {tab.key === "frequencias" && <Frequencies />}
     </div>
   );

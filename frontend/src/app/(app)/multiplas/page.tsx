@@ -1,11 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Tela antiga: agora é a aba "multiplas" de Mercados (os parâmetros vão junto). */
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[]>> }) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(await searchParams)) {
-    for (const v of Array.isArray(value) ? value : [value]) params.append(key, v);
-  }
-  params.set("aba", "multiplas");
-  redirect(`/mercados?${params.toString()}`);
+/** Tela antiga: as prévias das múltiplas saíram (30/11/2026); as anotações estão em Resultados. */
+export default function Page() {
+  redirect("/entradas?aba=todas&tipo=multiple&periodo=tudo");
 }

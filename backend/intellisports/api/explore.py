@@ -1,6 +1,6 @@
 """Menus de navegação: competições, clubes e jogadores (descrição; nada vira sinal)."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -345,3 +345,39 @@ def search(db: DbDep, _: UserDep, q: str = Query(min_length=2, max_length=40)) -
     """Clubes do banco pelo nome (para a busca Ctrl+K). Não gasta cota."""
     teams = db.scalars(select(Team).where(Team.name.ilike(f"%{q.strip()}%")).order_by(Team.name).limit(12)).all()
     return [ClubItem(id=t.id, name=t.name, api_id=t.api_football_id) for t in teams]
+
+
+# --- Mercado de jogadores (props), 30/11/2026 ------------------------------------------------------------------------
+
+
+@router.get("/props/players/{player_id}")
+def props_profile(player_id: int, db: DbDep, _: UserDep) -> dict[str, Any]:
+    """Perfil do jogador pelos nossos dados jogo a jogo: médias, últimos jogos, casa × fora e o próximo jogo."""
+    from intellisports.services import player_props
+
+    view = player_props.profile(db, player_id, datetime.now(UTC))
+    if view is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Sem jogos deste jogador no nosso histórico.")
+    return view
+
+
+@router.get("/props/matches/{match_id}")
+def props_match(match_id: int, db: DbDep, _: UserDep) -> dict[str, Any]:
+    """Projeção de cada estatística para os jogadores que os dois times vinham usando, antes do apito."""
+    from intellisports.services import player_props
+
+    view = player_props.match_players(db, match_id)
+    if view is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
+    return view
+
+
+@router.get("/props/compare")
+def props_compare(db: DbDep, _: UserDep, league: str, stat: str = "shots", min_minutes: int = 450) -> dict[str, Any]:
+    """Jogadores de uma liga ordenados por uma estatística por 90 minutos (só organiza: não indica onde apostar)."""
+    from intellisports.forecasting.player_props import STATS
+    from intellisports.services import player_props
+
+    if stat not in STATS:
+        fail(status.HTTP_400_BAD_REQUEST, "bad_stat", "Estatística desconhecida.")
+    return player_props.compare(db, league, stat, datetime.now(UTC), max(90, min(min_minutes, 3000)))

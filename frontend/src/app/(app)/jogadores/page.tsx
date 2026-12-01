@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { api } from "@/lib/api";
 import { type PlayerDetail, type PlayerSearchItem, POSITION_NAMES, playerPhoto } from "@/lib/explore";
 import { cn } from "@/lib/utils";
+import { PlayerProps } from "@/components/players/props";
 
 const fmt = (v: number | null | undefined, digits = 0) =>
   v === null || v === undefined ? "–" : v.toLocaleString("pt-BR", { maximumFractionDigits: digits });
@@ -44,7 +45,12 @@ function PlayerSearch() {
       <PageHeader
         icon={Users}
         title="Jogadores"
-        summary="Quem está decidindo hoje, os líderes da amostra e a busca pelo nome."
+        summary="Números jogo a jogo, a projeção para o próximo jogo e a comparação entre jogadores."
+        actions={
+          <Link href="/jogadores/comparar" className="text-primary text-sm hover:underline">
+            Comparar jogadores por estatística ›
+          </Link>
+        }
         about={
           <>
             Os destaques e líderes vêm dos jogos gravados ao vivo (sem gastar requisição). A busca e o perfil vêm da
@@ -183,6 +189,7 @@ function PlayerView({ id }: { id: string }) {
         <MetricCard label="Assistências" value={fmt(total("assists"))} />
         <MetricCard label="Nota média" value={fmt(rating, 2)} hint="Pondera pelos minutos em cada competição" />
       </div>
+      <PlayerProps id={p.id} />
       <Card>
         <CardHeader>
           <CardTitle>Por competição</CardTitle>

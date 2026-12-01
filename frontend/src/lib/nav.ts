@@ -100,7 +100,7 @@ export const SECTIONS: Section[] = [
       { href: "/competicoes", label: "Competições", icon: Trophy },
       { href: "/clubes", label: "Clubes", icon: Shield },
       { href: "/jogadores", label: "Jogadores", icon: Users },
-      { href: "/mercados", label: "Mercados", icon: BadgePercent },
+      { href: "/mercados", label: "Jogos da semana", short: "Jogos", icon: BadgePercent },
       { href: "/noticias", label: "Notícias", icon: Newspaper },
     ],
     hidden: ["/linhas", "/odds-de-valor", "/frequencias"],
