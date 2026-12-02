@@ -266,7 +266,8 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
             Match.kickoff_utc > now,
         )
     ).all()
-    return sum(int(_decide_into(db, reg, match, row, now)) for match, row in rows)
+    # Desde 02/12 todo jogo acompanhado tem a escalação gravada; só os com chutes de jogador na Bet365 contam aqui.
+    return sum(int(_decide_into(db, reg, match, row, now)) for match, row in rows if _book_lines(row))
 
 
 def _closing_odd(db: Session, entry: dict[str, Any]) -> float | None:

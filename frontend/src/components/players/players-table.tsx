@@ -24,7 +24,28 @@ export type TableRow = {
   actual?: number | null;
 };
 
-type Sort = "expected" | "start" | "name";
+type Sort = "expected" | "start" | "lineup" | "name";
+
+/** ✓ titular confirmado · ✗ a escalação saiu sem ele · "aguardando" antes da escalação (~40 min antes do apito). */
+export function LineupMark({ confirmed }: { confirmed: boolean | null }) {
+  if (confirmed === true)
+    return (
+      <span className="text-up font-semibold" title="Titular confirmado na escalação oficial">
+        ✓ <span className="sr-only">titular confirmado</span>
+      </span>
+    );
+  if (confirmed === false)
+    return (
+      <span className="text-down" title="A escalação saiu sem ele entre os titulares (banco ou fora)">
+        ✗ <span className="sr-only">fora dos titulares</span>
+      </span>
+    );
+  return (
+    <span className="text-muted-foreground text-[11px]" title="A escalação oficial sai ~40 min antes do apito">
+      aguardando
+    </span>
+  );
+}
 
 /**
  * Tabela única com os dois times (nome do time na cor de cada lado), ordenada pelo esperado na estatística escolhida.
@@ -43,11 +64,17 @@ export function PlayersTable({
 }) {
   const [sort, setSort] = useState<Sort>("expected");
   const [all, setAll] = useState(false);
-  const sorted = [...rows].sort((a, b) => {
-    if (sort === "name") return a.name.localeCompare(b.name);
-    if (sort === "start") return Number(b.confirmed === true) - Number(a.confirmed === true) || b.p_start - a.p_start;
-    return b.expected - a.expected || b.p_start - a.p_start;
-  });
+  const [onlyConfirmed, setOnlyConfirmed] = useState(false);
+  const lineupOut = rows.some((r) => r.confirmed !== null);
+  const lineupRank = (r: TableRow) => (r.confirmed === true ? 2 : r.confirmed === null ? 1 : 0);
+  const sorted = rows
+    .filter((r) => !(onlyConfirmed && lineupOut) || r.confirmed === true)
+    .sort((a, b) => {
+      if (sort === "name") return a.name.localeCompare(b.name);
+      if (sort === "start") return b.p_start - a.p_start;
+      if (sort === "lineup") return lineupRank(b) - lineupRank(a) || b.expected - a.expected;
+      return b.expected - a.expected || b.p_start - a.p_start;
+    });
   const shown = all ? sorted : sorted.slice(0, limit);
   const hasForm = rows.some((r) => r.form && r.form.length);
   const head = (key: Sort, label: string, className?: string) => (
@@ -64,12 +91,30 @@ export function PlayersTable({
   );
   return (
     <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        {lineupOut ? (
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={onlyConfirmed}
+              onChange={(e) => setOnlyConfirmed(e.target.checked)}
+              className="accent-primary size-4"
+            />
+            Só titulares confirmados
+          </label>
+        ) : (
+          <span className="text-muted-foreground">
+            Escalação: aguardando (sai ~40 min antes do apito; a tela se atualiza sozinha).
+          </span>
+        )}
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[620px] text-sm">
           <thead className="text-muted-foreground text-xs">
             <tr className="border-b text-left">
               {head("name", "Jogador", "py-1.5")}
-              {head("start", "Titular?")}
+              {head("lineup", "Escalação")}
+              {head("start", "Titular provável")}
               {head("expected", "Esperado", "text-right")}
               {lines.map((l) => (
                 <th key={l} className="pr-3 text-right font-normal">
@@ -93,15 +138,10 @@ export function PlayersTable({
                   <span className={cn("ml-1.5 text-xs", r.side === "home" ? "text-home" : "text-away")}>{r.team}</span>
                   <span className="text-muted-foreground ml-1 text-xs">· {POS_SHORT[r.position] ?? r.position}</span>
                 </td>
-                <td className="text-muted-foreground pr-3 text-xs whitespace-nowrap tabular-nums">
-                  {r.confirmed === true ? (
-                    <span className="text-foreground font-semibold">confirmado</span>
-                  ) : r.confirmed === false ? (
-                    "banco ou fora"
-                  ) : (
-                    pct(r.p_start)
-                  )}
+                <td className="pr-3 text-center">
+                  <LineupMark confirmed={r.confirmed} />
                 </td>
+                <td className="text-muted-foreground pr-3 text-xs whitespace-nowrap tabular-nums">{pct(r.p_start)}</td>
                 <td className="pr-3 text-right font-semibold tabular-nums">{num(r.expected, 1)}</td>
                 {lines.map((l) => (
                   <td key={l} className="pr-3 text-right tabular-nums">

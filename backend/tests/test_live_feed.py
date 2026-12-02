@@ -307,11 +307,13 @@ def test_prematch_odds_once_then_used_for_strength(world):
         db.commit()
         assert live_feed.poll_due(db, settings, KICKOFF - timedelta(hours=2), api) == 0 and api.calls == []
         live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=50), api)
-        assert api.calls == ["https://v3.football.api-sports.io/odds?fixture=900"]
+        odds_calls = [c for c in api.calls if "/odds?" in c]
+        assert odds_calls == ["https://v3.football.api-sports.io/odds?fixture=900"]
+        assert any("/fixtures?ids=900" in c for c in api.calls)  # a escalação também é procurada (desde 02/12)
         row = db.get(PrematchOdds, (epl_id, "api_football"))
         assert row.books == 2
         live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=40), api)
-        assert len(api.calls) == 1  # uma foto por jogo basta
+        assert len([c for c in api.calls if "/odds?" in c]) == 1  # uma foto por jogo basta
         lambdas, label = live.prematch_lambdas(db, db.get(Match, epl_id))
         assert "Pinnacle" in label and lambdas != live_model.DEFAULT_LAMBDAS and lambdas[0] > lambdas[1]
 
@@ -733,3 +735,21 @@ def test_props_lineup_then_closing_snapshot(world, monkeypatch):
         calls = len(api.calls)
         live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=3), api, sleep=lambda s: None)
         assert len(api.calls) == calls
+
+
+def test_lineup_of_every_game_without_odds_when_no_player_props(world):
+    factory, settings, _, epl_id = world
+    api = FakeApi()
+    with factory() as db:
+        paid(db)
+        db.get(Match, epl_id).api_football_id = 900
+        db.add(PrematchOdds(match_id=epl_id, source=live_feed.SOURCE, captured_at=KICKOFF - timedelta(hours=1),
+                            books=2, prices={}))  # fmt: skip
+        db.commit()
+        api.routes["/fixtures?ids="] = [lineup_fx(900)]
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=20), api, sleep=lambda s: None)
+        row = db.get(PrematchOdds, (epl_id, live_feed.LINEUP_SOURCE))
+        assert row.prices["lineup"]["away"][0] == 200 and row.books == 0
+        assert not any("/odds?fixture=" in c for c in api.calls)  # sem chutes de jogador: nenhuma foto de odds
+        live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=4), api, sleep=lambda s: None)
+        assert db.get(PrematchOdds, (epl_id, live_feed.CLOSE_SOURCE)) is None

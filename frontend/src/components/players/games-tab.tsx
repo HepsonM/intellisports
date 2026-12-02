@@ -143,7 +143,7 @@ function Leaders({
                       <span className="block truncate font-medium">{r.name}</span>
                       <span className="text-muted-foreground block truncate text-[11px]">
                         <span className={r.side === "home" ? "text-home" : "text-away"}>{r.team}</span> × {r.opponent}
-                        {r.confirmed ? " · confirmado" : ""}
+                        {r.confirmed ? " · ✓ titular" : ""}
                       </span>
                     </span>
                     <span className="text-right tabular-nums">
@@ -179,7 +179,8 @@ export function GamesTab() {
   const query = useQuery({
     queryKey: ["props", "board", stat, day],
     queryFn: () => api<Board>(`/api/explore/props/board?stat=${stat}${day === null ? "" : `&day=${day}`}`),
-    staleTime: 300_000,
+    staleTime: 60_000,
+    refetchInterval: 120_000, // a escalação sai ~40 min antes do apito: o ✓ aparece sem recarregar
     placeholderData: (prev) => prev,
   });
   const d = query.data;
@@ -268,7 +269,11 @@ export function GamesTab() {
                   <span className="text-muted-foreground tabular-nums">
                     {scoreOrTime(m)}
                     {m.status === "live" && <span className="text-down ml-1 font-semibold">ao vivo</span>}
-                    {m.lineup && <span className="text-primary ml-1">· escalação</span>}
+                    {m.lineup ? (
+                      <span className="text-up ml-1">· escalação ✓</span>
+                    ) : (
+                      m.status === "scheduled" && <span className="ml-1">· escalação aguardando</span>
+                    )}
                   </span>
                   <span className="font-medium whitespace-nowrap">
                     {m.home} × {m.away}
@@ -298,7 +303,11 @@ export function GamesTab() {
                   <span className="text-muted-foreground ml-2 text-sm font-normal tabular-nums">
                     {scoreOrTime(match)}
                     {match.status === "finished" ? " · encerrado" : ""}
-                    {match.lineup ? " · escalação confirmada" : ""}
+                    {match.lineup
+                      ? " · escalação confirmada ✓"
+                      : match.status === "scheduled"
+                        ? " · escalação aguardando"
+                        : ""}
                   </span>
                 </h3>
                 <select
@@ -345,10 +354,12 @@ export function GamesTab() {
           <p>
             Escolha o dia, a competição e o jogo; depois, a estatística. <b>Esperado</b> é quanto o modelo espera do
             jogador em {d.label.toLowerCase()}, já contando a chance de não jogar; as colunas <b>1+, 2+…</b> são a
-            chance de chegar a cada linha. <b>Titular?</b> é a chance de começar jogando pelos últimos jogos do time e
-            vira &quot;confirmado&quot; ou &quot;banco ou fora&quot; quando a escalação sai (~40 min antes do apito).{" "}
-            <b>Últimos 10</b> mostra o que ele fez em cada jogo anterior (barra cinza = entrou do banco). Toque no
-            cabeçalho para ordenar por titular ou nome. Depois do jogo, <b>Fez</b> mostra o número real.
+            chance de chegar a cada linha. <b>Escalação</b>: ✓ titular confirmado, ✗ a escalação saiu sem ele,
+            &quot;aguardando&quot; até ela sair (~40 min antes do apito; a tela se atualiza sozinha).{" "}
+            <b>Titular provável</b> é a chance de começar pelos últimos jogos do time. <b>Últimos 10</b> mostra o que
+            ele fez em cada jogo anterior (barra cinza = entrou do banco). Toque no cabeçalho para ordenar por
+            escalação, titular provável ou nome; depois que a escalação sai, dá para marcar &quot;Só titulares
+            confirmados&quot;. Depois do jogo, <b>Fez</b> mostra o número real.
           </p>
           <p className="mt-2">{NOT_A_TIP}</p>
         </ChartGuide>

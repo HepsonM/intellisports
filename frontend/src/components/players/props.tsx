@@ -438,7 +438,8 @@ export function MatchPlayersProps({ matchId }: { matchId: number }) {
   const query = useQuery({
     queryKey: ["props", "match", matchId],
     queryFn: () => api<MatchProps>(`/api/explore/props/matches/${matchId}`),
-    staleTime: 600_000,
+    staleTime: 60_000,
+    refetchInterval: 120_000, // escalação (✓ / ✗) sem recarregar
   });
   if (query.isPending) return <LoadingState rows={6} />;
   if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
@@ -469,9 +470,9 @@ export function MatchPlayersProps({ matchId }: { matchId: number }) {
       <StatChips stats={d.stats} value={meta.key} onChange={setStat} />
       <p className="text-muted-foreground text-xs">
         {confirmed
-          ? "Escalação confirmada na coluna Titular?. As chances são de antes da escalação (contam a chance de começar jogando)."
+          ? "Escalação confirmada (✓ titular, ✗ fora). As chances são de antes da escalação (contam a chance de começar jogando)."
           : "Antes da escalação: quem o time vinha usando, com a chance de começar jogando."}{" "}
-        Ordenado pelo esperado; toque no cabeçalho para ordenar por titular ou nome.
+        Ordenado pelo esperado; toque no cabeçalho para ordenar por escalação, titular provável ou nome.
       </p>
       {RARE.has(meta.label) && <p className="text-muted-foreground text-xs">{RARE_NOTE}</p>}
       <PlayersTable rows={rows} lines={meta.lines} limit={16} />

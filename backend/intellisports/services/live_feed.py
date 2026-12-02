@@ -558,10 +558,11 @@ def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: date
     return books
 
 
-# --- Escalação e odds de props perto do apito (estudo dos chutes do jogador, 01/12/2026) ---------------------------
-# Só jogos em que a foto antecipada já mostrou chutes de jogador na Bet365. A escalação vem da mesma consulta
-# `/fixtures?ids=` (sai ~20 a 40 min antes do apito); com ela, uma foto de odds (decisão) e outra ~5 min antes do
-# apito (fechamento, para o CLV). ~3 requisições por jogo.
+# --- Escalação e odds de props perto do apito (01/12/2026; escalação de todos os jogos desde 02/12) ----------------
+# A escalação de todos os jogos acompanhados vem da consulta `/fixtures?ids=` (até 20 jogos por requisição; sai ~20 a
+# 40 min antes do apito) e aparece na tela Jogadores (✓ / ✗). Só nos jogos em que a foto antecipada mostrou chutes de
+# jogador na Bet365 (estudo dos chutes do jogador): com a escalação, uma foto de odds (decisão) e outra ~5 min antes do
+# apito (fechamento, para o CLV).
 LINEUP_SOURCE = "api_football_lineup"
 CLOSE_SOURCE = "api_football_close"
 LINEUP_FROM = timedelta(minutes=50)
@@ -569,6 +570,7 @@ LINEUP_RECHECK = timedelta(minutes=5)
 LINEUP_ODDS_UNTIL = timedelta(minutes=8)  # a foto da decisão precisa de 8+ min até o apito
 CLOSE_WITHIN = timedelta(minutes=6)
 PROPS_PER_TICK = 6
+LINEUP_PER_TICK = BATCH  # uma requisição traz até 20 jogos
 _lineup_checked: dict[int, datetime] = {}
 
 
@@ -591,6 +593,15 @@ def _has_player_props(db: Session, match: Match) -> bool:
     return bool(((row.prices or {}).get("player_shots_books") or {}).get("bet365")) if row is not None else False
 
 
+def store_lineup(
+    db: Session, match: Match, xi: dict[str, Any], now: datetime, books: int = 0, prices: dict[str, Any] | None = None
+) -> None:
+    row = PrematchOdds(match_id=match.id, source=LINEUP_SOURCE)
+    row.captured_at, row.books, row.prices = now, books, {**(prices or {}), "lineup": xi}
+    db.merge(row)
+    db.commit()
+
+
 def props_candidates(db: Session, now: datetime) -> tuple[list[Match], list[Match]]:
     """(jogos para buscar a escalação, jogos para a foto de fechamento)."""
     rows = db.scalars(
@@ -605,16 +616,18 @@ def props_candidates(db: Session, now: datetime) -> tuple[list[Match], list[Matc
     ).all()
     lineup, close = [], []
     for match in rows:
-        if not _has_player_props(db, match):
-            continue
         left = as_utc(match.kickoff_utc) - now
         if db.get(PrematchOdds, (match.id, LINEUP_SOURCE)) is None:
             checked = _lineup_checked.get(match.id)
-            if left > LINEUP_ODDS_UNTIL and (checked is None or now - checked >= LINEUP_RECHECK):
+            if checked is None or now - checked >= LINEUP_RECHECK:
                 lineup.append(match)
-        elif left <= CLOSE_WITHIN and db.get(PrematchOdds, (match.id, CLOSE_SOURCE)) is None:
+        elif (
+            left <= CLOSE_WITHIN
+            and _has_player_props(db, match)
+            and db.get(PrematchOdds, (match.id, CLOSE_SOURCE)) is None
+        ):
             close.append(match)
-    return lineup[:PROPS_PER_TICK], close[:PROPS_PER_TICK]
+    return lineup[:LINEUP_PER_TICK], close[:PROPS_PER_TICK]
 
 
 def poll_props(
@@ -645,13 +658,15 @@ def poll_props(
             if found is not None and xi is not None:
                 ready.append((found, xi))
     for match, xi in ready:
-        sleep(SPACING_SECONDS)
-        books, prices = parse_odds(api_football.call(db, key, f"/odds?fixture={match.api_football_id}", now, fetch))
-        row = PrematchOdds(match_id=match.id, source=LINEUP_SOURCE)
-        row.captured_at, row.books, row.prices = now, books, {**prices, "lineup": xi}
-        db.merge(row)
-        db.commit()
-        player_props_protocol.decide_safely(db, match, now)
+        # Odds só para o estudo (jogo com chutes de jogador na Bet365 e tempo para decidir); os outros, só a escalação.
+        study = _has_player_props(db, match) and as_utc(match.kickoff_utc) - now > LINEUP_ODDS_UNTIL
+        books, prices = 0, dict[str, Any]()
+        if study:
+            sleep(SPACING_SECONDS)
+            books, prices = parse_odds(api_football.call(db, key, f"/odds?fixture={match.api_football_id}", now, fetch))
+        store_lineup(db, match, xi, now, books, prices)
+        if study:
+            player_props_protocol.decide_safely(db, match, now)
     for match in close:
         if not first:
             sleep(SPACING_SECONDS)
@@ -917,6 +932,8 @@ def poll_due(
                 match = by_fixture.get(state.fixture_id)
                 if match is None or state.status in ("NS", "TBD") or state.status in api_football.PAUSED:
                     continue
+                if db.get(PrematchOdds, (match.id, LINEUP_SOURCE)) is None and (xi := parse_starting_xi(item)):
+                    store_lineup(db, match, xi, now)
                 _drop_unchanged_players(match.id, state)
                 live.store_state(db, match, state, now, SOURCE)
                 for track in live.active_tracks(db, source=SOURCE):

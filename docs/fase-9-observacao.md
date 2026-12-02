@@ -1079,3 +1079,11 @@ seleção. A página do jogo ganhou os últimos 10. Nenhuma odd na tabela.
 sofridas, desarmes, defesas) nos jogos por começar da competição, só titulares prováveis (60%+) ou confirmados, com a
 chance da primeira linha; tocar abre o jogo naquela estatística. É descrição da projeção, sem odd e sem a palavra
 "sugestão": o modelo de jogadores não provou valor contra a casa (`player_board._leaders`).
+
+**Escalação ✓ / ✗ (02/12/2026, pedido do usuário):** coluna **Escalação** separada de **Titular provável**: ✓ verde
+para titular confirmado, ✗ para quem ficou fora dos 11, "aguardando" até a escalação sair; ordenável pelo cabeçalho e
+com o filtro "Só titulares confirmados". O coletor passou a buscar a escalação de **todos** os jogos acompanhados
+(antes, só os com chutes de jogador na Bet365), a partir de 50 min antes, a cada 5 min, até 20 jogos por requisição;
+escalação que só sai depois do apito é gravada pela foto do ao vivo, sem requisição a mais. As odds de props continuam
+só nos jogos do estudo, e o protocolo só conta esses jogos. As telas se atualizam sozinhas a cada 2 minutos.
+623 testes no backend.
