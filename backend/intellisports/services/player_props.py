@@ -194,6 +194,9 @@ def match_players(db: Session, match_id: int) -> dict[str, Any] | None:
                 "position_name": POSITION_NAMES[pos], "side": side, "team": names.get(team_id, ""),
                 "photo": _photo(pid),
                 "games_seen": sum(1 for g in games if pid in g), "props": props, "slot": slot,
+                # Últimos 10 jogos (do mais antigo ao mais recente): minutos, titular e cada estatística.
+                "form": [{"min": int(r.minutes or 0), "st": bool(r.starter),
+                          **{s: _value(r, s, measured) for s in STATS}} for r in history[-10:]],
             })  # fmt: skip
     out.sort(key=lambda p: (-(p["props"].get("shots", {}).get("p_start") or 0), p["side"], p["name"]))
     return {"match_id": match_id, "kickoff": kickoff.isoformat(), "players": out, "stats": _stat_meta()}

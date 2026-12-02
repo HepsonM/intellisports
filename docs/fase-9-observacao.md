@@ -1039,3 +1039,29 @@ palavra, sobrenome composto e, se o sobrenome for único na casa e entre os titu
 apito (antes, seria sugestão de aposta): chance do modelo pela vaga, odd da Bet365 com a chance crua que ela embute
 (foto de ~5 min antes, ou a da escalação, ou a de 1 h antes) e, com o jogo encerrado, quanto a vaga fez (jogador +
 quem entrou no lugar; "devolvida" se não começou). Só consulta (`player_props.house_view`).
+
+## 41. Tela Jogadores redesenhada (01/12/2026, opção B dos analistas)
+
+Queixa do usuário: confusa, "pouca coleta", junta os times, sem filtro. Diagnóstico dos analistas de UX e de produto:
+os "Líderes" usavam só as fotos do ao vivo desde 25/11, enquanto o banco tem 60 mil jogos por jogador; "Destaques
+de hoje" era um ranking único de todos os jogos; não havia filtros; as projeções ficavam escondidas na página de cada
+jogo. Opção B escolhida pelo usuário (abas; "Acompanhados" fica para depois, se fizer falta):
+
+- **Jogos** (`player_board.games_view`, `/api/explore/props/board`): um dia por vez (hoje e os próximos 3; sem dia
+  escolhido, o primeiro com jogos), por campeonato e por jogo, os dois times lado a lado. Cada jogador: chance de
+  começar (ou "confirmado" / "banco ou fora" quando a escalação sai), esperado na estatística, chance da linha
+  escolhida, últimos 10 jogos em mini barras com quantas vezes chegou à linha e, depois do jogo, o que fez. Filtros de
+  estatística, linha, posição e competição. **Ordem por time e escalação, nunca pela chance**; nenhuma odd.
+- **Projeções pré-calculadas:** tabela `player_projections` (migração 0038), tarefa `player_projections` a cada 3 h
+  para os jogos das próximas 72 h (~3,4 s por jogo; 25 jogos em 105 s). A aba Jogadores da página do jogo também usa
+  a projeção guardada.
+- **Explorar** (`player_board.explore`): as 20 competições do banco, estatística, período (temporada, últimos 10 ou 5
+  jogos; nos dois últimos, média de 30+ minutos por jogo), linha, posição, time e mínimo de minutos; por jogo, por 90,
+  acerto da linha ("6 de 10") e forma. `/jogadores/comparar` redireciona para cá.
+- **Buscar:** no nosso banco enquanto digita, sem requisição (quem tem uma palavra do nome começando pelo termo vem
+  primeiro); a API-Football só no botão "Não achou?".
+- **Perfil:** "Temporada atual (API-Football)" e "Nossos números jogo a jogo" com nomes claros.
+- Saíram "Em campo agora", "Destaques de hoje" e "Líderes da amostra gravada".
+- **Também:** compressão gzip nas respostas da API (a aba Jogos com 20 jogos: 587 KB → 61 KB) e a aba ativa voltou a
+  ficar sublinhada em todas as telas (o Base UI marca `data-active`, e o estilo procurava `data-selected`).
+- 622 testes no backend.

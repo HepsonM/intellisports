@@ -364,13 +364,23 @@ def props_profile(player_id: int, db: DbDep, _: UserDep) -> dict[str, Any]:
 @router.get("/props/matches/{match_id}")
 def props_match(match_id: int, db: DbDep, _: UserDep) -> dict[str, Any]:
     """Projeção de cada estatística para os jogadores que os dois times vinham usando, antes do apito."""
+    from intellisports.models import PlayerProjection
     from intellisports.services import player_props
 
-    view = player_props.match_players(db, match_id)
     match = db.get(Match, match_id)
+    cached = db.get(PlayerProjection, match_id)
+    now = datetime.now(UTC)
+    # Projeção guardada pela tarefa (calcular leva ~3 s): vale se tem até 6 h ou se o jogo já começou (ela é de antes).
+    fresh = cached is not None and as_utc(cached.computed_at) > now - timedelta(hours=6)
+    started = match is not None and as_utc(match.kickoff_utc) <= now
+    view: dict[str, Any] | None
+    if cached is not None and match is not None and (fresh or started):
+        view = dict(cached.payload)
+    else:
+        view = player_props.match_players(db, match_id)
     if view is None or match is None:
         fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
-    view["house"] = player_props.house_view(db, match, view["players"], datetime.now(UTC))
+    view["house"] = player_props.house_view(db, match, view["players"], now)
     return view
 
 
@@ -383,3 +393,54 @@ def props_compare(db: DbDep, _: UserDep, league: str, stat: str = "shots", min_m
     if stat not in STATS:
         fail(status.HTTP_400_BAD_REQUEST, "bad_stat", "Estatística desconhecida.")
     return player_props.compare(db, league, stat, datetime.now(UTC), max(90, min(min_minutes, 3000)))
+
+
+# --- Tela Jogadores: abas Jogos, Explorar e Buscar (01/12/2026) -----------------------------------------------------
+
+
+def _check_stat(stat: str) -> None:
+    from intellisports.forecasting.player_props import STATS
+
+    if stat not in STATS:
+        fail(status.HTTP_400_BAD_REQUEST, "bad_stat", "Estatística desconhecida.")
+
+
+@router.get("/props/board")
+def props_board(db: DbDep, _: UserDep, stat: str = "shots", day: int | None = None) -> dict[str, Any]:
+    """Jogadores dos jogos de hoje e dos próximos 3 dias, por jogo e por time (projeções pré-calculadas)."""
+    from intellisports.services import player_board
+
+    _check_stat(stat)
+    return player_board.games_view(db, datetime.now(UTC), stat, day)
+
+
+@router.get("/props/leagues")
+def props_leagues(db: DbDep, _: UserDep) -> list[dict[str, Any]]:
+    """Competições com números por jogador na última temporada."""
+    from intellisports.services import player_board
+
+    return player_board.leagues(db, datetime.now(UTC))
+
+
+@router.get("/props/explore")
+def props_explore(
+    db: DbDep, _: UserDep, league: str, stat: str = "shots", period: str = "season", line: float = 0.5,
+    min_minutes: int = 450,
+) -> dict[str, Any]:  # fmt: skip
+    """Jogadores de uma competição numa estatística, com a taxa de acerto da linha (só organiza: não é dica)."""
+    from intellisports.services import player_board
+
+    _check_stat(stat)
+    if period not in player_board.PERIODS:
+        fail(status.HTTP_400_BAD_REQUEST, "bad_period", "Período desconhecido.")
+    return player_board.explore(
+        db, league, stat, datetime.now(UTC), period, max(0.5, min(line, 9.5)), max(0, min(min_minutes, 3000))
+    )
+
+
+@router.get("/props/search")
+def props_search(db: DbDep, _: UserDep, q: str = Query(min_length=2, max_length=40)) -> list[dict[str, Any]]:
+    """Jogadores do nosso banco pelo nome. Não gasta cota."""
+    from intellisports.services import player_board
+
+    return player_board.local_search(db, q)

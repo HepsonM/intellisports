@@ -191,7 +191,7 @@ export function PlayerProps({ id }: { id: number | string }) {
   return (
     <section className="bg-card flex flex-col gap-4 rounded-xl border p-4">
       <div className="flex flex-col gap-1">
-        <h2 className="font-semibold">Números jogo a jogo</h2>
+        <h2 className="font-semibold">Nossos números jogo a jogo</h2>
         <p className="text-muted-foreground text-xs">
           Últimos {d.summary.last10.games} jogos: {d.summary.last10.starts} como titular,{" "}
           {num(d.summary.last10.minutes / Math.max(1, d.summary.last10.games), 0)} minutos por jogo.

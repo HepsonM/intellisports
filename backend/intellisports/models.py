@@ -872,6 +872,18 @@ class PlayerMatchStat(Base):
     rating: Mapped[float | None] = mapped_column(Double)
 
 
+class PlayerProjection(Base):
+    """Projeção de todos os jogadores de um jogo (`player_props.match_players`), pré-calculada pela tarefa
+    `player_projections` para a aba Jogos de Jogadores (calcular na hora leva ~3 s por jogo). Só dados de antes do
+    apito; estudo, não sugestão (01/12/2026)."""
+
+    __tablename__ = "player_projections"
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 class StudyProgress(Base):
     """Andamento diário de cada estudo (só números de coleta), para o ritmo e a data prevista (`services/health.py`).
     A mesma chave em outra fase (ajuste → teste) tem outra unidade."""

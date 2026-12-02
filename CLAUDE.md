@@ -906,3 +906,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Registrado pelo usuário às 10:39 de Brasília** (`player_shots_value_v1`, código `d56fe664`): só titulares,
     valor esperado ≥ 10%, odd 1,40–5,00, uma entrada por jogo, liquidação pela vaga, CLV contra a foto de ~5 min;
     300 entradas; prazo 31/05/2027. **N de tentativas: 45.** 617 testes no backend.
+  - **Primeiro jogo real (Coventry × Ipswich):** escalação, odds e fechamento gravados, sem entrada; pareamento de
+    nomes com a Bet365 corrigido (nome de uma palavra, sobrenome composto, prenome diferente).
+  - **Aba Jogadores do jogo:** escalação confirmada e quadro "Pela vaga × Bet365" só depois do apito.
+- **01/12/2026, tela Jogadores redesenhada** (`docs/fase-9-observacao.md`, seção 41; opção B do usuário; migração
+  0038): abas **Jogos** (um dia por vez, por campeonato e jogo, times lado a lado, ordem por escalação, forma dos
+  últimos 10 e acerto da linha; projeções pré-calculadas pela tarefa `player_projections` a cada 3 h), **Explorar**
+  (as 20 competições do banco, filtros e acerto da linha; substitui o Comparar) e **Buscar** (banco local, API só no
+  botão). Saíram os destaques e líderes do ao vivo. Também: gzip na API e sublinhado da aba ativa em todas as telas.
+  622 testes no backend.

@@ -24,7 +24,8 @@ export function TabsTab({ className, ...props }: React.ComponentProps<typeof Bas
     <BaseTabs.Tab
       className={cn(
         "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 relative min-h-11 shrink-0 cursor-pointer px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3",
-        "data-[selected]:text-foreground data-[selected]:after:bg-primary after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent",
+        // O Base UI marca a aba ativa com `data-active` (antes, `data-selected`): os dois valem.
+        "data-[active]:text-foreground data-[active]:after:bg-primary data-[selected]:text-foreground data-[selected]:after:bg-primary after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent",
         className,
       )}
       {...props}

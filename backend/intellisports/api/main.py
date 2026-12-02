@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 
 import redis
 from fastapi import FastAPI, Request, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -42,6 +43,8 @@ def create_app() -> FastAPI:
     configure_logging()
     # Sem a documentação interativa pública: o painel é a única interface.
     app = FastAPI(title="IntelliSports.AI", docs_url=None, redoc_url=None, openapi_url=None)
+    # Respostas grandes (jogadores, odds, histórico) comprimidas: o JSON encolhe ~5 a 8 vezes.
+    app.add_middleware(GZipMiddleware, minimum_size=2048)
 
     @app.middleware("http")
     async def log_requests(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

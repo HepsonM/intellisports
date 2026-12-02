@@ -1,20 +1,23 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Search, Users } from "lucide-react";
+import { ArrowLeft, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 
 import { ClubLink } from "@/components/explore/parts";
 import { MetricCard } from "@/components/patterns/metric-card";
-import { PlayerHighlights } from "@/components/players/highlights";
+import { ExploreTab } from "@/components/players/explore-tab";
+import { GamesTab } from "@/components/players/games-tab";
+import { SearchTab } from "@/components/players/search-tab";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
-import { type PlayerDetail, type PlayerSearchItem, POSITION_NAMES, playerPhoto } from "@/lib/explore";
+import { type PlayerDetail, POSITION_NAMES, playerPhoto } from "@/lib/explore";
+import { useUrlTab } from "@/lib/use-url-tab";
 import { cn } from "@/lib/utils";
 import { PlayerProps } from "@/components/players/props";
 
@@ -31,87 +34,42 @@ function Photo({ id, size }: { id: number; size: string }) {
   );
 }
 
-function PlayerSearch() {
-  const [text, setText] = useState("");
-  const [term, setTerm] = useState("");
-  const results = useQuery({
-    queryKey: ["explore", "players", term],
-    queryFn: () => api<PlayerSearchItem[]>(`/api/explore/players/search?q=${encodeURIComponent(term)}`),
-    enabled: term.length >= 3,
-    staleTime: Infinity,
-  });
+const TABS = ["jogos", "explorar", "buscar"] as const;
+
+function PlayersHome() {
+  const [tab, setTab] = useUrlTab("/jogadores", TABS, "jogos");
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
         icon={Users}
         title="Jogadores"
-        summary="Números jogo a jogo, a projeção para o próximo jogo e a comparação entre jogadores."
-        actions={
-          <Link href="/jogadores/comparar" className="text-primary text-sm hover:underline">
-            Comparar jogadores por estatística ›
-          </Link>
-        }
+        summary="Os jogadores dos jogos de hoje e dos próximos dias, o histórico de cada competição e a busca."
         about={
           <>
-            Os destaques e líderes vêm dos jogos gravados ao vivo (sem gastar requisição). A busca e o perfil vêm da
-            API-Football: cada nome novo gasta 1 requisição e fica guardado por 7 dias; o perfil, por 12 horas. Também
-            dá para chegar aqui pelo elenco de um clube ou tocando num jogador no Ao vivo.
+            <b>Jogos</b>: os jogadores de cada jogo, por campeonato e por time, com o que o modelo espera e os últimos
+            10 jogos de cada um. <b>Explorar</b>: o histórico de uma competição numa estatística, com quantas vezes cada
+            jogador chegou a uma linha. <b>Buscar</b>: pelo nome, no nosso banco. Tudo vem do nosso banco, sem gastar
+            requisição; só a busca na API-Football e a temporada no perfil gastam. Nenhuma odd aparece aqui: as da casa
+            só na página do jogo, depois do apito.
           </>
         }
       />
-      <form
-        className="flex max-w-xl gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setTerm(text.trim());
-        }}
-      >
-        <label className="relative block flex-1">
-          <span className="sr-only">Nome do jogador</span>
-          <Search
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Nome do jogador (mín. 3 letras, ex.: Saka)"
-            className="bg-background focus-visible:ring-ring/50 min-h-11 w-full rounded-lg border pr-3 pl-9 text-sm outline-none focus-visible:ring-3"
-          />
-        </label>
-        <Button type="submit" className="h-11" disabled={text.trim().length < 3}>
-          Buscar
-        </Button>
-      </form>
-      {results.isFetching && <LoadingState label="Buscando..." rows={4} />}
-      {results.isError && <ErrorState message={results.error.message} onRetry={() => results.refetch()} />}
-      {results.data && results.data.length === 0 && (
-        <EmptyState title="Nenhum jogador encontrado">Tente o sobrenome, sem acento.</EmptyState>
-      )}
-      {term.length < 3 && <PlayerHighlights />}
-      {results.data && results.data.length > 0 && (
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {results.data.map((p) => (
-            <li key={p.id}>
-              <Link
-                href={`/jogadores?id=${p.id}`}
-                className="bg-card hover:border-primary/60 hover:bg-surface-2 flex items-center gap-3 rounded-xl border p-3 text-sm transition-colors"
-              >
-                <Photo id={p.id} size="size-11" />
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{p.name}</span>
-                  <span className="text-muted-foreground block truncate text-xs">
-                    {[p.position && (POSITION_NAMES[p.position] ?? p.position), p.age && `${p.age} anos`, p.nationality]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTab value="jogos">Jogos</TabsTab>
+          <TabsTab value="explorar">Explorar</TabsTab>
+          <TabsTab value="buscar">Buscar</TabsTab>
+        </TabsList>
+        <TabsPanel value="jogos">
+          <GamesTab />
+        </TabsPanel>
+        <TabsPanel value="explorar">
+          <ExploreTab />
+        </TabsPanel>
+        <TabsPanel value="buscar">
+          <SearchTab />
+        </TabsPanel>
+      </Tabs>
     </div>
   );
 }
@@ -179,6 +137,9 @@ function PlayerView({ id }: { id: string }) {
           {main && <ClubLink id={main.team_id} apiId={main.api_team_id} name={main.team} className="mt-1 text-sm" />}
         </div>
       </header>
+      <h2 className="text-muted-foreground -mb-2 text-xs font-semibold tracking-wide uppercase">
+        Temporada atual (API-Football)
+      </h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <MetricCard
           label="Jogos na temporada"
@@ -192,8 +153,11 @@ function PlayerView({ id }: { id: string }) {
       <PlayerProps id={p.id} />
       <Card>
         <CardHeader>
-          <CardTitle>Por competição</CardTitle>
-          <CardDescription>Temporada atual, pela API-Football. Inclui seleção, quando houver.</CardDescription>
+          <CardTitle>Temporada por competição (API-Football)</CardTitle>
+          <CardDescription>
+            Números oficiais da temporada atual, inclusive seleção. Podem diferir dos nossos jogo a jogo, que só cobrem
+            as competições que acompanhamos.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {rows.length === 0 ? (
@@ -239,7 +203,7 @@ function PlayerView({ id }: { id: string }) {
 
 function PlayersContent() {
   const id = useSearchParams().get("id");
-  return id ? <PlayerView id={id} /> : <PlayerSearch />;
+  return id ? <PlayerView id={id} /> : <PlayersHome />;
 }
 
 export default function PlayersPage() {

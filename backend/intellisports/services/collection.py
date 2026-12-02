@@ -56,6 +56,7 @@ LINE_VALUE_EVERY = timedelta(minutes=15)  # sem requisição: congela as decisõ
 JOURNAL_EVERY = timedelta(minutes=5)  # sem requisição: decide e liquida o diário pré-live (resultado em ~15–20 min)
 CALIBRATION_EVERY = timedelta(hours=24)  # sem requisição: só as previsões já liquidadas
 EARLY_ODDS_EVERY = timedelta(hours=3)  # ~1 requisição por jogo das próximas 48 h; para no piso do ao vivo
+PLAYER_PROJECTIONS_EVERY = timedelta(hours=3)  # sem requisição: projeção dos jogadores dos jogos das próximas 72 h
 PLAYER_STATS_EVERY = timedelta(hours=6)  # 1 requisição a cada 20 jogos encerrados (números por jogador)
 HEALTH_EVERY = timedelta(minutes=10)  # sem requisição: avisos de saúde e andamento diário dos estudos
 TEAM_HISTORY_EVERY = timedelta(hours=6)  # 1 requisição por time sem amostra, no máximo 1 por dia
@@ -87,6 +88,11 @@ JOBS = (
         "line_projections",
         "Projeção de cartões, escanteios e gols dos próximos jogos (modelos de contagem)",
         LINE_PROJECTIONS_EVERY,
+    ),
+    Job(
+        "player_projections",
+        "Projeção dos jogadores dos próximos jogos (aba Jogos de Jogadores)",
+        PLAYER_PROJECTIONS_EVERY,
     ),
     Job("player_stats", "Números por jogador dos jogos encerrados (API-Football Pro)", PLAYER_STATS_EVERY),
     Job("health", "Saúde da coleta e prazos dos estudos (avisos e andamento diário)", HEALTH_EVERY),  # por último
@@ -323,6 +329,10 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                     f"{prelive_journal.run(db, now)} | CLV 24–48 h: {clv_protocol.run(db, now)} | "
                     f"casa lenta: {slow_book_protocol.run(db, now)} | múltiplas: {multiples.run(db, now)}"
                 )
+            elif job.name == "player_projections":
+                from intellisports.services import player_board
+
+                detail = player_board.refresh(db, now)
             elif job.name == "player_stats":
                 from intellisports.services import player_stats
 
