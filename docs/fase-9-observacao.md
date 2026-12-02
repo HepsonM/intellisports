@@ -1072,3 +1072,10 @@ dois lugares): os dois times juntos com o nome na cor de cada lado, **ordenada p
 cabeçalho para titular ou nome), todas as linhas como colunas (1+, 2+…), os 12 primeiros com "ver todos", últimos 10
 em mini barras. Saíram a fileira de linhas e o acerto "x de 10" da aba Jogos; competição e posição viraram caixas de
 seleção. A página do jogo ganhou os últimos 10. Nenhuma odd na tabela.
+
+**Segundo ajuste (pedido do usuário: "fazer o drill"):** a aba Jogos virou um passo a passo obrigatório: **1. dia →
+2. competição → 3. jogo → 4. estatística**, e só então a tabela daquele jogo. Entre a competição e o jogo, o quadro
+**"Quem o modelo mais espera"**: os 3 maiores esperados de cada estatística (chutes, chutes no gol, faltas cometidas e
+sofridas, desarmes, defesas) nos jogos por começar da competição, só titulares prováveis (60%+) ou confirmados, com a
+chance da primeira linha; tocar abre o jogo naquela estatística. É descrição da projeção, sem odd e sem a palavra
+"sugestão": o modelo de jogadores não provou valor contra a casa (`player_board._leaders`).

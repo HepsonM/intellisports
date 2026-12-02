@@ -13,6 +13,7 @@ Nenhuma odd aparece aqui (as da casa só na página do jogo, depois do apito).
 import html
 import unicodedata
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -166,10 +167,45 @@ def games_view(db: Session, now: datetime, stat: str, day: int | None = None) ->
         "rare": stat in RARE,
         "day": day,
         "days": days,
+        "leaders": _leaders(db, rows, teams),
     }
 
 
 RARE = {"yellow", "goals", "assists"}  # calibração: o modelo exagera as chances altas nesses eventos
+LEADER_STATS = ("shots", "shots_on", "fouls_committed", "fouls_drawn", "tackles", "saves")
+LEADER_MIN_START = 0.6  # só quem deve começar jogando (ou já confirmado): reserva com ritmo alto distorce
+LEADERS_KEPT = 60  # por estatística, no dia todo (a tela filtra pela competição e mostra 3)
+
+
+def _leaders(db: Session, rows: Sequence[Any], teams: dict[int, str]) -> dict[str, list[dict[str, Any]]]:
+    """Os maiores números esperados pelo modelo no dia, por estatística, nos jogos por começar. Descrição da
+    projeção, sem odd: não é sugestão (o modelo de jogadores não provou valor contra a casa)."""
+    out: dict[str, list[dict[str, Any]]] = {s: [] for s in LEADER_STATS}
+    for match, proj in rows:
+        if match.status != "scheduled":
+            continue
+        starters = _starters(db, match.id)
+        for p in (proj.payload or {}).get("players", []):
+            confirmed = (p["player_id"] in starters) if starters else None
+            mine, other = (
+                (match.home_team_id, match.away_team_id) if p["side"] == "home"
+                else (match.away_team_id, match.home_team_id)
+            )  # fmt: skip
+            for stat in LEADER_STATS:
+                prop = (p.get("props") or {}).get(stat)
+                if not prop or confirmed is False or (confirmed is None and prop["p_start"] < LEADER_MIN_START):
+                    continue
+                first = pp.STATS[stat][2][0]
+                out[stat].append({
+                    "player_id": p["player_id"], "name": p["name"], "side": p["side"], "match_id": match.id,
+                    "team": teams.get(mine, ""), "opponent": teams.get(other, ""), "league": match.league,
+                    "expected": prop["expected"], "line": first, "chance": prop["lines"].get(f"{first:g}"),
+                    "confirmed": confirmed,
+                })  # fmt: skip
+    for stat, items in out.items():
+        items.sort(key=lambda r: -r["expected"])
+        out[stat] = items[:LEADERS_KEPT]
+    return out
 
 
 # --- Aba Explorar ----------------------------------------------------------------------------------------------------

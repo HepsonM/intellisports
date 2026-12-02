@@ -83,6 +83,10 @@ def test_games_view_by_match_with_lineup_and_what_they_did(session_factory):
         assert a["actual"] == 4 and b["played"] is False and b["actual"] is None
         assert a["form"] == [3, None] and a["form_starter"] == [True, False] and a["slot"]["expected"] == 2.4
         assert view["matches"][1]["players"][0]["confirmed"] is None  # escalação ainda não saiu
+        # Destaques do dia: só jogos por começar e quem deve começar jogando; o maior esperado primeiro.
+        leaders = view["leaders"]["shots"]
+        assert [r["player_id"] for r in leaders] == [1, 2] and leaders[0]["match_id"] == later.id
+        assert leaders[0]["team"] == "Coventry" and leaders[0]["opponent"] == "Ipswich"
 
 
 def test_explore_hit_rate_period_and_unmeasured_games(session_factory):

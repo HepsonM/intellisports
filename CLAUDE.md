@@ -915,3 +915,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   (as 20 competições do banco, filtros e acerto da linha; substitui o Comparar) e **Buscar** (banco local, API só no
   botão). Saíram os destaques e líderes do ao vivo. Também: gzip na API e sublinhado da aba ativa em todas as telas.
   622 testes no backend.
+  - **Ajustes pedidos pelo usuário:** uma tabela por jogo (times juntos, ordem pelo esperado, todas as linhas), a mesma
+    na página do jogo; aba Jogos em passos (dia → competição → jogo → estatística) com o quadro "Quem o modelo mais
+    espera" (maiores esperados do dia, titulares prováveis, sem odd, não é sugestão).
