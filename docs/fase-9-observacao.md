@@ -1065,3 +1065,10 @@ jogo. Opção B escolhida pelo usuário (abas; "Acompanhados" fica para depois, 
 - **Também:** compressão gzip nas respostas da API (a aba Jogos com 20 jogos: 587 KB → 61 KB) e a aba ativa voltou a
   ficar sublinhada em todas as telas (o Base UI marca `data-active`, e o estilo procurava `data-selected`).
 - 622 testes no backend.
+
+**Ajuste no mesmo dia (pedido do usuário: "muito poluído"; a ordem por titular não faz sentido ao escolher uma
+estatística):** uma tabela só por jogo, igual à da página do jogo (`components/players/players-table.tsx`, usada nos
+dois lugares): os dois times juntos com o nome na cor de cada lado, **ordenada pelo esperado** na estatística (toque no
+cabeçalho para titular ou nome), todas as linhas como colunas (1+, 2+…), os 12 primeiros com "ver todos", últimos 10
+em mini barras. Saíram a fileira de linhas e o acerto "x de 10" da aba Jogos; competição e posição viraram caixas de
+seleção. A página do jogo ganhou os últimos 10. Nenhuma odd na tabela.

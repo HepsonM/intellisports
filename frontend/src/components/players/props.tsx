@@ -9,6 +9,9 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+import { RARE_NOTE } from "./board-parts";
+import { PlayersTable, type TableRow } from "./players-table";
+
 /** Mercado de jogadores (props): perfil com projeção, props de um jogo e comparação (30/11/2026). */
 
 export type StatMeta = { key: string; label: string; lines: number[] };
@@ -305,6 +308,7 @@ type MatchPlayer = {
   games_seen: number;
   props: Record<string, Prop>;
   slot?: Record<string, Prop>;
+  form?: ({ min: number; st: boolean } & Record<string, number | boolean | null>)[];
 };
 type HouseLine = { odds: Record<string, number>; actual?: number | null };
 type House = {
@@ -431,7 +435,6 @@ function HouseCompare({ d, stat, label }: { d: MatchProps; stat: string; label: 
 /** Props de todos os jogadores de um jogo, por estatística, ordenáveis. */
 export function MatchPlayersProps({ matchId }: { matchId: number }) {
   const [stat, setStat] = useState("shots");
-  const [sort, setSort] = useState<"expected" | "start">("expected");
   const query = useQuery({
     queryKey: ["props", "match", matchId],
     queryFn: () => api<MatchProps>(`/api/explore/props/matches/${matchId}`),
@@ -443,80 +446,35 @@ export function MatchPlayersProps({ matchId }: { matchId: number }) {
   if (!d.players.length) return <EmptyState title="Sem jogadores no nosso histórico para este jogo" />;
   const meta = d.stats.find((s) => s.key === stat) ?? d.stats[0];
   const confirmed = d.house?.starters ? new Set(d.house.starters) : null;
-  const rows = d.players
+  const rows: TableRow[] = d.players
     .filter((p) => p.props[meta.key])
-    .sort((a, b) =>
-      sort === "start"
-        ? b.props[meta.key].p_start - a.props[meta.key].p_start
-        : b.props[meta.key].expected - a.props[meta.key].expected,
-    );
+    .map((p) => {
+      const pr = p.props[meta.key];
+      return {
+        player_id: p.player_id,
+        name: p.name,
+        position: p.position,
+        side: p.side,
+        team: p.team,
+        p_start: pr.p_start,
+        confirmed: confirmed ? confirmed.has(p.player_id) : null,
+        expected: pr.expected,
+        lines: pr.lines,
+        form: p.form?.map((f) => (typeof f[meta.key] === "number" ? (f[meta.key] as number) : null)),
+        form_starter: p.form?.map((f) => Boolean(f.st)),
+      };
+    });
   return (
     <div className="flex flex-col gap-3">
       <StatChips stats={d.stats} value={meta.key} onChange={setStat} />
       <p className="text-muted-foreground text-xs">
         {confirmed
-          ? "Escalação confirmada na coluna Titular?. As chances desta tabela são de antes da escalação (com a chance de começar jogando). Ordenar só organiza a lista."
-          : "Antes da escalação: quem o time vinha usando, com a chance de começar jogando. Ordenar só organiza a lista."}
+          ? "Escalação confirmada na coluna Titular?. As chances são de antes da escalação (contam a chance de começar jogando)."
+          : "Antes da escalação: quem o time vinha usando, com a chance de começar jogando."}{" "}
+        Ordenado pelo esperado; toque no cabeçalho para ordenar por titular ou nome.
       </p>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[620px] text-sm">
-          <thead className="text-muted-foreground text-xs">
-            <tr className="border-b text-left">
-              <th className="py-1.5 pr-2 font-normal">Jogador</th>
-              <th className="pr-2 font-normal">
-                <button type="button" onClick={() => setSort("start")} className="hover:text-foreground">
-                  Titular?{sort === "start" ? " ↓" : ""}
-                </button>
-              </th>
-              <th className="pr-2 text-right font-normal">
-                <button type="button" onClick={() => setSort("expected")} className="hover:text-foreground">
-                  Esperado{sort === "expected" ? " ↓" : ""}
-                </button>
-              </th>
-              {meta.lines.map((l) => (
-                <th key={l} className="pr-2 text-right font-normal">
-                  {lineLabel(l)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((p) => {
-              const pr = p.props[meta.key];
-              return (
-                <tr key={p.player_id} className="border-b last:border-0">
-                  <td className="py-1.5 pr-2">
-                    <Link href={`/jogadores?id=${p.player_id}`} className="font-medium hover:underline">
-                      {p.name}
-                    </Link>
-                    <span className={cn("ml-1.5 text-xs", p.side === "home" ? "text-home" : "text-away")}>
-                      {p.team}
-                    </span>
-                    <span className="text-muted-foreground ml-1 text-xs">· {p.position_name}</span>
-                  </td>
-                  <td className="text-muted-foreground pr-2 text-xs tabular-nums">
-                    {confirmed ? (
-                      confirmed.has(p.player_id) ? (
-                        <span className="text-foreground font-semibold">confirmado</span>
-                      ) : (
-                        "banco ou fora"
-                      )
-                    ) : (
-                      pct(pr.p_start)
-                    )}
-                  </td>
-                  <td className="pr-2 text-right font-semibold tabular-nums">{num(pr.expected, 1)}</td>
-                  {meta.lines.map((l) => (
-                    <td key={l} className="pr-2 text-right tabular-nums">
-                      {pct(pr.lines[`${l}`] ?? 0)}
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {RARE.has(meta.label) && <p className="text-muted-foreground text-xs">{RARE_NOTE}</p>}
+      <PlayersTable rows={rows} lines={meta.lines} limit={16} />
       <p className="text-muted-foreground text-[11px] leading-relaxed">{MODEL_NOTE}</p>
       <HouseCompare d={d} stat={meta.key} label={meta.label} />
     </div>

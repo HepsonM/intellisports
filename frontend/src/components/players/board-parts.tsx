@@ -89,4 +89,4 @@ export function hitText(values: (number | null)[], line: number) {
 export const RARE_NOTE =
   "Evento raro: no histórico, o modelo exagera as chances mais altas (quando diz 30%, sai uns 20%). Leia com cuidado.";
 export const NOT_A_TIP =
-  "É estudo, não dica: a ordem é por time e escalação, nunca por chance. O modelo de jogadores é calibrado no histórico, mas ainda não provou valor contra a casa (o teste está em Estudos).";
+  "É estudo, não dica: ordenar só organiza a lista, e nenhuma odd aparece aqui. O modelo de jogadores é calibrado no histórico, mas ainda não provou valor contra a casa (o teste está em Estudos).";
