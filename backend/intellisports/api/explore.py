@@ -585,3 +585,12 @@ def club_squad(team_id: int, db: DbDep, settings: SettingsDep, _: UserDep) -> di
         except ExploreError as e:
             error = _message(e.code)
     return {**club_board.squad(db, team, explore.now_utc(), api_squad), "squad_error": error}
+
+
+@router.get("/club-board/{team_id}/patterns")
+def club_patterns(team_id: int, db: DbDep, _: UserDep, comp: str = "league") -> dict[str, Any]:
+    from intellisports.services import club_board
+
+    if comp not in ("league", "all"):
+        fail(status.HTTP_400_BAD_REQUEST, "bad_filter", "Filtro desconhecido.")
+    return club_board.patterns(db, _club(db, team_id), explore.now_utc(), comp)

@@ -1139,3 +1139,9 @@ Opção B escolhida pelo usuário (`services/club_board.py`, sem requisição no
   `fromPortuguese` converte.
 - **Parte 2 (a seguir):** Padrões (gols por faixa de minuto, primeiro gol, viradas, 1º × 2º tempo, contra fortes e
   fracos), com a amostra em cada quadro.
+
+**Parte 2 (02/12/2026): aba Padrões** (`club_board.patterns`): gols feitos e sofridos por faixa de minuto, primeiro gol
+e o resultado depois, viradas, vezes que esteve na frente e não venceu, 1º × 2º tempo e desempenho contra os terços da
+tabela. Pelos eventos de cada jogo (`match_events_history`), só nos jogos em que os gols dos eventos batem com o placar
+(gol anulado pelo VAR fica de fora); gol contra conta para quem se beneficiou; pênalti perdido não conta. Cada quadro
+mostra a amostra; padrão em poucos jogos engana e virar regra exige pré-registro. 635 testes no backend.

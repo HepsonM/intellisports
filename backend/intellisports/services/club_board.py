@@ -318,3 +318,108 @@ def squad(db: Session, team: Team, now: datetime, api_squad: list[Any] | None = 
             row.update(age=p.age, number=p.number)
     out = sorted(rows.values(), key=lambda r: (-r["minutes"], r["name"]))
     return {"players": out, "games": max((r["games"] for r in out), default=0)}
+
+
+# --- Padrões ----------------------------------------------------------------------------------------------------------
+
+BUCKETS = ((1, 15, "1–15"), (16, 30, "16–30"), (31, 45, "31–45+"), (46, 60, "46–60"), (61, 75, "61–75"),
+           (76, 200, "76–90+"))  # fmt: skip
+GOAL_DETAILS = ("Normal Goal", "Penalty", "Own Goal")  # pênalti perdido não é gol
+
+
+def _goal_timeline(db: Session, matches: list[Match]) -> dict[int, list[tuple[float, str]]]:
+    """Gols de cada jogo (minuto, lado) pelos eventos; só jogos em que os gols dos eventos batem com o placar (sem isso,
+    um gol anulado pelo VAR entraria). Gol contra: a fonte põe o lance no lado de quem foi beneficiado."""
+    from intellisports.models import MatchEventHistory
+
+    ids = [m.id for m in matches]
+    out: dict[int, list[tuple[float, str]]] = defaultdict(list)
+    if not ids:
+        return {}
+    for e in db.scalars(
+        select(MatchEventHistory).where(MatchEventHistory.match_id.in_(ids), MatchEventHistory.type == "Goal",
+                                        MatchEventHistory.detail.in_(GOAL_DETAILS))
+        .order_by(MatchEventHistory.match_id, MatchEventHistory.minute, MatchEventHistory.extra, MatchEventHistory.id)
+    ):  # fmt: skip
+        out[e.match_id].append((e.minute + (e.extra or 0) / 100, e.side))
+    valid = {}
+    for m in matches:
+        goals = out.get(m.id, [])
+        if sum(s == "home" for _, s in goals) == m.home_goals and sum(s == "away" for _, s in goals) == m.away_goals:
+            valid[m.id] = goals
+    return valid
+
+
+def patterns(db: Session, team: Team, now: datetime, comp: str = "league") -> dict[str, Any]:
+    """Como os jogos do time costumam correr: gols por faixa de minuto, quem marca primeiro e o que vem depois,
+    viradas, 1º × 2º tempo e desempenho contra a parte de cima, do meio e de baixo da tabela. Descrição com a amostra:
+    padrão visto em poucos jogos engana, e virar regra exige pré-registro."""
+    league = home_league(db, team.id)
+    matches = _team_games(db, team.id, comp, league)
+    timeline = _goal_timeline(db, matches)
+    by_bucket = {label: [0, 0] for *_, label in BUCKETS}
+    first: dict[str, list[int]] = {"scored": [0, 0, 0], "conceded": [0, 0, 0]}  # [V, E, D] depois do 1º gol
+    no_goal = 0
+    led_not_won = comeback = 0
+    for m in matches:
+        goals = timeline.get(m.id)
+        if goals is None:
+            continue
+        side = "home" if m.home_team_id == team.id else "away"
+        mine, theirs = (m.home_goals, m.away_goals) if side == "home" else (m.away_goals, m.home_goals)
+        result = 0 if (mine or 0) > (theirs or 0) else 1 if mine == theirs else 2
+        for minute, s in goals:
+            label = next(lb for lo, hi, lb in BUCKETS if lo <= max(1, int(minute)) <= hi)
+            by_bucket[label][0 if s == side else 1] += 1
+        if not goals:
+            no_goal += 1
+        else:
+            key = "scored" if goals[0][1] == side else "conceded"
+            first[key][result] += 1
+            if key == "conceded" and result == 0:
+                comeback += 1
+        diff, led = 0, False
+        for _, s in goals:
+            diff += 1 if s == side else -1
+            led = led or diff > 0
+        if led and result != 0:
+            led_not_won += 1
+    with_events = len(timeline)
+    # 1º × 2º tempo pelos eventos (o placar do intervalo falta em algumas ligas): gol até os 45+ é do 1º tempo.
+    halves = {"first": [0, 0], "second": [0, 0]}  # [a favor, contra]
+    for m in matches:
+        goals = timeline.get(m.id)
+        if goals is None:
+            continue
+        side = "home" if m.home_team_id == team.id else "away"
+        for minute, s_ in goals:
+            half = "first" if minute < 46 else "second"
+            halves[half][0 if s_ == side else 1] += 1
+    tiers: dict[str, list[int]] = {"cima": [0, 0, 0, 0, 0], "meio": [0, 0, 0, 0, 0], "baixo": [0, 0, 0, 0, 0]}
+    if league:
+        ranks = _ranks(db, league)
+        n = len(ranks)
+        for m in matches:
+            if m.league != league:
+                continue
+            side = "home" if m.home_team_id == team.id else "away"
+            opp = m.away_team_id if side == "home" else m.home_team_id
+            r = ranks.get(opp)
+            if r is None or n < 6:
+                continue
+            tier = "cima" if r <= n / 3 else "meio" if r <= 2 * n / 3 else "baixo"
+            mine, theirs = (m.home_goals, m.away_goals) if side == "home" else (m.away_goals, m.home_goals)
+            row = tiers[tier]
+            row[0 if (mine or 0) > (theirs or 0) else 1 if mine == theirs else 2] += 1
+            row[3] += int(mine or 0)
+            row[4] += int(theirs or 0)
+    return {
+        "games": len(matches), "with_events": with_events, "comp": comp,
+        "league_name": _name(league) if league else None,
+        "minutes": [{"label": lb, "for": by_bucket[lb][0], "against": by_bucket[lb][1]} for *_, lb in BUCKETS],
+        "first_goal": {"scored": first["scored"], "conceded": first["conceded"], "none": no_goal},
+        "comebacks": comeback, "led_not_won": led_not_won,
+        "halves": {k: {"for": v[0], "against": v[1], "games": with_events} for k, v in halves.items()},
+        "tiers": [{"tier": k, "win": v[0], "draw": v[1], "loss": v[2], "goals_for": v[3], "goals_against": v[4],
+                   "games": v[0] + v[1] + v[2]} for k, v in tiers.items()],
+    }  # fmt: skip

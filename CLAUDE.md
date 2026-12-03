@@ -922,3 +922,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - Escalação de todos os jogos acompanhados (odds de props só no estudo), coluna Escalação ordenável e filtrável.
   - Competições em passos (opção B): comparador de ligas, Tabela (geral, casa, fora, "Ainda disputa"), Rodadas, Times em
     números e Árbitros, tudo do banco. 630 testes no backend.
+- **02/12/2026, Clubes redesenhado** (`docs/fase-9-observacao.md`, seção 43; opção B; migração 0039): lista em passos
+  (um clube uma vez só), Visão geral, Números contra a média da liga, Jogos, Padrões (por minuto, primeiro gol, viradas,
+  tempos, terços da tabela) e Elenco pelo banco. "Ainda disputa" na página do jogo e no agente de notícias.

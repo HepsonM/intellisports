@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { GamesView, NumbersView, OverviewView, SquadView } from "@/components/clubs/club-views";
+import { PatternsView } from "@/components/clubs/patterns-view";
 import { when } from "@/components/competitions/common";
 import { ClubLink, FormStrip, fromPortuguese, TeamLogo } from "@/components/explore/parts";
 import { Chips } from "@/components/patterns/chips";
@@ -209,6 +210,7 @@ const VIEWS = [
   { value: "geral", label: "Visão geral" },
   { value: "numeros", label: "Números" },
   { value: "jogos", label: "Jogos" },
+  { value: "padroes", label: "Padrões" },
   { value: "elenco", label: "Elenco" },
 ] as const;
 type View = (typeof VIEWS)[number]["value"];
@@ -284,6 +286,7 @@ function ClubView({ id }: { id: number }) {
       {view === "geral" && <OverviewView id={id} onNumbers={() => go("numeros")} />}
       {view === "numeros" && <NumbersView id={id} />}
       {view === "jogos" && <GamesView id={id} />}
+      {view === "padroes" && <PatternsView id={id} />}
       {view === "elenco" && <SquadView id={id} />}
     </div>
   );

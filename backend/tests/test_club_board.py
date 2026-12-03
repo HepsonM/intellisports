@@ -74,3 +74,35 @@ def test_overview_games_header_and_squad(session_factory):
         assert games["games"][0]["goals"] == [3, 1] and games["games"][0]["corners"] == [6, 2]
         squad = club_board.squad(db, team, NOW)
         assert squad["players"][0]["name"] == "Saka" and squad["players"][0]["goals"] == 2
+
+
+def test_patterns_minutes_first_goal_comeback_and_cancelled_goal(session_factory):
+    from intellisports.models import MatchEventHistory
+
+    with session_factory() as db:
+        t = _teams(db)
+        comeback = _match(db, t[0], t[1], NOW - timedelta(days=9), goals=(2, 1))
+        lost_lead = _match(db, t[2], t[0], NOW - timedelta(days=5), goals=(1, 1))
+        broken = _match(db, t[0], t[3], NOW - timedelta(days=2), goals=(1, 0))
+        db.add_all([
+            MatchEventHistory(match_id=comeback.id, minute=10, extra=0, side="away", type="Goal", detail="Normal Goal"),
+            MatchEventHistory(match_id=comeback.id, minute=50, extra=0, side="home", type="Goal", detail="Penalty"),
+            MatchEventHistory(match_id=comeback.id, minute=88, extra=0, side="home", type="Goal", detail="Normal Goal"),
+            MatchEventHistory(match_id=comeback.id, minute=70, extra=0, side="home", type="Goal",
+                              detail="Missed Penalty"),
+            MatchEventHistory(match_id=lost_lead.id, minute=45, extra=2, side="away", type="Goal",
+                              detail="Normal Goal"),
+            MatchEventHistory(match_id=lost_lead.id, minute=80, extra=0, side="home", type="Goal", detail="Own Goal"),
+            # Eventos com um gol a mais que o placar (anulado pelo VAR): o jogo fica de fora dos padrões.
+            MatchEventHistory(match_id=broken.id, minute=5, extra=0, side="home", type="Goal", detail="Normal Goal"),
+            MatchEventHistory(match_id=broken.id, minute=6, extra=0, side="home", type="Goal", detail="Normal Goal"),
+        ])  # fmt: skip
+        db.commit()
+        view = club_board.patterns(db, db.get(Team, t[0].id), NOW)
+        assert view["games"] == 3 and view["with_events"] == 2
+        minutes = {b["label"]: b for b in view["minutes"]}
+        assert minutes["1–15"]["against"] == 1 and minutes["46–60"]["for"] == 1 and minutes["76–90+"]["for"] == 1
+        assert minutes["31–45+"]["for"] == 1 and minutes["76–90+"]["against"] == 1  # 45+2 é do 1º tempo
+        assert view["first_goal"]["conceded"] == [1, 0, 0] and view["first_goal"]["scored"] == [0, 1, 0]
+        assert view["comebacks"] == 1 and view["led_not_won"] == 1
+        assert view["halves"]["first"] == {"for": 1, "against": 1, "games": 2}
