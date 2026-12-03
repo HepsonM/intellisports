@@ -57,6 +57,7 @@ JOURNAL_EVERY = timedelta(minutes=5)  # sem requisição: decide e liquida o di�
 CALIBRATION_EVERY = timedelta(hours=24)  # sem requisição: só as previsões já liquidadas
 EARLY_ODDS_EVERY = timedelta(hours=3)  # ~1 requisição por jogo das próximas 48 h; para no piso do ao vivo
 PLAYER_PROJECTIONS_EVERY = timedelta(hours=3)  # sem requisição: projeção dos jogadores dos jogos das próximas 72 h
+INJURIES_EVERY = timedelta(hours=6)  # ~3 requisições: 20 jogos por consulta
 PLAYER_STATS_EVERY = timedelta(hours=6)  # 1 requisição a cada 20 jogos encerrados (números por jogador)
 HEALTH_EVERY = timedelta(minutes=10)  # sem requisição: avisos de saúde e andamento diário dos estudos
 TEAM_HISTORY_EVERY = timedelta(hours=6)  # 1 requisição por time sem amostra, no máximo 1 por dia
@@ -94,6 +95,7 @@ JOBS = (
         "Projeção dos jogadores dos próximos jogos (aba Jogos de Jogadores)",
         PLAYER_PROJECTIONS_EVERY,
     ),
+    Job("injuries", "Desfalques dos próximos jogos (API-Football Pro, 20 jogos por consulta)", INJURIES_EVERY),
     Job("player_stats", "Números por jogador dos jogos encerrados (API-Football Pro)", PLAYER_STATS_EVERY),
     Job("health", "Saúde da coleta e prazos dos estudos (avisos e andamento diário)", HEALTH_EVERY),  # por último
 )
@@ -333,6 +335,10 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                 from intellisports.services import player_board
 
                 detail = player_board.refresh(db, now)
+            elif job.name == "injuries":
+                from intellisports.services import injuries
+
+                detail = injuries.run(db, settings, now)
             elif job.name == "player_stats":
                 from intellisports.services import player_stats
 

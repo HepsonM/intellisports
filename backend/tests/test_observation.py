@@ -335,6 +335,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
             "calibration",
             "line_projections",
             "player_projections",
+            "injuries",
             "player_stats",
             "health",
         ]
@@ -349,7 +350,7 @@ def test_job_failure_is_recorded_without_source_text(world, settings, monkeypatc
 def test_api_start_report_and_finish(client, auth_headers):
     view = client.get("/api/observation", headers=auth_headers).json()
     assert view["started"] is False and view["protocol"]["version"] == 1
-    assert len(view["collection"]) == len(collection.JOBS) == 15
+    assert len(view["collection"]) == len(collection.JOBS) == 16
     started = client.post("/api/observation/start", headers=auth_headers).json()
     assert started["started"] and started["report"]["pressure"]["result"] is None
     assert started["report"]["bets"]["all"]["bets"] == 0 and not started["can_finish"]

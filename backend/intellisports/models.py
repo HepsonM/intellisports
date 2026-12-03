@@ -887,6 +887,22 @@ class PlayerProjection(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
+class Injury(Base):
+    """Desfalque de um jogador num jogo (API-Football `/injuries`, fonte licenciada; 20 jogos por requisição): "fora"
+    (Missing Fixture) ou "dúvida" (Questionable), com o motivo. Contexto: não entra em modelo, sinal nem risco (a
+    estratégia de desfalques foi reprovada: o fechamento já embute a escalação). 03/12/2026."""
+
+    __tablename__ = "injuries"
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)  # código do jogador na API-Football
+    team_api_id: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(12))  # out | doubtful
+    reason: Mapped[str] = mapped_column(String(80))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class StudyProgress(Base):
     """Andamento diário de cada estudo (só números de coleta), para o ritmo e a data prevista (`services/health.py`).
     A mesma chave em outra fase (ajuste → teste) tem outra unidade."""

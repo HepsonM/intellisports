@@ -1,10 +1,27 @@
-import { redirect } from "next/navigation";
+"use client";
 
-/** Tela antiga: o detalhe de um jogo é o Pré-jogo da página dele; a lista virou Jogos da semana (02/12/2026). */
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[]>> }) {
-  const params = await searchParams;
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const id = one(params.id);
-  const market = one(params.m);
-  redirect(id ? `/jogo?id=${id}&aba=pre${market ? `&m=${market}` : ""}` : "/mercados");
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
+
+import { LoadingState } from "@/components/states";
+
+/** Tela antiga: o detalhe de um jogo é o Pré-jogo da página dele; a lista virou Jogos da semana (02/12/2026).
+ * Redireciona no navegador, dentro de um Suspense: ler os parâmetros no servidor fora dele quebra o build (Next 16). */
+function Go() {
+  const params = useSearchParams();
+  const router = useRouter();
+  useEffect(() => {
+    const id = params.get("id");
+    const market = params.get("m");
+    router.replace(id ? `/jogo?id=${id}&aba=pre${market ? `&m=${market}` : ""}` : "/mercados");
+  }, [params, router]);
+  return <LoadingState />;
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <Go />
+    </Suspense>
+  );
 }

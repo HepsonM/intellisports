@@ -74,7 +74,7 @@ def _breakdown(rows: list[Row], index: int, names: dict[str, str] | None = None)
     """Por mercado (index 5) ou por referência da odd (index 6): anotações, acertos, esperado pela casa e unidades."""
     out: dict[str, dict[str, Any]] = {}
     for r in rows:
-        key = r[index]
+        key = str(r[index])  # índices 5 e 6 são texto (mercado e referência da odd)
         b = out.setdefault(key, {"key": key, "label": (names or {}).get(key, key), "entries": 0, "wins": 0,
                                  "expected": 0.0, "units": 0.0})  # fmt: skip
         b["entries"] += 1

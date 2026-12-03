@@ -406,3 +406,51 @@ def professor_notes(user: UserDep, db: DbDep, kind: str | None = None) -> list[P
     if kind:
         query = query.where(ProfessorNote.kind == kind)
     return [_professor_view(n) for n in db.scalars(query.order_by(ProfessorNote.created_at.desc()).limit(30))]
+
+
+# --- Notícias: a rodada e um jogo (03/12/2026) ---------------------------------------------------------------------
+
+
+@router.get("/news/board")
+def news_board(db: DbDep, user: UserDep) -> dict[str, Any]:
+    """Jogos dos próximos 7 dias com desfalques (API-Football), escalação e notas, para a tela Notícias."""
+    from intellisports.services import injuries
+
+    return injuries.board(db, user.id, datetime.now(UTC))
+
+
+@router.get("/news/matches/{match_id}")
+def news_match(match_id: int, db: DbDep, user: UserDep) -> dict[str, Any]:
+    """Quem joga num jogo: desfalques, titular habitual fora (com a escalação) e as notas, por time."""
+    from intellisports.services import injuries
+
+    match = db.get(Match, match_id)
+    if match is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
+    return injuries.match_view(db, user.id, match)
+
+
+class MatchNoteBody(BaseModel):
+    text: str = Field(min_length=3, max_length=500)
+    side: str | None = None  # home | away | None (o jogo todo)
+
+
+@router.post("/news/matches/{match_id}/notes", status_code=status.HTTP_201_CREATED)
+def add_match_note(match_id: int, body: MatchNoteBody, user: UserDep, db: DbDep) -> dict[str, int]:
+    """Nota do usuário num jogo (o que ele leu), sem o Claude e sem custo. Contexto, nunca entrada de modelo."""
+    match = db.get(Match, match_id)
+    if match is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
+    now = _now()
+    item = NewsItem(source="manual", league=match.league, link=f"manual:{uuid.uuid4()}",
+                    title=news.clean_text(body.text, 400) or "nota", summary="", published_at=now, fetched_at=now,
+                    analyzed_at=now)  # fmt: skip
+    db.add(item)
+    db.flush()
+    team_id = match.home_team_id if body.side == "home" else match.away_team_id if body.side == "away" else None
+    note = NewsNote(user_id=user.id, league=match.league, item_id=item.id, team_id=team_id, match_id=match.id,
+                    kind="other", status="unknown", player=None, summary=news.clean_text(body.text, 500),
+                    created_at=now, model="manual")  # fmt: skip
+    db.add(note)
+    db.commit()
+    return {"id": note.id}
