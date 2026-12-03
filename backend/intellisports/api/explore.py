@@ -594,3 +594,24 @@ def club_patterns(team_id: int, db: DbDep, _: UserDep, comp: str = "league") -> 
     if comp not in ("league", "all"):
         fail(status.HTTP_400_BAD_REQUEST, "bad_filter", "Filtro desconhecido.")
     return club_board.patterns(db, _club(db, team_id), explore.now_utc(), comp)
+
+
+# --- Jogos da semana (02/12/2026) ------------------------------------------------------------------------------------
+
+
+@router.get("/week")
+def week_board(db: DbDep, _: UserDep) -> dict[str, Any]:
+    """Jogos dos próximos 7 dias com o que se espera de cada um e o contexto. Sem odds."""
+    from intellisports.services import week_board as wb
+
+    return wb.week(db, explore.now_utc())
+
+
+@router.get("/week/{match_id}/frequencies")
+def week_frequencies(match_id: int, db: DbDep, _: UserDep) -> dict[str, Any]:
+    from intellisports.services import week_board as wb
+
+    match = db.get(Match, match_id)
+    if match is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
+    return wb.frequencies(db, match)

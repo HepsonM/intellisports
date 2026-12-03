@@ -925,3 +925,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
 - **02/12/2026, Clubes redesenhado** (`docs/fase-9-observacao.md`, seção 43; opção B; migração 0039): lista em passos
   (um clube uma vez só), Visão geral, Números contra a média da liga, Jogos, Padrões (por minuto, primeiro gol, viradas,
   tempos, terços da tabela) e Elenco pelo banco. "Ainda disputa" na página do jogo e no agente de notícias.
+- **03/12/2026, Jogos da semana redesenhado** (`docs/fase-9-observacao.md`, seção 44; opção B): prévia em passos (dia,
+  competição) com o esperado contra a liga, árbitro, descanso, disputa, escalação e "saiu em X de 10", sem odds. A lista
+  e o Pré-jogo passaram a usar a calibração v2 (antes mostravam diferenças exageradas, ex.: +28 pts em cartões).

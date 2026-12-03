@@ -394,7 +394,7 @@ def _db_table(db: Session, code: str) -> dict[int, tuple[int, int]]:
     return {t: (p, j) for t, (p, j) in table.items()}
 
 
-def match_stakes(db: Session, match: Match) -> dict[str, Any] | None:
+def match_stakes(db: Session, match: Match, cache: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """O que cada time do jogo ainda disputa. Da classificação já guardada (cache da API-Football, sem requisição) ou,
     sem ela, da tabela montada pelos resultados do banco. Calculado pelos dados, nunca pelo Claude."""
     from intellisports.models import ApiCache
@@ -408,21 +408,28 @@ def match_stakes(db: Session, match: Match) -> dict[str, Any] | None:
     if home is None or away is None:
         return None
     league = COMPETITIONS[code]
-    key = f"standings:/standings?league={api_football.FEED_LEAGUE_IDS[code]}&season={api_season(league)}"
-    cached = db.get(ApiCache, key)
-    rows = parse_standings(list(cached.payload)) if cached is not None else []
-    if rows and len({r.group for r in rows}) == 1:
-        table = {r.api_team_id: (r.points, r.played) for r in rows}
-        ranks = {r.api_team_id: r.rank for r in rows}
-        ids = {"home": home.api_football_id, "away": away.api_football_id}
-        source, updated = "classificação da API-Football", as_utc(cached.fetched_at).isoformat() if cached else None
-    else:
-        table = _db_table(db, code)
-        order = sorted(table, key=lambda t: -table[t][0])
-        ranks = {t: i + 1 for i, t in enumerate(order)}
-        ids = {"home": home.id, "away": away.id}
-        source, updated = "resultados do nosso banco", None
-    found = stakes(code, table)
+    # `cache` (opcional): a tabela de cada liga calculada uma vez quando muitos jogos são vistos juntos.
+    context = (cache or {}).get(code)
+    if context is None:
+        key = f"standings:/standings?league={api_football.FEED_LEAGUE_IDS[code]}&season={api_season(league)}"
+        cached = db.get(ApiCache, key)
+        rows = parse_standings(list(cached.payload)) if cached is not None else []
+        if rows and len({r.group for r in rows}) == 1:
+            table = {r.api_team_id: (r.points, r.played) for r in rows}
+            ranks = {r.api_team_id: r.rank for r in rows}
+            by_api = True
+            source, updated = "classificação da API-Football", as_utc(cached.fetched_at).isoformat() if cached else None
+        else:
+            table = _db_table(db, code)
+            order = sorted(table, key=lambda t: -table[t][0])
+            ranks = {t: i + 1 for i, t in enumerate(order)}
+            by_api = False
+            source, updated = "resultados do nosso banco", None
+        context = (table, ranks, by_api, source, updated, stakes(code, table))
+        if cache is not None:
+            cache[code] = context
+    table, ranks, by_api, source, updated, found = context
+    ids = {"home": home.api_football_id, "away": away.api_football_id} if by_api else {"home": home.id, "away": away.id}
     out: dict[str, Any] = {"source": source, "updated_at": updated, "league": league.name}
     for side, team in (("home", home), ("away", away)):
         tid = ids[side]

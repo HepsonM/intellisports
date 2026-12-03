@@ -557,6 +557,33 @@ def ladder(
     return out
 
 
+def calibrated_ladder(market_key: str, rows: list[dict[str, Any]], table: dict[str, Any]) -> list[dict[str, Any]]:
+    """A escada com a calibração v2 aplicada (o modelo encolhido para a casa onde há preço: cartões b≈0,45). Sem
+    isso, a lista e a página do jogo mostravam diferenças exageradas (+28 pts em cartões, 02/12/2026). Linhas sem
+    preço ficam com o modelo cru (a correção precisa da chance da casa)."""
+    from intellisports.services import calibration  # tardia: calibration importa este módulo
+
+    c, b = calibration.correction_for(market_key, table)
+    if c == 0.0 and b == 1.0:
+        return rows
+    out = []
+    for r in rows:
+        if r["fair"] is None:
+            out.append(r)
+            continue
+        model = calibration.shrink(r["model"], r["fair"], c, b)
+        edge = model - r["fair"]
+        out.append({
+            **r, "model_raw": r["model"], "model": round(model, 4),
+            "fair_odd": round(1 / model, 2) if model > 0.01 else None,
+            "fair_odd_under": round(1 / (1 - model), 2) if model < 0.99 else None,
+            "edge": round(edge, 4),
+            "value": bool(r["over"] and edge >= VALUE_EDGE and ODDS_RANGE[0] <= r["over"] <= ODDS_RANGE[1]),
+            "value_under": bool(r["under"] and -edge >= VALUE_EDGE and ODDS_RANGE[0] <= r["under"] <= ODDS_RANGE[1]),
+        })  # fmt: skip
+    return out
+
+
 def picks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Os dois lados de cada linha com preço: lado, odd da casa, chance do modelo e da casa, diferença."""
     out = []
@@ -852,11 +879,16 @@ def upcoming(db: Session, market: Market, now: datetime) -> list[dict[str, Any]]
         )
         .order_by(Match.kickoff_utc)
     )
+    from intellisports.services import calibration  # tardia: calibration importa este módulo
+
+    table = calibration.corrections(db)
     out = []
     for proj, match, home_team, away_team in db.execute(query):
         books = _book_lines(db, match.id, market)
         ref = _reference_book(books)
-        rows = ladder(proj.lam, proj.alpha, books.get(ref) if ref else None, market.lines)
+        rows = calibrated_ladder(
+            market.key, ladder(proj.lam, proj.alpha, books.get(ref) if ref else None, market.lines), table
+        )
         priced = [r for r in rows if r["fair"] is not None]
         main = min(priced, key=lambda r: abs(r["fair"] - 0.5)) if priced else None
         out.append(
@@ -897,9 +929,15 @@ def view(db: Session, market: Market, match_id: int) -> dict[str, Any] | None:
     home, away = db.get(Team, match.home_team_id), db.get(Team, match.away_team_id)
     if home is None or away is None:
         return None
+    from intellisports.services import calibration  # tardia: calibration importa este módulo
+
     books = _book_lines(db, match.id, market)
     ref = _reference_book(books)
-    rows = ladder(proj.lam, proj.alpha, books.get(ref) if ref else None, market.lines)
+    rows = calibrated_ladder(
+        market.key,
+        ladder(proj.lam, proj.alpha, books.get(ref) if ref else None, market.lines),
+        calibration.corrections(db),
+    )
     referee = match.referee
     return {
         "market": market.key,

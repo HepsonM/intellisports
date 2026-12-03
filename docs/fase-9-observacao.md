@@ -1145,3 +1145,21 @@ e o resultado depois, viradas, vezes que esteve na frente e não venceu, 1º × 
 tabela. Pelos eventos de cada jogo (`match_events_history`), só nos jogos em que os gols dos eventos batem com o placar
 (gol anulado pelo VAR fica de fora); gol contra conta para quem se beneficiou; pênalti perdido não conta. Cada quadro
 mostra a amostra; padrão em poucos jogos engana e virar regra exige pré-registro. 635 testes no backend.
+
+## 44. Jogos da semana redesenhado (02–03/12/2026, opção B dos analistas)
+
+**Correção de princípio (achado do analista de produto):** a lista mostrava o modelo de contagem **sem a calibração**
+e selos "acima da folga" antes do apito (ex.: Palmeiras × Coritiba, cartões mais 3,5, +28,1 pts). Com a calibração v2
+(b ≈ 0,45 nos cartões), a mesma diferença é +11,4 pts. `lines.calibrated_ladder` passou a valer na lista (`upcoming`)
+e no Pré-jogo do jogo (`view`); antes só o `value_board` corrigia. As frequências também pintavam de verde e vermelho a
+diferença contra o mercado.
+
+**Tela nova** (`services/week_board.py`, `/api/explore/week`; sem requisição): passos dia → competição; quadro
+"Onde o modelo espera mais" (3 jogos por cartões, escanteios e chutes no gol, sem odd); tabela de jogos ordenável com
+gols (o mercado sem margem: o modelo de gols foi reprovado; aparecem ~48 h antes, com as odds), cartões, escanteios e
+chutes no gol esperados contra a média da liga, árbitro com cartões por jogo contra a liga, descanso, "ainda disputa"
+(escondido quando os dois estão "em aberto") e escalação; a seta de cada jogo abre "saiu em X de 10" (mandante em casa,
+visitante fora; linha = média da liga arredondada para baixo + 0,5; abaixo de 6 jogos, apagado). Sem odds e sem "acima da
+folga": o preço da casa fica no Pré-jogo do jogo, calibrado. `/linhas` leva ao Pré-jogo do jogo (ou a esta tela),
+`/frequencias` e `/odds-de-valor` a esta tela; saíram os componentes antigos (`components/markets/*`) e o cartão do
+escanteio dos 10 minutos (o estudo segue com o cartão próprio em Observação). 638 testes no backend.

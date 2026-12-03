@@ -1,11 +1,10 @@
 import { redirect } from "next/navigation";
 
-/** Tela antiga: agora é a aba "projecoes" de Mercados (os parâmetros vão junto). */
+/** Tela antiga: o detalhe de um jogo é o Pré-jogo da página dele; a lista virou Jogos da semana (02/12/2026). */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[]>> }) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(await searchParams)) {
-    for (const v of Array.isArray(value) ? value : [value]) params.append(key, v);
-  }
-  params.set("aba", "projecoes");
-  redirect(`/mercados?${params.toString()}`);
+  const params = await searchParams;
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const id = one(params.id);
+  const market = one(params.m);
+  redirect(id ? `/jogo?id=${id}&aba=pre${market ? `&m=${market}` : ""}` : "/mercados");
 }
