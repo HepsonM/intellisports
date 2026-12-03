@@ -29,6 +29,45 @@ export type Game = {
     result?: "home" | "draw" | "away";
     result_prob: number | null;
   };
+  // Só na Hoje (03/12/2026): escalação, desfalques, o que cada lado disputa e os momentos de decisão do jogo.
+  lineup?: string | null;
+  absences?: { out: { home: number; away: number }; doubtful: { home: number; away: number } };
+  stakes?: Record<"home" | "away", { text: string; kind: string; position: number | null }> | null;
+  counts?: { journal: number; study: number; multiple: number };
+  timeline?: Moment[];
+};
+
+/** Um momento de decisão do sistema, pelas regras fixas (Diário 70 min antes, escalação ~40 min antes, apito). */
+export type Moment = {
+  key: "journal" | "lineup" | "props" | "kickoff";
+  at: string;
+  label: string;
+  state: "done" | "running" | "next" | "late" | "missed" | "none";
+  note: string;
+  match_id?: number;
+  home?: string;
+  away?: string;
+};
+
+type DayOrigin = {
+  total: number;
+  settled: number;
+  pending: number;
+  wins: number;
+  expected_wins: number;
+  units: number;
+  items: {
+    id: string;
+    match_id: number;
+    home: string;
+    away: string;
+    market_label: string;
+    selection_label: string;
+    odd: number | null;
+    profit: number | null;
+    status: string;
+    result_text: string | null;
+  }[];
 };
 
 export type TodayView = {
@@ -36,6 +75,14 @@ export type TodayView = {
   day_end: string;
   games: Game[];
   counts: { live: number; scheduled: number; finished: number };
+  agenda: {
+    next: Moment[];
+    later: Moment[];
+    counts: { journal: number; study: number; multiple: number };
+    waiting: { match_id: number; home: string; away: string; label: string; state: string }[];
+  };
+  yesterday: { date: string; studies: number; journal: DayOrigin; multiple: DayOrigin };
+  generated_at: string;
 };
 
 export type NowView = {

@@ -1,68 +1,131 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronDown, ChevronRight, Layers, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Layers } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { StatusBadge } from "@/components/entries/entry-parts";
 import { TeamLogo } from "@/components/explore/parts";
+import { useToday } from "@/components/home/use-today";
+import { Chips } from "@/components/patterns/chips";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { ENTRY_GROUPS, entryText, type Game, gameHref, kickoffTime, pressurePhrase, type TodayView } from "@/lib/games";
+import { ENTRY_GROUPS, entryText, type Game, gameHref, kickoffTime, pressurePhrase } from "@/lib/games";
 import type { BoardRow, LiveBoard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-const OPEN_WINDOW_MS = 2 * 60 * 60 * 1000; // campeonatos com jogo nas próximas 2 h abrem sozinhos
+// Redesenho de 03/12/2026: em vez de 4 linhas de filtros, uma ficha de competição e três blocos pela situação (Agora,
+// Mais tarde, Encerrados). Cada linha mostra a chance pelo mercado sem margem (ao vivo, pelo modelo v2), a escalação,
+// os desfalques e o que cada time ainda disputa. Odd de casa nunca aparece antes do apito.
 
-/** A leitura do jogo em uma linha: só probabilidades (mercado sem margem; ao vivo, o modelo v2), nunca odd de casa. */
-function Reading({ game, board }: { game: Game; board: BoardRow | undefined }) {
+const pct = (x: number) => `${Math.round(x * 100)}`;
+
+function Chance({ game, board }: { game: Game; board: BoardRow | undefined }) {
   const m = game.insight?.market;
   if (game.status === "finished") {
     const r = game.insight?.result;
     const p = game.insight?.result_prob;
-    if (!m || !r || p === null || p === undefined) return null;
-    const what = r === "draw" ? "o empate" : `a vitória do ${r === "home" ? game.home : game.away}`;
+    if (!r || p === null || p === undefined) return <span className="text-muted-foreground">–</span>;
     return (
-      <span className="text-muted-foreground text-xs">
-        Antes do jogo, o mercado dava {pct(p)} para {what}.
+      <span className="text-muted-foreground" title="Chance que o mercado dava, antes do jogo, ao resultado que saiu">
+        o mercado dava {pct(p)}%
       </span>
     );
   }
-  if (game.status === "live") {
-    const l = game.insight?.live;
-    const phrase = pressurePhrase(game, board?.pressure_now);
-    return (
-      <span className="text-muted-foreground text-xs">
-        {l && (
-          <>
-            Agora: {game.home} {pct(l.home)} · empate {pct(l.draw)} · {game.away} {pct(l.away)}
-          </>
-        )}
-        {l && phrase ? " · " : ""}
-        {phrase && <span className="text-foreground">{phrase}</span>}
-        {phrase ? " (últimos 10 min)" : ""}
-      </span>
-    );
-  }
-  if (!m) return <span className="text-muted-foreground text-xs">Sem odds do mercado ainda.</span>;
+  const l = game.status === "live" ? game.insight?.live : null;
+  const p = l ?? m;
+  if (!p) return <span className="text-muted-foreground">sem odds ainda</span>;
+  const phrase = game.status === "live" ? pressurePhrase(game, board?.pressure_now) : null;
   return (
-    <span className="text-muted-foreground text-xs">
-      Mercado: {game.home} {pct(m.home)} · empate {pct(m.draw)} · {game.away} {pct(m.away)}
+    <span className="flex flex-col">
+      <span
+        className="tabular-nums"
+        title={`${game.home} ${pct(p.home)}% · empate ${pct(p.draw)}% · ${game.away} ${pct(p.away)}%${l ? " (modelo ao vivo)" : " (mercado sem margem)"}`}
+      >
+        {pct(p.home)} · {pct(p.draw)} · {pct(p.away)}
+      </span>
+      {phrase && <span className="text-muted-foreground text-[11px]">{phrase}</span>}
+    </span>
+  );
+}
+
+function Lineup({ game }: { game: Game }) {
+  if (game.lineup)
+    return (
+      <span className="text-up font-semibold" title={`Escalação oficial gravada às ${kickoffTime(game.lineup)}`}>
+        ✓ <span className="sr-only">escalação saiu</span>
+      </span>
+    );
+  if (game.status === "scheduled") return <span className="text-muted-foreground text-[11px]">aguardando</span>;
+  return <span className="text-muted-foreground">–</span>;
+}
+
+function Absences({ game }: { game: Game }) {
+  const a = game.absences;
+  if (!a) return <span className="text-muted-foreground">–</span>;
+  const side = (s: "home" | "away") => {
+    const out = a.out[s];
+    const doubt = a.doubtful[s];
+    if (!out && !doubt) return <span className="text-muted-foreground">0</span>;
+    return (
+      <span>
+        {out > 0 && <span className="text-down">{out}</span>}
+        {out > 0 && doubt > 0 && "+"}
+        {doubt > 0 && <span className="text-warning">{doubt}?</span>}
+      </span>
+    );
+  };
+  return (
+    <Link
+      href={`/jogo?id=${game.match_id}&aba=noticias`}
+      className="tabular-nums hover:underline"
+      title="Fora (vermelho) e dúvida (amarelo, com ?) de cada time, pela API-Football"
+    >
+      {side("home")} <span className="text-muted-foreground">×</span> {side("away")}
+    </Link>
+  );
+}
+
+const STAKE_SHORT: Record<string, string> = {
+  settled: "sem objetivo",
+  fight: "briga",
+  relegation: "rebaixamento",
+  open: "em aberto",
+};
+
+function Stakes({ game }: { game: Game }) {
+  const s = game.stakes;
+  if (!s) return <span className="text-muted-foreground">–</span>;
+  const one = (k: "home" | "away") => (
+    <span
+      className={cn(
+        s[k].kind === "relegation" && "text-down",
+        s[k].kind === "settled" && "text-muted-foreground",
+        s[k].kind === "fight" && "text-up",
+      )}
+      title={`${k === "home" ? game.home : game.away}: ${s[k].position ?? "?"}º, ${s[k].text}`}
+    >
+      {STAKE_SHORT[s[k].kind] ?? s[k].kind}
+    </span>
+  );
+  if (s.home.kind === s.away.kind) return one("home");
+  return (
+    <span className="text-[11px]">
+      {one("home")} <span className="text-muted-foreground">×</span> {one("away")}
     </span>
   );
 }
 
 type Group = (typeof ENTRY_GROUPS)[number] & { items: Game["entries"] };
 
-/** Um grupo de anotações do jogo; o de estudos começa recolhido (são muitas linhas e não são recomendação). */
+/** Um grupo de anotações do jogo; o de estudos começa recolhido (são muitas linhas e o resultado fica lacrado). */
 function EntryGroup({ group, game }: { group: Group; game: Game }) {
   const [open, setOpen] = useState(group.key !== "study");
   return (
-    <section className="bg-muted/40 rounded-lg border">
+    <section className="bg-background rounded-lg border">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -103,297 +166,254 @@ function EntryGroup({ group, game }: { group: Group; game: Game }) {
   );
 }
 
+function Records({ game, open, onToggle }: { game: Game; open: boolean; onToggle: () => void }) {
+  const n = game.entries.length;
+  if (n === 0 && !game.in_multiple) return <span className="text-muted-foreground">–</span>;
+  const c = game.counts;
+  const title = c ? `Diário ${c.journal} · Estudos ${c.study} (lacradas) · Múltiplas ${c.multiple}` : undefined;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      title={title}
+      className="hover:bg-muted inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] tabular-nums"
+    >
+      {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+      {n}
+      {game.in_multiple && <Layers className="size-3" aria-label="em múltipla" />}
+    </button>
+  );
+}
+
 function GameRow({ game, board, showLeague }: { game: Game; board: BoardRow | undefined; showLeague: boolean }) {
   const [open, setOpen] = useState(false);
   const groups = ENTRY_GROUPS.map((g) => ({
     ...g,
     items: game.entries.filter((e) => g.kinds.includes(e.kind ?? e.origin)),
   })).filter((g) => g.items.length > 0);
-  const count = game.entries.length;
   const finished = game.status === "finished";
   return (
-    <li className={cn("flex flex-col gap-1.5 py-2.5", finished && "opacity-70")}>
-      <div className="flex items-start gap-3">
-        <div className="w-12 shrink-0 pt-0.5 text-center">
+    <Fragment>
+      <tr className={cn("hover:bg-muted/30 border-b align-top", finished && "opacity-75")}>
+        <td className="py-2 pr-1 pl-3 text-sm whitespace-nowrap tabular-nums">
           {game.status === "live" ? (
-            <span className="text-primary text-sm font-semibold tabular-nums">
-              {game.period === "HT" ? "Int" : `${game.minute ?? 0}'`}
-            </span>
+            <span className="text-primary font-semibold">{game.period === "HT" ? "Int" : `${game.minute ?? 0}'`}</span>
           ) : finished ? (
             <span className="text-muted-foreground text-xs">Fim</span>
           ) : (
-            <span className="text-sm tabular-nums">{kickoffTime(game.kickoff)}</span>
+            kickoffTime(game.kickoff)
           )}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Link href={gameHref(game)} className="group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <TeamLogo apiId={game.home_api_id} name={game.home} size={18} />
-            <span className="truncate text-sm font-medium group-hover:underline">{game.home}</span>
+        </td>
+        <td className="px-2 py-2">
+          <Link href={gameHref(game)} className="group flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <TeamLogo apiId={game.home_api_id} name={game.home} size={16} />
+            <span className="font-medium group-hover:underline">{game.home}</span>
             {game.status === "scheduled" ? (
               <span className="text-muted-foreground text-xs">×</span>
             ) : (
-              <span className="font-heading text-sm font-bold tabular-nums">
+              <span className="font-heading font-bold tabular-nums">
                 {game.home_goals ?? 0} × {game.away_goals ?? 0}
               </span>
             )}
-            <TeamLogo apiId={game.away_api_id} name={game.away} size={18} />
-            <span className="truncate text-sm font-medium group-hover:underline">{game.away}</span>
-            {showLeague && <span className="text-muted-foreground text-[11px]">· {game.league_name}</span>}
+            <TeamLogo apiId={game.away_api_id} name={game.away} size={16} />
+            <span className="font-medium group-hover:underline">{game.away}</span>
           </Link>
-          <Reading game={game} board={board} />
-        </div>
-        {(count > 0 || game.in_multiple) && (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            className="hover:bg-muted flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
-          >
-            {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-            {count} anotaç{count === 1 ? "ão" : "ões"}
-            {game.in_multiple && <Layers className="size-3" aria-label="em múltipla" />}
-          </button>
-        )}
-      </div>
+          {showLeague && <span className="text-muted-foreground block text-[11px]">{game.league_name}</span>}
+          <span className="text-muted-foreground block text-[11px] sm:hidden">
+            <Chance game={game} board={board} />
+          </span>
+          {game.lineup && <span className="text-up block text-[11px] md:hidden">escalação ✓</span>}
+        </td>
+        <td className="hidden px-2 py-2 text-xs sm:table-cell">
+          <Chance game={game} board={board} />
+        </td>
+        <td className="hidden px-2 py-2 text-center text-xs md:table-cell">
+          <Lineup game={game} />
+        </td>
+        <td className="hidden px-2 py-2 text-xs md:table-cell">
+          <Absences game={game} />
+        </td>
+        <td className="hidden px-2 py-2 text-xs lg:table-cell">
+          <Stakes game={game} />
+        </td>
+        <td className="py-2 pr-3 pl-2 text-right text-xs">
+          <Records game={game} open={open} onToggle={() => setOpen((v) => !v)} />
+        </td>
+      </tr>
       {open && (
-        <div className="ml-12 flex flex-col gap-2">
-          {groups.map((g) => (
-            <EntryGroup key={g.key} group={g} game={game} />
-          ))}
-          <Link href={gameHref(game)} className="text-primary text-xs hover:underline">
-            Abrir o jogo ›
-          </Link>
-        </div>
+        <tr className="bg-muted/30 border-b">
+          <td colSpan={7} className="p-3">
+            <div className="flex flex-col gap-2">
+              {groups.map((g) => (
+                <EntryGroup key={g.key} group={g} game={game} />
+              ))}
+              <Link href={gameHref(game)} className="text-primary text-xs hover:underline">
+                Abrir o jogo ›
+              </Link>
+            </div>
+          </td>
+        </tr>
       )}
-    </li>
+    </Fragment>
   );
 }
 
-const STATUS_TABS = [
-  { key: "", label: "Todos" },
-  { key: "live", label: "Ao vivo" },
-  { key: "scheduled", label: "Por vir" },
-  { key: "finished", label: "Encerrados" },
-] as const;
-
-const byKickoff = (a: Game, b: Game) => new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime();
-const STATUS_ORDER = { live: 0, scheduled: 1, finished: 2 } as const;
-
-function LeagueGroup({
-  name,
+function Block({
+  title,
   games,
   board,
-  defaultOpen,
+  showLeague,
+  collapsible = false,
+  live = false,
 }: {
-  name: string;
+  title: string;
   games: Game[];
   board: Map<number, BoardRow>;
-  defaultOpen: boolean;
+  showLeague: boolean;
+  collapsible?: boolean;
+  live?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const n = (s: Game["status"]) => games.filter((g) => g.status === s).length;
-  const parts = [
-    n("live") ? `${n("live")} ao vivo` : "",
-    n("scheduled") ? `${n("scheduled")} por vir` : "",
-    n("finished") ? `${n("finished")} encerrado${n("finished") > 1 ? "s" : ""}` : "",
-  ].filter(Boolean);
+  const [open, setOpen] = useState(!collapsible);
+  if (games.length === 0) return null;
   return (
-    <section className="border-b last:border-0">
+    <section className="flex flex-col">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => collapsible && setOpen((v) => !v)}
         aria-expanded={open}
-        className="hover:bg-muted/40 flex w-full items-center gap-2 py-2.5 text-left"
+        disabled={!collapsible}
+        className="flex items-center gap-2 py-1.5 text-left text-xs font-semibold tracking-wide uppercase disabled:cursor-default"
       >
-        {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
-        <span className="text-sm font-semibold">{name}</span>
-        <span className="text-muted-foreground text-xs">{parts.join(" · ")}</span>
-        {n("live") > 0 && <span className="bg-primary ml-1 size-2 rounded-full" aria-hidden="true" />}
+        {collapsible &&
+          (open ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />)}
+        {live && <span className="bg-primary size-2 rounded-full" aria-hidden="true" />}
+        {title} <span className="text-muted-foreground font-normal">({games.length})</span>
       </button>
       {open && (
-        <ul className="divide-y pb-2">
-          {[...games]
-            .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || byKickoff(a, b))
-            .map((g) => (
-              <GameRow key={g.match_id} game={g} board={board.get(g.match_id)} showLeague={false} />
-            ))}
-        </ul>
+        <div className="bg-card overflow-x-auto rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="text-muted-foreground text-[11px]">
+              <tr className="border-b text-left">
+                <th className="py-1.5 pl-3 font-normal">Hora</th>
+                <th className="px-2 py-1.5 font-normal">Jogo</th>
+                <th className="hidden px-2 py-1.5 font-normal sm:table-cell">
+                  {live ? "Chance agora" : "Chance (1 · X · 2)"}
+                </th>
+                <th className="hidden px-2 py-1.5 text-center font-normal md:table-cell">Escalação</th>
+                <th className="hidden px-2 py-1.5 font-normal md:table-cell">Fora</th>
+                <th className="hidden px-2 py-1.5 font-normal lg:table-cell">Disputa</th>
+                <th className="py-1.5 pr-3 pl-2 text-right font-normal">Registros</th>
+              </tr>
+            </thead>
+            <tbody>
+              {games.map((g) => (
+                <GameRow key={g.match_id} game={g} board={board.get(g.match_id)} showLeague={showLeague} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
 }
 
-const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const byKickoff = (a: Game, b: Game) => new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime();
 
-/** Peça central da Hoje: todos os jogos do dia (06:00 às 05:59 de Brasília), por campeonato ou por horário. */
+/** Peça central da Hoje: os jogos do dia (06:00 às 05:59 de Brasília) em três blocos pela situação. */
 export function TodayGames() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const status = params.get("status") ?? "";
-  const order = params.get("ordem") === "horario" ? "horario" : "campeonato";
-  const onlyNotes = params.get("com") === "1";
-  const [query, setQuery] = useState("");
-  const today = useQuery({
-    queryKey: ["games", "today"],
-    queryFn: () => api<TodayView>("/api/games/today"),
-    refetchInterval: 60_000,
-    retry: 3,
-  });
+  const today = useToday();
   const live = useQuery({
     queryKey: ["live-board"],
     queryFn: () => api<LiveBoard>("/api/live/board"),
     refetchInterval: 30_000,
+    enabled: (today.data?.counts.live ?? 0) > 0,
   });
   const board = new Map((live.data?.rows ?? []).map((r) => [r.match_id, r]));
-
-  const set = (next: Record<string, string>) => {
-    const q = new URLSearchParams(params.toString());
-    for (const [k, v] of Object.entries(next)) {
-      if (v) q.set(k, v);
-      else q.delete(k);
-    }
-    router.replace(`${pathname}?${q.toString()}`, { scroll: false });
-  };
-
   const all = today.data?.games ?? [];
-  const needle = plain(query).trim();
-  const games = all.filter(
-    (g) =>
-      (!status || g.status === status) &&
-      (!onlyNotes || g.entries.length > 0 || g.in_multiple) &&
-      (!needle || plain(`${g.home} ${g.away} ${g.league_name} ${g.league_country}`).includes(needle)),
+  const leagues = [...new Map(all.map((g) => [g.league, g])).values()].sort(
+    (a, b) => a.league_order - b.league_order || a.league_name.localeCompare(b.league_name),
   );
-  const count = (s: string) => all.filter((g) => !s || g.status === s).length;
+  const wanted = params.get("c") ?? "all";
+  const league = leagues.some((g) => g.league === wanted) ? wanted : "all";
+  const games = all.filter((g) => league === "all" || g.league === league);
+  const showLeague = league === "all" && leagues.length > 1;
 
-  const leagues = new Map<string, Game[]>();
-  for (const g of games) leagues.set(g.league, [...(leagues.get(g.league) ?? []), g]);
-  const soon = today.dataUpdatedAt + OPEN_WINDOW_MS; // hora da última atualização (o render fica puro)
-  const groups = [...leagues.values()]
-    .map((list) => ({
-      key: list[0].league,
-      name: `${list[0].league_name}${list[0].league_country ? ` (${list[0].league_country})` : ""}`,
-      list,
-      live: list.some((g) => g.status === "live"),
-      soon: list.some((g) => g.status === "scheduled" && new Date(g.kickoff).getTime() <= soon),
-      onlyFinished: list.every((g) => g.status === "finished"),
-      order: list[0].league_order,
-    }))
-    .sort(
-      (a, b) =>
-        Number(b.live) - Number(a.live) ||
-        Number(a.onlyFinished) - Number(b.onlyFinished) ||
-        a.order - b.order ||
-        a.name.localeCompare(b.name),
+  if (today.isPending)
+    return (
+      <div className="flex flex-col gap-2">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Skeleton key={i} className="h-11" />
+        ))}
+      </div>
+    );
+  if (today.isError) return <ErrorState message={today.error.message} onRetry={() => today.refetch()} />;
+  if (all.length === 0)
+    return (
+      <EmptyState title="Nenhum jogo hoje">
+        Nenhuma das competições acompanhadas tem jogo neste dia (06:00 às 05:59 de Brasília).{" "}
+        <Link href="/mercados" className="text-primary hover:underline">
+          Ver os jogos da semana ›
+        </Link>
+      </EmptyState>
     );
 
   return (
-    <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <CalendarDays className="text-primary size-4" aria-hidden="true" /> Jogos de hoje
-        </h2>
-        <div className="flex rounded-lg border p-0.5 text-xs" role="group" aria-label="Organizar">
-          {(
-            [
-              ["campeonato", "Por campeonato"],
-              ["horario", "Por horário"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={order === key}
-              onClick={() => set({ ordem: key === "horario" ? "horario" : "" })}
-              className={cn("rounded-md px-2.5 py-1", order === key ? "bg-muted font-semibold" : "hover:bg-muted/60")}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_TABS.map((t) => (
-            <button
-              key={t.key || "todos"}
-              type="button"
-              aria-pressed={status === t.key}
-              onClick={() => set({ status: t.key })}
-              className={cn(
-                "h-8 rounded-full border px-3 text-xs",
-                status === t.key ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted",
-              )}
-            >
-              {t.label} {today.data ? count(t.key) : ""}
-            </button>
-          ))}
-        </div>
-        <label className="relative min-w-48 flex-1">
-          <Search
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
-            aria-hidden="true"
-          />
-          <span className="sr-only">Buscar time ou campeonato</span>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar time ou campeonato"
-            className="bg-background h-8 w-full rounded-lg border pr-2 pl-8 text-xs"
-          />
-        </label>
-        <label className="text-muted-foreground flex cursor-pointer items-center gap-1.5 text-xs">
-          <input
-            type="checkbox"
-            checked={onlyNotes}
-            onChange={(e) => set({ com: e.target.checked ? "1" : "" })}
-            className="size-3.5"
-          />
-          Só com anotações
-        </label>
-      </div>
-      {today.isPending && (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-12" />
-          ))}
-        </div>
+    <div className="flex flex-col gap-3">
+      {leagues.length > 1 && (
+        <Chips
+          label="Competição"
+          size="sm"
+          value={league}
+          onChange={(v) => {
+            const q = new URLSearchParams(params.toString());
+            if (v === "all") q.delete("c");
+            else q.set("c", v);
+            router.replace(`${pathname}?${q.toString()}`, { scroll: false });
+          }}
+          options={[
+            { value: "all", label: "Todas", count: all.length },
+            ...leagues.map((g) => ({
+              value: g.league,
+              label: g.league_name,
+              count: all.filter((x) => x.league === g.league).length,
+            })),
+          ]}
+        />
       )}
-      {today.isError && <ErrorState message={today.error.message} onRetry={() => today.refetch()} />}
-      {today.data && games.length === 0 && (
-        <EmptyState title={all.length ? "Nenhum jogo com esse filtro" : "Nenhum jogo hoje"}>
-          {all.length
-            ? needle
-              ? `Nenhum jogo com "${query}".`
-              : 'Troque a situação ou desmarque "Só com anotações".'
-            : "Nenhuma das competições acompanhadas tem jogo neste dia (06:00 às 05:59 de Brasília)."}
-        </EmptyState>
-      )}
-      {today.data && games.length > 0 && order === "campeonato" && (
-        <div className="flex flex-col">
-          {groups.map((g) => (
-            <LeagueGroup
-              key={`${g.key}-${needle ? "q" : ""}`}
-              name={g.name}
-              games={g.list}
-              board={board}
-              defaultOpen={Boolean(needle) || g.live || g.soon || groups.length <= 3}
-            />
-          ))}
-        </div>
-      )}
-      {today.data && games.length > 0 && order === "horario" && (
-        <ul className="divide-y">
-          {[...games].sort(byKickoff).map((g) => (
-            <GameRow key={g.match_id} game={g} board={board.get(g.match_id)} showLeague />
-          ))}
-        </ul>
-      )}
-      <p className="text-muted-foreground border-t pt-2 text-[11px] leading-relaxed">
-        As porcentagens são a chance de cada resultado pelo mercado sem a margem (Pinnacle, na foto mais recente antes
-        do apito); com a bola rolando, pelo modelo ao vivo (placar, minuto e expulsões). &quot;Cria mais&quot; vem do
-        índice de pressão dos últimos 10 minutos, ainda em teste. Nada disso é recomendação.
+      <Block
+        title="Agora"
+        live
+        games={games.filter((g) => g.status === "live").sort((a, b) => (b.minute ?? 0) - (a.minute ?? 0))}
+        board={board}
+        showLeague={showLeague}
+      />
+      <Block
+        title="Mais tarde"
+        games={games.filter((g) => g.status === "scheduled").sort(byKickoff)}
+        board={board}
+        showLeague={showLeague}
+      />
+      <Block
+        title="Encerrados"
+        collapsible
+        games={games.filter((g) => g.status === "finished").sort((a, b) => byKickoff(b, a))}
+        board={board}
+        showLeague={showLeague}
+      />
+      <p className="text-muted-foreground text-[11px] leading-relaxed">
+        Chance de cada resultado (mandante · empate · visitante, em %) pelo mercado sem a margem (Pinnacle, na foto mais
+        recente antes do apito); com a bola rolando, pelo modelo ao vivo. Fora: desfalques de cada time (dúvida com ?).
+        Disputa: o que cada time ainda pode alcançar na tabela, calculado pelos resultados. Registros: anotações do
+        Diário, dos estudos (lacradas) e das múltiplas. Cartões, escanteios e chutes esperados ficam em{" "}
+        <Link href="/mercados" className="text-primary hover:underline">
+          Jogos da semana
+        </Link>
+        . Nada disso é recomendação.
       </p>
-    </section>
+    </div>
   );
 }

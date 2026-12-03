@@ -932,3 +932,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   API-Football (`/injuries`, 20 jogos por requisição, a cada 6 h), titular habitual fora, rodada em passos e painel por
   jogo (também na página do jogo), selo "fora/dúvida" nas tabelas de jogadores. Custo do Claude em Sistema; Notícias no
   Sonnet 5.5. CI verde de novo. 641 testes no backend.
+- **03/12/2026, Hoje redesenhada** (`docs/fase-9-observacao.md`, seção 46; proposta conjunta dos analistas):
+  "Decisões do sistema hoje" (próxima decisão com horário pelas regras fixas, registradas por origem, "atrasada" quando
+  a escalação não sai), jogos em Agora / Mais tarde / Encerrados com chance, escalação ✓, fora/dúvida, disputa e
+  registros, e "Ontem" só com Diário e Múltiplas. Jogos da semana começa em amanhã. 643 testes no backend.

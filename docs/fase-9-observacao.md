@@ -1182,3 +1182,19 @@ escanteio dos 10 minutos (o estudo segue com o cartão próprio em Observação)
 - **Princípio:** tudo é contexto; a estratégia de desfalques foi reprovada (o fechamento já embute a escalação).
 - **CI:** voltou a passar (mypy em `strategies.py`; páginas de redirecionamento sem ler `searchParams` no servidor).
   641 testes no backend.
+
+## 46. Tela Hoje redesenhada (03/12/2026, proposta conjunta dos analistas aprovada pelo usuário)
+
+- **Decisões do sistema hoje** (`services/today_board.py`, no mesmo `/api/games/today`, sem requisição nova): a próxima
+  decisão com horário e "em X min", as seguintes (Diário pré-live e estudos de linhas 70 min antes; escalação ~40 min
+  antes, buscada a partir de 50 min; estudo dos chutes do jogador com a escalação; apito), as registradas do dia por
+  origem (Diário, Estudos lacradas, Múltiplas) e o que está sendo esperado. Escalação que não sai até 20 min antes
+  aparece como "atrasada", em vez de sumir. Jogo sem odds antecipadas mostra que o Diário não decide.
+- **Jogos em três blocos** (Agora, Mais tarde, Encerrados recolhido), com uma ficha de competição no lugar das 4 linhas
+  de filtros: chance 1·X·2 pelo mercado sem margem (ao vivo, pelo modelo v2), escalação ✓, fora/dúvida por time,
+  "ainda disputa" e registros (abre as anotações agrupadas). Nada de odd de casa antes do apito.
+- **Ontem** recolhido: só Diário e Múltiplas (acerto contra o que a casa esperava, unidades); estudos só em contagem.
+- **Faixa curta** (nenhum modelo provou vantagem, banca fictícia parada, Estudos) e linha discreta "Coleta ok" quando
+  não há problema; "atualizado há X" no cabeçalho.
+- **Jogos da semana** começa em amanhã, com atalho para Hoje. Saíram componentes sem uso (`side-cards`, `path-to-bank`).
+- 643 testes no backend.

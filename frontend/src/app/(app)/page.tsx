@@ -5,9 +5,12 @@ import { Database, House } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { DecisionsCard } from "@/components/home/decisions-card";
 import { HealthBanner } from "@/components/home/health-banner";
 import { StatusStrip } from "@/components/home/status-strip";
 import { TodayGames } from "@/components/home/today-games";
+import { ago, useClock, useToday } from "@/components/home/use-today";
+import { YesterdayCard } from "@/components/home/yesterday-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -92,9 +95,16 @@ function Pending() {
   );
 }
 
-/** A data de hoje lê o relógio: dentro de Suspense, para o Next.js não congelá-la no pré-render. */
+/** A data de hoje e "atualizado há X": leem o relógio, então ficam no cliente e dentro de Suspense. */
 function TodayLabel() {
-  return <>{dayTitle(new Date().toISOString())}</>;
+  const today = useToday();
+  const now = useClock();
+  return (
+    <>
+      {today.data ? dayTitle(today.data.generated_at) : "Hoje"}
+      {today.dataUpdatedAt > 0 && now !== null ? ` · atualizado ${ago(today.dataUpdatedAt, now)}` : ""}
+    </>
+  );
 }
 
 export default function HomePage() {
@@ -107,16 +117,17 @@ export default function HomePage() {
         <p className="text-muted-foreground text-sm">
           <Suspense fallback="Hoje">
             <TodayLabel />
-          </Suspense>{" "}
-          · os jogos de hoje e o que o sistema anotou em cada um.
+          </Suspense>
         </p>
       </header>
       <StatusStrip />
       <HealthBanner />
       <Pending />
+      <DecisionsCard />
       <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}>
         <TodayGames />
       </Suspense>
+      <YesterdayCard />
     </div>
   );
 }

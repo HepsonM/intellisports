@@ -7,14 +7,14 @@ from fastapi import APIRouter
 
 from intellisports.api.deps import DbDep, UserDep
 from intellisports.domain.markets import taxonomy
-from intellisports.services import games
+from intellisports.services import today_board
 
 router = APIRouter(prefix="/api", tags=["games"])
 
 
 @router.get("/games/today")
 def games_today(db: DbDep, user: UserDep) -> dict[str, Any]:
-    return games.today(db, user.id, datetime.now(UTC))
+    return today_board.view(db, user.id, datetime.now(UTC))
 
 
 @router.get("/taxonomy")

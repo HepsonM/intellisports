@@ -147,11 +147,18 @@ def _order(game: dict[str, Any]) -> tuple[int, float]:
 
 
 def _games(
-    db: Session, user_id: uuid.UUID, matches: list[Match], now: datetime, insight: bool = False
+    db: Session,
+    user_id: uuid.UUID,
+    matches: list[Match],
+    now: datetime,
+    insight: bool = False,
+    every: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     ids = {m.id for m in matches}
     # As regras antigas (desligadas em 27/11) ficam de fora: o cálculo delas é lento e não há entradas novas.
-    listed = [e for e in entries.listing(db, user_id, include_rules=False)["entries"] if e["match_id"] in ids]
+    if every is None:
+        every = entries.listing(db, user_id, include_rules=False)["entries"]
+    listed = [e for e in every if e["match_id"] in ids]
     by_match: dict[int, list[dict[str, Any]]] = {}
     for e in listed:
         by_match.setdefault(e["match_id"], []).append(e)
@@ -196,7 +203,7 @@ def _games(
     return out
 
 
-def today(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
+def today(db: Session, user_id: uuid.UUID, now: datetime, every: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     start, end = football_day(now)
     matches = list(
         db.scalars(
@@ -207,7 +214,7 @@ def today(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
             )
         )
     )
-    games = _games(db, user_id, matches, now, insight=True)
+    games = _games(db, user_id, matches, now, insight=True, every=every)
     return {
         "day_start": start.isoformat(),
         "day_end": end.isoformat(),

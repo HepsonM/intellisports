@@ -18,7 +18,19 @@ export function HealthBanner() {
     refetchInterval: 120_000,
   });
   const problems = query.data?.problems ?? [];
-  if (problems.length === 0) return null;
+  if (!query.data) return null;
+  if (problems.length === 0)
+    return (
+      <p className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+        <span className="bg-up size-1.5 rounded-full" aria-hidden="true" />
+        Coleta ok · verificada às{" "}
+        {new Date(query.data.checked_at).toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "America/Sao_Paulo",
+        })}
+      </p>
+    );
   return (
     <section
       role="status"

@@ -175,7 +175,9 @@ export function WeekBoard() {
         As projeções são calculadas a cada 6 horas para os jogos da agenda.
       </EmptyState>
     );
-  const firstDay = d.days.find((x) => x.games > 0)?.offset ?? 0;
+  // A semana começa em amanhã: hoje já tem a sua tela (Hoje), com escalação e decisões do sistema.
+  const firstDay =
+    d.days.find((x) => x.games > 0 && x.offset >= 1)?.offset ?? d.days.find((x) => x.games > 0)?.offset ?? 0;
   const activeDay = day ?? firstDay;
   const inDay = d.games.filter((g) => activeDay === "all" || g.day === activeDay);
   const leagues = [...new Map(inDay.map((g) => [g.league.code, g.league])).values()].sort(
@@ -210,6 +212,11 @@ export function WeekBoard() {
             { value: "all" as const, label: "7 dias", count: d.games.length },
           ]}
         />
+        {d.days.some((x) => x.offset === 0 && x.games > 0) && (
+          <Link href="/" className="text-primary text-xs hover:underline">
+            Os jogos de hoje, com escalação e as decisões do sistema, estão em Hoje ›
+          </Link>
+        )}
       </Step>
       {leagues.length > 1 && (
         <Step n={2} title="Competição">
