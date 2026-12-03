@@ -120,3 +120,17 @@ def test_stakes_settled_fight_and_relegation():
     assert (view[16]["best"], view[16]["worst"]) == (16, 18) and view[16]["text"] == "luta contra o rebaixamento"
     assert view[4]["text"] == "briga por: Libertadores (G4) ou Libertadores (pré)"
     assert league_board.stakes("UCL", table) == {}
+
+
+def test_stakes_early_season_is_open_and_match_view_uses_db_table(session_factory):
+    table = {i: (20 - i, 10) for i in range(20)}  # 28 jogos pela frente: quase tudo possível
+    view = league_board.stakes("EPL", table)
+    assert view[10]["kind"] == "open" and view[10]["text"] == "em aberto: de título a rebaixamento"
+    with session_factory() as db:
+        t = _teams(db)
+        for i in range(5):
+            _match(db, t[i], t[i + 5], NOW - timedelta(days=i + 1), goals=(2, 0))
+        upcoming = _match(db, t[0], t[6], NOW + timedelta(days=1), status="scheduled", matchday=2)
+        view = league_board.match_stakes(db, upcoming)
+        assert view["source"] == "resultados do nosso banco" and view["home"]["points"] == 3
+        assert view["away"]["played"] == 1 and "Situação na tabela" in league_board.stakes_line(view)

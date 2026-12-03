@@ -1111,3 +1111,11 @@ escolhida pelo usuário: **a liga inteira lado a lado**, em passos (`services/le
 
 Correção: a forma da API-Football vem com o jogo mais recente primeiro (conferido com o Flamengo); a tela agora mostra
 do mais antigo ao mais recente. 630 testes no backend.
+
+**"Ainda disputa" no jogo e no agente de notícias (02/12/2026, pedido do usuário):** a aba Notícias e contexto da página
+do jogo abre com "O que cada time ainda disputa" (`league_board.match_stakes`): posição, pontos, jogos que faltam e a
+faixa possível, da classificação em cache (sem requisição) ou, sem ela, da tabela montada pelo banco. A pesquisa do
+agente de notícias recebe essa linha como contexto, calculada pelos dados, só para saber o que procurar (rodízio de quem
+não disputa nada, poupança); o Claude não a registra como fato. Continua fora de modelo, sinal e regra: o contexto da
+tabela foi reprovado 3 vezes (Europa, Brasileirão e 11 ligas). No começo de temporada, quem ainda alcança 3 faixas
+aparece como "em aberto". 631 testes no backend.

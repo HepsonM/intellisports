@@ -13,6 +13,7 @@ import { MatchPanel } from "@/components/live/match-panel";
 import { MatchPlayersProps } from "@/components/players/props";
 import { MatchContextPanel } from "@/components/match-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { MatchStakes } from "@/components/competitions/match-stakes";
 import { api } from "@/lib/api";
 import type { EntriesResponse } from "@/lib/entries";
 import { entryText } from "@/lib/games";
@@ -423,6 +424,7 @@ function GamePage() {
       {tab === "entradas" && <GameEntries matchId={game.match_id} />}
       {tab === "noticias" && (
         <div className="flex flex-col gap-3">
+          <MatchStakes matchId={game.match_id} league={game.league} />
           <MatchContextPanel matchId={game.match_id} />
           <Link href="/noticias" className="text-primary w-fit text-sm hover:underline">
             Pesquisar notícias deste jogo com o Claude

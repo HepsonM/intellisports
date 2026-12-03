@@ -505,3 +505,14 @@ def league_referees(code: str, db: DbDep, _: UserDep) -> dict[str, Any]:
 
     _check_code(code)
     return league_board.referees(db, code, explore.now_utc())
+
+
+@router.get("/leagues/match/{match_id}/stakes")
+def match_stakes(match_id: int, db: DbDep, _: UserDep) -> dict[str, Any] | None:
+    """O que cada time do jogo ainda disputa (None em copas ou sem tabela)."""
+    from intellisports.services import league_board
+
+    match = db.get(Match, match_id)
+    if match is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
+    return league_board.match_stakes(db, match)

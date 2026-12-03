@@ -370,7 +370,10 @@ def stakes(code: str, table: dict[int, tuple[int, int]]) -> dict[int, dict[str, 
         else:
             down = [z for z in others if z.startswith("rebaixamento")]
             up = [z for z in others if not z.startswith("rebaixamento")]
-            if down:
+            if len(others) >= 3:  # começo ou meio de temporada: quase tudo ainda é possível
+                text = f"em aberto: de {others[0]} a {others[-1]}"
+                kind = "open"
+            elif down:
                 text = "luta contra o rebaixamento" + (f" · ainda pode: {' ou '.join(up)}" if up else "")
                 kind = "relegation"
             else:
@@ -378,3 +381,66 @@ def stakes(code: str, table: dict[int, tuple[int, int]]) -> dict[int, dict[str, 
                 kind = "fight"
         out[team] = {"best": best, "worst": worst, "zones": reach, "text": text, "kind": kind}
     return out
+
+
+def _db_table(db: Session, code: str) -> dict[int, tuple[int, int]]:
+    """Tabela pelos resultados do banco (pontos e jogos por time do banco), quando não há classificação em cache."""
+    table: dict[int, list[int]] = defaultdict(lambda: [0, 0])
+    for m in _finished(db, code, [db_season(COMPETITIONS[code])]):
+        h, a = int(m.home_goals or 0), int(m.away_goals or 0)
+        for team, mine, theirs in ((m.home_team_id, h, a), (m.away_team_id, a, h)):
+            table[team][0] += 3 if mine > theirs else 1 if mine == theirs else 0
+            table[team][1] += 1
+    return {t: (p, j) for t, (p, j) in table.items()}
+
+
+def match_stakes(db: Session, match: Match) -> dict[str, Any] | None:
+    """O que cada time do jogo ainda disputa. Da classificação já guardada (cache da API-Football, sem requisição) ou,
+    sem ela, da tabela montada pelos resultados do banco. Calculado pelos dados, nunca pelo Claude."""
+    from intellisports.models import ApiCache
+    from intellisports.services import api_football
+    from intellisports.services.explore import api_season, parse_standings
+
+    code = match.league
+    if code not in COMPETITIONS or code in CUPS:
+        return None
+    home, away = db.get(Team, match.home_team_id), db.get(Team, match.away_team_id)
+    if home is None or away is None:
+        return None
+    league = COMPETITIONS[code]
+    key = f"standings:/standings?league={api_football.FEED_LEAGUE_IDS[code]}&season={api_season(league)}"
+    cached = db.get(ApiCache, key)
+    rows = parse_standings(list(cached.payload)) if cached is not None else []
+    if rows and len({r.group for r in rows}) == 1:
+        table = {r.api_team_id: (r.points, r.played) for r in rows}
+        ranks = {r.api_team_id: r.rank for r in rows}
+        ids = {"home": home.api_football_id, "away": away.api_football_id}
+        source, updated = "classificação da API-Football", as_utc(cached.fetched_at).isoformat() if cached else None
+    else:
+        table = _db_table(db, code)
+        order = sorted(table, key=lambda t: -table[t][0])
+        ranks = {t: i + 1 for i, t in enumerate(order)}
+        ids = {"home": home.id, "away": away.id}
+        source, updated = "resultados do nosso banco", None
+    found = stakes(code, table)
+    out: dict[str, Any] = {"source": source, "updated_at": updated, "league": league.name}
+    for side, team in (("home", home), ("away", away)):
+        tid = ids[side]
+        if tid is None or tid not in found:
+            return None
+        points, played = table[tid]
+        out[side] = {"team": team.name, "position": ranks.get(tid), "points": points, "played": played,
+                     "games_left": 2 * (len(table) - 1) - played, **found[tid]}  # fmt: skip
+    return out
+
+
+def stakes_line(view: dict[str, Any] | None) -> str:
+    """Uma linha em português para o contexto do agente de notícias."""
+    if not view:
+        return ""
+    parts = [
+        f"{view[s]['team']}: {view[s]['position']}º com {view[s]['points']} pontos, faltam {view[s]['games_left']} "
+        f"jogos; {view[s]['text']}"
+        for s in ("home", "away")
+    ]
+    return "Situação na tabela (calculada pelos dados): " + " | ".join(parts)
