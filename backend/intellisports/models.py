@@ -845,7 +845,10 @@ class PlayerMatchStat(Base):
     isso é tratado no modelo por liga e temporada (30/11/2026)."""
 
     __tablename__ = "player_match_stats"
-    __table_args__ = (Index("ix_player_match_stats_player_kickoff", "player_id", "kickoff"),)
+    __table_args__ = (
+        Index("ix_player_match_stats_player_kickoff", "player_id", "kickoff"),
+        Index("ix_player_match_stats_team_kickoff", "team_api_id", "kickoff"),
+    )
 
     match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
     player_id: Mapped[int] = mapped_column(Integer, primary_key=True)  # código do jogador na API-Football

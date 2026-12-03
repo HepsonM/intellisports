@@ -1119,3 +1119,23 @@ agente de notícias recebe essa linha como contexto, calculada pelos dados, só 
 não disputa nada, poupança); o Claude não a registra como fato. Continua fora de modelo, sinal e regra: o contexto da
 tabela foi reprovado 3 vezes (Europa, Brasileirão e 11 ligas). No começo de temporada, quem ainda alcança 3 faixas
 aparece como "em aberto". 631 testes no backend.
+
+## 43. Tela Clubes redesenhada, parte 1 (02/12/2026, opção B dos analistas)
+
+Diagnóstico: mais de 200 cartões com o mesmo clube repetido em liga e copa, forma invertida e misturando competições,
+frequências de mercado ("Mais de 2,5") repetidas de Jogos da semana, elenco sem números e jogos sem link.
+Opção B escolhida pelo usuário (`services/club_board.py`, sem requisição nova; migração 0039: índice por time e data em
+`player_match_stats`, o elenco caiu de 2,8 s para 0,06 s):
+
+- **Lista em passos:** competição (ligas; copas em "+ copas", só com quem não tem liga acompanhada) → tabela-índice com
+  posição, forma (do mais antigo ao mais recente) e próximo jogo; busca em todas as competições.
+- **Clube:** cabeçalho com posição e "Ainda disputa"; abas **Visão geral** (forma de 10 jogos em todas as competições,
+  próximos jogos com descanso e o que cada lado disputa, 4 números contra a média da liga), **Números** (7 estatísticas a
+  favor e contra por jogo contra a média da liga; só a liga ou todas, casa/fora, temporada/últimos 10/5), **Jogos**
+  (placar e intervalo, xG, chutes, escanteios e cartões a favor e contra, link ao jogo; times de copa só com o placar) e
+  **Elenco** (jogos, titularidades, minutos, gols, assistências, chutes, cartões e nota do nosso banco; a lista da
+  API-Football completa quem ainda não jogou).
+- **Correção:** o `FormStrip` lê as letras da API (W/D/L); com as nossas em português, a derrota "D" aparecia como "E".
+  `fromPortuguese` converte.
+- **Parte 2 (a seguir):** Padrões (gols por faixa de minuto, primeiro gol, viradas, 1º × 2º tempo, contra fortes e
+  fracos), com a amostra em cada quadro.

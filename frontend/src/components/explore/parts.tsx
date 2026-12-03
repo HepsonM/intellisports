@@ -53,7 +53,11 @@ export function ClubLink({
   );
 }
 
-/** V/E/D em quadradinhos coloridos (forma recente). */
+/** Resultados em português (V vitória, E empate, D derrota) para as letras da API (W, D, L), que o `FormStrip` lê:
+ * sem isso, a derrota "D" virava empate. */
+export const fromPortuguese = (results: string[]) => results.map((r) => ({ V: "W", E: "D", D: "L" })[r] ?? r);
+
+/** V/E/D em quadradinhos coloridos (forma recente). Recebe as letras da API (W, D, L). */
 export function FormStrip({ results, label }: { results: string[]; label?: string }) {
   const tone: Record<string, string> = { V: "bg-up", W: "bg-up", E: "bg-muted-foreground", D: "bg-down", L: "bg-down" };
   const text: Record<string, string> = { W: "V", D: "E", L: "D", V: "V", E: "E" };

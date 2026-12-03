@@ -516,3 +516,72 @@ def match_stakes(match_id: int, db: DbDep, _: UserDep) -> dict[str, Any] | None:
     if match is None:
         fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
     return league_board.match_stakes(db, match)
+
+
+# --- Clubes: um time de cada vez (02/12/2026) -------------------------------------------------------------------------
+
+
+def _club(db: DbDep, team_id: int) -> Team:
+    team = db.get(Team, team_id)
+    if team is None:
+        fail(status.HTTP_404_NOT_FOUND, "club_not_found", "Clube não encontrado.")
+    return team
+
+
+@router.get("/club-board/index")
+def club_index(db: DbDep, _: UserDep, code: str = "EPL") -> dict[str, Any]:
+    """Clubes de uma competição, um por linha (numa copa, só os sem liga acompanhada)."""
+    from intellisports.services import club_board
+
+    _check_code(code)
+    return club_board.index(db, code, explore.now_utc())
+
+
+@router.get("/club-board/{team_id}")
+def club_header(team_id: int, db: DbDep, _: UserDep) -> dict[str, Any]:
+    from intellisports.services import club_board
+
+    return club_board.header(db, _club(db, team_id), explore.now_utc())
+
+
+@router.get("/club-board/{team_id}/overview")
+def club_overview(team_id: int, db: DbDep, _: UserDep) -> dict[str, Any]:
+    from intellisports.services import club_board
+
+    return club_board.overview(db, _club(db, team_id), explore.now_utc())
+
+
+@router.get("/club-board/{team_id}/numbers")
+def club_numbers(
+    team_id: int, db: DbDep, _: UserDep, comp: str = "league", venue: str = "all", period: str = "season"
+) -> dict[str, Any]:
+    from intellisports.services import club_board, league_board
+
+    if comp not in ("league", "all") or venue not in ("all", "home", "away") or period not in league_board.PERIODS:
+        fail(status.HTTP_400_BAD_REQUEST, "bad_filter", "Filtro desconhecido.")
+    return club_board.numbers(db, _club(db, team_id), comp, venue, period)
+
+
+@router.get("/club-board/{team_id}/games")
+def club_games(team_id: int, db: DbDep, _: UserDep, comp: str = "all", venue: str = "all") -> dict[str, Any]:
+    from intellisports.services import club_board
+
+    return club_board.games(db, _club(db, team_id), explore.now_utc(), comp, venue)
+
+
+@router.get("/club-board/{team_id}/squad")
+def club_squad(team_id: int, db: DbDep, settings: SettingsDep, _: UserDep) -> dict[str, Any]:
+    """Elenco com os números da temporada do nosso banco; a lista da API-Football (cache de 7 dias) completa."""
+    from intellisports.services import club_board
+
+    team = _club(db, team_id)
+    api_squad = None
+    error = None
+    if team.api_football_id is not None:
+        try:
+            items = explore.cached(db, settings, "squad", f"/players/squads?team={team.api_football_id}",
+                                   explore.now_utc())  # fmt: skip
+            api_squad = explore.parse_squad(items)
+        except ExploreError as e:
+            error = _message(e.code)
+    return {**club_board.squad(db, team, explore.now_utc(), api_squad), "squad_error": error}

@@ -328,7 +328,7 @@ def referees(db: Session, code: str, now: datetime) -> dict[str, Any]:
             "seasons": [season, *_previous_seasons(code)]}  # fmt: skip
 
 
-# --- O que cada time ainda disputa (aba Tabela) ----------------------------------------------------------------------
+# --- O que cada time ainda disputa (aba Tabela) -----------------------------------------------------------------------
 
 
 # Faixas de cada liga (aproximação pré-registrada em `forecasting/table_context.py`; regulamentos mudam).
