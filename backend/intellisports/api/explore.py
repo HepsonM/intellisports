@@ -67,7 +67,7 @@ def _games(db: DbDep, matches: list[Match]) -> list[GameView]:
     ]
 
 
-# --- Competições -----------------------------------------------------------------------------------------------------
+# --- Competições ------------------------------------------------------------------------------------------------------
 
 
 class CompetitionSummary(BaseModel):
@@ -131,6 +131,9 @@ class StandingView(BaseModel):
     points: int
     form: str
     description: str
+    home: dict[str, int] = {}
+    away: dict[str, int] = {}
+    stakes: dict[str, Any] | None = None  # o que ainda disputa (melhor e pior colocação possíveis)
 
 
 class CompetitionDetail(BaseModel):
@@ -158,6 +161,12 @@ def competition(code: str, db: DbDep, settings: SettingsDep, user: UserDep) -> C
             team = explore.team_by_api(db, r.api_team_id, r.team, code)
             standings.append(StandingView(team_id=team.id if team else None, **r.__dict__))
         db.commit()
+        if len({s.group for s in standings}) == 1:
+            from intellisports.services import league_board
+
+            table = {s.api_team_id: (s.points, s.played) for s in standings}
+            found = league_board.stakes(code, table)
+            standings = [s.model_copy(update={"stakes": found.get(s.api_team_id)}) for s in standings]
     except ExploreError as e:
         error = _message(e.code)
     upcoming = db.scalars(
@@ -182,7 +191,7 @@ def competition(code: str, db: DbDep, settings: SettingsDep, user: UserDep) -> C
     )
 
 
-# --- Clubes ----------------------------------------------------------------------------------------------------------
+# --- Clubes -----------------------------------------------------------------------------------------------------------
 
 
 class ClubItem(BaseModel):
@@ -300,7 +309,7 @@ def club(team_id: int, db: DbDep, settings: SettingsDep, _: UserDep) -> ClubDeta
     )
 
 
-# --- Jogadores e busca -----------------------------------------------------------------------------------------------
+# --- Jogadores e busca ------------------------------------------------------------------------------------------------
 
 
 @router.get("/players/highlights")
@@ -347,7 +356,7 @@ def search(db: DbDep, _: UserDep, q: str = Query(min_length=2, max_length=40)) -
     return [ClubItem(id=t.id, name=t.name, api_id=t.api_football_id) for t in teams]
 
 
-# --- Mercado de jogadores (props), 30/11/2026 ------------------------------------------------------------------------
+# --- Mercado de jogadores (props), 30/11/2026 -------------------------------------------------------------------------
 
 
 @router.get("/props/players/{player_id}")
@@ -395,7 +404,7 @@ def props_compare(db: DbDep, _: UserDep, league: str, stat: str = "shots", min_m
     return player_props.compare(db, league, stat, datetime.now(UTC), max(90, min(min_minutes, 3000)))
 
 
-# --- Tela Jogadores: abas Jogos, Explorar e Buscar (01/12/2026) -----------------------------------------------------
+# --- Tela Jogadores: abas Jogos, Explorar e Buscar (01/12/2026) -------------------------------------------------------
 
 
 def _check_stat(stat: str) -> None:
@@ -444,3 +453,55 @@ def props_search(db: DbDep, _: UserDep, q: str = Query(min_length=2, max_length=
     from intellisports.services import player_board
 
     return player_board.local_search(db, q)
+
+
+# --- Competições: a liga inteira lado a lado (02/12/2026) -------------------------------------------------------------
+
+
+def _check_code(code: str) -> None:
+    if code not in COMPETITIONS:
+        fail(status.HTTP_404_NOT_FOUND, "competition_not_found", "Competição não encontrada.")
+
+
+@router.get("/leagues")
+def leagues_overview(db: DbDep, _: UserDep) -> list[dict[str, Any]]:
+    """As 11 competições, com jogos no banco, ao vivo, próximo jogo e se estão ativas (ou o motivo de não estarem)."""
+    from intellisports.services import league_board
+
+    return league_board.overview(db, explore.now_utc())
+
+
+@router.get("/leagues/compare")
+def leagues_compare(db: DbDep, _: UserDep) -> dict[str, Any]:
+    """Comparador de ligas: a temporada atual contra as 3 anteriores e contra a média das ligas."""
+    from intellisports.services import league_board
+
+    return league_board.compare(db, explore.now_utc())
+
+
+@router.get("/leagues/{code}/rounds")
+def league_rounds(code: str, db: DbDep, _: UserDep, key: str | None = None) -> dict[str, Any]:
+    from intellisports.services import league_board
+
+    _check_code(code)
+    return league_board.rounds(db, code, explore.now_utc(), key)
+
+
+@router.get("/leagues/{code}/teams")
+def league_teams(
+    code: str, db: DbDep, _: UserDep, stat: str = "goals", period: str = "season", venue: str = "all"
+) -> dict[str, Any]:
+    from intellisports.services import league_board
+
+    _check_code(code)
+    if stat not in league_board.STATS or period not in league_board.PERIODS or venue not in ("all", "home", "away"):
+        fail(status.HTTP_400_BAD_REQUEST, "bad_filter", "Filtro desconhecido.")
+    return league_board.team_numbers(db, code, stat, period, venue)
+
+
+@router.get("/leagues/{code}/referees")
+def league_referees(code: str, db: DbDep, _: UserDep) -> dict[str, Any]:
+    from intellisports.services import league_board
+
+    _check_code(code)
+    return league_board.referees(db, code, explore.now_utc())

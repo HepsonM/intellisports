@@ -918,3 +918,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Ajustes pedidos pelo usuário:** uma tabela por jogo (times juntos, ordem pelo esperado, todas as linhas), a mesma
     na página do jogo; aba Jogos em passos (dia → competição → jogo → estatística) com o quadro "Quem o modelo mais
     espera" (maiores esperados do dia, titulares prováveis, sem odd, não é sugestão).
+- **02/12/2026, escalação ✓/✗ em todos os jogos e Competições redesenhada** (`docs/fase-9-observacao.md`, seção 42):
+  - Escalação de todos os jogos acompanhados (odds de props só no estudo), coluna Escalação ordenável e filtrável.
+  - Competições em passos (opção B): comparador de ligas, Tabela (geral, casa, fora, "Ainda disputa"), Rodadas, Times em
+    números e Árbitros, tudo do banco. 630 testes no backend.

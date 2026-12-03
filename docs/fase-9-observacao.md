@@ -1087,3 +1087,27 @@ com o filtro "Só titulares confirmados". O coletor passou a buscar a escalaçã
 escalação que só sai depois do apito é gravada pela foto do ao vivo, sem requisição a mais. As odds de props continuam
 só nos jogos do estudo, e o protocolo só conta esses jogos. As telas se atualizam sozinhas a cada 2 minutos.
 623 testes no backend.
+
+## 42. Tela Competições redesenhada (02/12/2026, opção B dos analistas)
+
+Diagnóstico (UX e produto): copas vazias com o mesmo peso das ligas, 4 cartões de números soltos e sem referência,
+países em inglês, forma sem sentido de leitura, jogos sem link e quase nada dos 66 mil jogos do banco. Opção B
+escolhida pelo usuário: **a liga inteira lado a lado**, em passos (`services/league_board.py`, sem requisição nova):
+
+1. **Competição:** "Todas (comparar)" ou uma liga; copas sem jogos vão para "+ mais", com o motivo.
+2. **O que ver:**
+   - **Tabela** geral, só em casa ou só fora (casa e fora já vinham na resposta da API; `parse_standings`), com a
+     coluna **Ainda disputa**: melhor e pior colocação ainda possíveis (`table_context.possible_positions`) contra as
+     faixas da liga (título, vagas, rebaixamento); "garantido" só quando é certo. Pedido do usuário na última rodada do
+     Brasileirão (times brigando por Libertadores e contra o rebaixamento).
+   - **Rodadas:** resultados e próximos da mesma rodada, com link ao jogo e árbitro; sem rodada na fonte (copas,
+     Championship), sexta a segunda é uma rodada e terça a quinta outra.
+   - **Times em números:** a favor, contra e total por jogo (gols, xG, chutes, chutes no gol, escanteios, faltas,
+     cartões), temporada ou últimos 10/5, casa e fora, ordenável.
+   - **Árbitros:** cartões por jogo (amarelo 1, vermelho 2) no histórico de 3 temporadas e nesta, contra a média da
+     liga, e os próximos jogos com árbitro anunciado (nome completo pareado com o abreviado do histórico).
+3. **Comparador de ligas:** gols, +2,5, ambos marcam, mandante, empate, escanteios, cartões, chutes e xG da temporada,
+   com a seta contra as 3 temporadas anteriores e a média das ligas.
+
+Correção: a forma da API-Football vem com o jogo mais recente primeiro (conferido com o Flamengo); a tela agora mostra
+do mais antigo ao mais recente. 630 testes no backend.

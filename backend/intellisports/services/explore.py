@@ -10,7 +10,7 @@ Tudo aqui é descrição. Nada entra em modelo, sinal ou Agente de Risco.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -192,6 +192,16 @@ class StandingRow:
     points: int
     form: str
     description: str
+    home: dict[str, int] = field(default_factory=dict)  # jogos, vitórias, empates, derrotas, gols e pontos em casa
+    away: dict[str, int] = field(default_factory=dict)
+
+
+def _split(block: dict[str, Any]) -> dict[str, int]:
+    goals = block.get("goals") or {}
+    win, draw = int(block.get("win") or 0), int(block.get("draw") or 0)
+    return {"played": int(block.get("played") or 0), "win": win, "draw": draw, "lose": int(block.get("lose") or 0),
+            "goals_for": int(goals.get("for") or 0), "goals_against": int(goals.get("against") or 0),
+            "points": 3 * win + draw}  # fmt: skip
 
 
 def parse_standings(items: list[dict[str, Any]]) -> list[StandingRow]:
@@ -216,6 +226,8 @@ def parse_standings(items: list[dict[str, Any]]) -> list[StandingRow]:
                         points=int(r.get("points") or 0),
                         form=str(r.get("form") or "")[-5:],
                         description=str(r.get("description") or ""),
+                        home=_split(r.get("home") or {}),
+                        away=_split(r.get("away") or {}),
                     )
                 )
     return rows
