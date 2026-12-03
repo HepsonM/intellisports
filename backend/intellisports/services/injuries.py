@@ -46,6 +46,13 @@ REASONS = {
     "illness": "doença", "knock": "pancada", "rest": "descanso", "personal reasons": "motivos pessoais",
     "inactive": "inativo", "coach's decision": "decisão do técnico", "international duty": "seleção",
     "lack of fitness": "falta de condição física", "virus": "virose", "concussion": "concussão",
+    "lacking match fitness": "falta de ritmo de jogo", "leg injury": "lesão na perna", "rib injury": "lesão na costela",
+    "finger injury": "lesão no dedo da mão", "toe injury": "lesão no dedo do pé", "heel injury": "lesão no calcanhar",
+    "health problems": "problema de saúde", "surgery": "cirurgia", "broken collarbone": "fratura na clavícula",
+    "broken shinbone": "fratura na tíbia", "broken fibula": "fratura na fíbula", "overload": "sobrecarga",
+    "wrist injury": "lesão no punho", "hand injury": "lesão na mão", "neck injury": "lesão no pescoço",
+    "abdominal injury": "lesão abdominal", "elbow injury": "lesão no cotovelo", "chest injury": "lesão no peito",
+    "face injury": "lesão no rosto", "knee injury - meniscus": "menisco", "muscle fatigue": "fadiga muscular",
 }  # fmt: skip
 
 

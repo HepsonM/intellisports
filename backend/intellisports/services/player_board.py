@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from intellisports.forecasting import player_props as pp
 from intellisports.models import Match, PlayerMatchStat, PlayerProjection, PrematchOdds, Team, as_utc
-from intellisports.services import player_props
+from intellisports.services import injuries, player_props
 from intellisports.services.games import BRASILIA, COUNTRY_PT, LEAGUE_ORDER, football_day
 from intellisports.services.leagues import LEAGUES, LIVE_ONLY_LEAGUES, RESEARCH_LEAGUES
 
@@ -126,6 +126,7 @@ def games_view(db: Session, now: datetime, stat: str, day: int | None = None) ->
     out: list[dict[str, Any]] = []
     for match, proj in rows:
         starters = _starters(db, match.id)
+        injured = injuries.notes_by_player(db, match.id)  # "out" | "doubtful": só a marca, não muda a projeção
         actual = _actual(db, match.id, stat) if match.status == "finished" else None
         players = []
         for p in (proj.payload or {}).get("players", []):
@@ -147,7 +148,7 @@ def games_view(db: Session, now: datetime, stat: str, day: int | None = None) ->
                 "expected": prop["expected"], "lines": prop["lines"], "low": prop["low"], "high": prop["high"],
                 "slot": {"expected": slot["expected"], "lines": slot["lines"]} if slot else None,
                 "form": [f.get(stat) for f in form], "form_starter": [bool(f.get("st")) for f in form],
-                "confirmed": confirmed, "played": played,
+                "confirmed": confirmed, "played": played, "injury": injured.get(pid),
                 "actual": actual.get(pid) if actual is not None else None,
             })  # fmt: skip
         if not players:
@@ -185,8 +186,11 @@ def _leaders(db: Session, rows: Sequence[Any], teams: dict[int, str]) -> dict[st
         if match.status != "scheduled":
             continue
         starters = _starters(db, match.id)
+        injured = injuries.notes_by_player(db, match.id)
         for p in (proj.payload or {}).get("players", []):
             confirmed = (p["player_id"] in starters) if starters else None
+            if injured.get(p["player_id"]) == "out":  # fora pela API-Football: não entra nos destaques
+                continue
             mine, other = (
                 (match.home_team_id, match.away_team_id) if p["side"] == "home"
                 else (match.away_team_id, match.home_team_id)

@@ -24,6 +24,7 @@ import {
   Trophy,
   Users,
   Wallet,
+  Sparkles,
 } from "lucide-react";
 
 export type NavItem = {
@@ -132,6 +133,7 @@ export const UTILITY: Section[] = [
       { href: "/dados", label: "Dados e coleta", short: "Dados", icon: Database },
       { href: "/configuracoes/conexoes", label: "Conexões", icon: KeyRound },
       { href: "/configuracoes/notificacoes", label: "Notificações", icon: Bell },
+      { href: "/configuracoes/claude", label: "Claude", icon: Sparkles },
       { href: "/configuracoes/seguranca", label: "Segurança", icon: ShieldCheck },
     ],
   },

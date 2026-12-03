@@ -1,315 +1,280 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, ExternalLink, Newspaper, NotebookPen, Search, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { CalendarDays, ChevronDown, ChevronRight, Newspaper } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Fragment, Suspense, useState } from "react";
 
-import { PageHeader } from "@/components/patterns/page-header";
-import { LLM_USAGE_KEY, UsageCard } from "@/components/claude/usage-card";
-import { MatchContextPanel } from "@/components/match-context";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, formatDateTime, formatUsd } from "@/lib/api";
-import { LEAGUE_NAMES, LEAGUE_ORDER } from "@/lib/football";
-import type { NewsNote, NewsView } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { LLM_USAGE_KEY } from "@/components/claude/usage-card";
+import { when } from "@/components/competitions/common";
+import { TeamLogo } from "@/components/explore/parts";
+import { MatchNews } from "@/components/news/match-news";
 import { Chips } from "@/components/patterns/chips";
+import { PageHeader } from "@/components/patterns/page-header";
+import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { api, formatUsd } from "@/lib/api";
+import type { LlmUsage } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
-const KIND_LABELS: Record<string, string> = {
-  injury: "Lesão",
-  suspension: "Suspensão",
-  return: "Volta",
-  lineup: "Escalação",
-  rotation: "Rodízio",
-  coach: "Técnico",
-  other: "Outro",
+// Redesenho de 03/12/2026 (opção B): a rodada em passos, com os desfalques pela API-Football (fonte licenciada), o
+// titular habitual fora quando a escalação sai e as notas (web e suas). Custo e modelos do Claude foram para Sistema.
+
+type Row = {
+  match_id: number;
+  kickoff: string;
+  status: string;
+  day: number;
+  league: { code: string; name: string; order: number };
+  home: string;
+  away: string;
+  home_api_id: number | null;
+  away_api_id: number | null;
+  out: { home: number; away: number };
+  doubtful: { home: number; away: number };
+  notes: number;
+  lineup: boolean;
 };
-const STATUS_LABELS: Record<string, string> = {
-  out: "fora",
-  doubtful: "dúvida",
-  available: "disponível",
-  confirmed: "confirmado",
-  unknown: "",
-};
-function NoteItem({ note }: { note: NewsNote }) {
-  const status = STATUS_LABELS[note.status];
+type Board = { days: { offset: number; date: string; games: number }[]; games: Row[]; injuries_at: string | null };
+type Show = "all" | "injuries" | "lineup" | "notes";
+
+function dayLabel(offset: number, date: string) {
+  if (offset === 0) return "Hoje";
+  if (offset === 1) return "Amanhã";
+  return new Date(`${date}T12:00:00-03:00`)
+    .toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })
+    .replace(".", "");
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
-    <li className="flex flex-col gap-0.5 py-2 text-sm">
-      <p>
-        <span
-          className={cn(
-            "mr-2 rounded-full px-2 py-0.5 text-xs font-semibold",
-            note.status === "out" ? "bg-down/15 text-down" : "bg-accent-soft text-primary",
-          )}
-        >
-          {KIND_LABELS[note.kind] ?? note.kind}
-          {status ? ` · ${status}` : ""}
+    <div className="flex flex-col gap-1.5">
+      <p className="text-muted-foreground text-xs font-medium">
+        <span className="bg-muted text-foreground mr-1.5 inline-flex size-5 items-center justify-center rounded-full text-[11px]">
+          {n}
         </span>
-        {note.team && <strong>{note.team}: </strong>}
-        {note.summary}
+        {title}
       </p>
-      {note.link.startsWith("http") ? (
-        <a
-          href={note.link}
-          target="_blank"
-          rel="noopener noreferrer nofollow"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
-        >
-          {note.source} · {note.title}
-          <ExternalLink className="size-3" aria-hidden="true" />
-        </a>
-      ) : (
-        <span className="text-muted-foreground text-xs">
-          {note.source} · {formatDateTime(note.published_at)}
-        </span>
-      )}
-    </li>
+      {children}
+    </div>
   );
 }
 
-function MatchSection({ match: m, league }: { match: NewsView["matches"][number]; league: string }) {
-  const client = useQueryClient();
-  const [stats, setStats] = useState(false);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const research = useMutation({
-    mutationFn: () =>
-      api<{ notes: number; cost_usd: number }>("/api/news/research", {
-        method: "POST",
-        body: { match_id: m.match_id },
-      }),
-    onSuccess: (r) => {
-      setNotice({ ok: true, text: `${r.notes} fato(s) encontrado(s). Custo: ${formatUsd(r.cost_usd, 4)}.` });
-      client.invalidateQueries({ queryKey: ["news", league] });
-      client.invalidateQueries({ queryKey: LLM_USAGE_KEY });
-    },
-    onError: (e) => {
-      setNotice({ ok: false, text: e.message });
-      client.invalidateQueries({ queryKey: LLM_USAGE_KEY });
-    },
-  });
+function absences(out: number, doubtful: number) {
+  if (!out && !doubtful) return <span className="text-muted-foreground">–</span>;
   return (
-    <section className="flex flex-col gap-2 rounded-xl border p-3" aria-label={`${m.home} × ${m.away}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">
-          {m.home} × {m.away}{" "}
-          <span className="text-muted-foreground text-xs font-normal">{formatDateTime(m.kickoff_utc)}</span>
-        </h3>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="h-11" aria-expanded={stats} onClick={() => setStats((v) => !v)}>
-            <BarChart3 aria-hidden="true" /> {stats ? "Fechar estatísticas" : "Estatísticas (grátis)"}
-          </Button>
-          <Button className="h-11" disabled={research.isPending} onClick={() => research.mutate()}>
-            <Search aria-hidden="true" /> {research.isPending ? "Pesquisando na web..." : "Pesquisar com o Claude"}
-          </Button>
-        </div>
-      </div>
-      {research.isPending && (
-        <p className="text-muted-foreground text-xs">
-          O Claude está buscando e lendo as notícias do jogo (até 4 buscas e 3 páginas). Leva de 30 s a 2 min.
-        </p>
-      )}
-      {notice && (
-        <p role={notice.ok ? "status" : "alert"} className={cn("text-sm", !notice.ok && "text-down")}>
-          {notice.text}
-        </p>
-      )}
-      {stats && <MatchContextPanel matchId={m.match_id} />}
-      {m.notes.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Nenhum desfalque ou escalação registrado ainda.</p>
-      ) : (
-        <ul className="divide-y">
-          {m.notes.map((n) => (
-            <NoteItem key={n.id} note={n} />
-          ))}
-        </ul>
-      )}
-    </section>
+    <span className="tabular-nums">
+      {out > 0 && <span className="text-down">{out} fora</span>}
+      {out > 0 && doubtful > 0 && " · "}
+      {doubtful > 0 && <span className="text-warning">{doubtful} dúvida</span>}
+    </span>
   );
 }
 
-function LeagueNews({ league }: { league: string }) {
-  const client = useQueryClient();
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const query = useQuery({
-    queryKey: ["news", league],
-    queryFn: () => api<NewsView>(`/api/news?league=${league}`),
-  });
-  const [text, setText] = useState("");
-  const addNote = useMutation({
-    mutationFn: () => api<{ id: number }>("/api/news/manual", { method: "POST", body: { league, text } }),
-    onSuccess: () => {
-      setText("");
-      setNotice({ ok: true, text: "Nota guardada. Analise com o Claude quando quiser (pode juntar várias)." });
-      client.invalidateQueries({ queryKey: ["news", league] });
-    },
-    onError: (e) => setNotice({ ok: false, text: e.message }),
-  });
-  const analyze = useMutation({
-    mutationFn: () =>
-      api<{ items: number; notes: number; cost_usd: number }>("/api/news/analyze", {
-        method: "POST",
-        body: { league },
-      }),
-    onSuccess: (r) => {
-      setNotice({
-        ok: true,
-        text: `${r.items} notícia(s) lidas pelo Claude, ${r.notes} fato(s) extraído(s). Custo: ${formatUsd(r.cost_usd, 4)}.`,
-      });
-      client.invalidateQueries({ queryKey: ["news", league] });
-      client.invalidateQueries({ queryKey: LLM_USAGE_KEY });
-    },
-    onError: (e) => {
-      setNotice({ ok: false, text: e.message });
-      client.invalidateQueries({ queryKey: LLM_USAGE_KEY });
-    },
-  });
+function CostLine() {
+  const query = useQuery({ queryKey: LLM_USAGE_KEY, queryFn: () => api<LlmUsage>("/api/llm/usage") });
+  if (!query.data) return null;
+  return (
+    <p className="text-muted-foreground text-xs">
+      Claude este mês: {formatUsd(query.data.spent_usd)} de {formatUsd(query.data.monthly_budget_usd)} ·{" "}
+      <Link href="/configuracoes/claude" className="text-primary hover:underline">
+        custo e modelos ›
+      </Link>
+    </p>
+  );
+}
 
-  if (query.isPending) return <LoadingState />;
+function NewsBoard() {
+  const params = useSearchParams();
+  const focus = Number(params.get("jogo")) || null;
+  const [day, setDay] = useState<number | "all" | null>(null);
+  const [league, setLeague] = useState("all");
+  const [show, setShow] = useState<Show>("all");
+  const [open, setOpen] = useState<number | null>(focus);
+  const query = useQuery({
+    queryKey: ["news", "board"],
+    queryFn: () => api<Board>("/api/news/board"),
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+  });
+  if (query.isPending) return <LoadingState rows={8} />;
   if (query.isError) return <ErrorState message={query.error.message} onRetry={() => query.refetch()} />;
-  const data = query.data;
+  const d = query.data;
+  if (!d.games.length) return <EmptyState icon={CalendarDays} title="Nenhum jogo acompanhado nos próximos 7 dias" />;
+  const focused = focus ? d.games.find((g) => g.match_id === focus) : undefined;
+  const firstDay = focused?.day ?? d.days.find((x) => x.games > 0)?.offset ?? 0;
+  const activeDay = day ?? firstDay;
+  const inDay = d.games.filter((g) => activeDay === "all" || g.day === activeDay);
+  const leagues = [...new Map(inDay.map((g) => [g.league.code, g.league])).values()].sort(
+    (a, b) => a.order - b.order || a.name.localeCompare(b.name),
+  );
+  const activeLeague = leagues.some((l) => l.code === league) ? league : "all";
+  const byLeague = inDay.filter((g) => activeLeague === "all" || g.league.code === activeLeague);
+  const has = (g: Row, s: Show) =>
+    s === "all" ||
+    (s === "injuries" && g.out.home + g.out.away + g.doubtful.home + g.doubtful.away > 0) ||
+    (s === "lineup" && g.lineup) ||
+    (s === "notes" && g.notes > 0);
+  const rows = byLeague.filter((g) => has(g, show));
   return (
     <div className="flex flex-col gap-4">
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setNotice(null);
-          addNote.mutate();
-        }}
-      >
-        <label className="flex flex-col gap-1 text-sm">
-          Sua nota (o que você leu: manchete, trecho, escalação divulgada)
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={4000}
-            className="bg-background min-h-24 rounded-lg border px-3 py-2"
-            placeholder="Ex.: Palmeiras vai poupar titulares contra a Chapecoense; Paulinho e Jefté fora."
+      <Step n={1} title="Dia">
+        <Chips
+          label="Dia"
+          value={activeDay}
+          onChange={(v) => {
+            setDay(v);
+            setOpen(null);
+          }}
+          options={[
+            ...d.days
+              .filter((x) => x.games > 0)
+              .map((x) => ({ value: x.offset, label: dayLabel(x.offset, x.date), count: x.games })),
+            { value: "all" as const, label: "7 dias", count: d.games.length },
+          ]}
+        />
+      </Step>
+      {leagues.length > 1 && (
+        <Step n={2} title="Competição">
+          <Chips
+            label="Competição"
+            size="sm"
+            value={activeLeague}
+            onChange={setLeague}
+            options={[
+              { value: "all", label: "Todas", count: inDay.length },
+              ...leagues.map((l) => ({
+                value: l.code,
+                label: l.name,
+                count: inDay.filter((g) => g.league.code === l.code).length,
+              })),
+            ]}
           />
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="submit"
-            variant="outline"
-            className="h-11"
-            disabled={addNote.isPending || text.trim().length < 10}
-          >
-            <NotebookPen aria-hidden="true" /> Guardar nota (grátis)
-          </Button>
-          <Button
-            type="button"
-            className="h-11"
-            onClick={() => analyze.mutate()}
-            disabled={analyze.isPending || data.pending_items === 0}
-          >
-            <Sparkles aria-hidden="true" />
-            {analyze.isPending ? "Analisando..." : `Organizar ${data.pending_items} nota(s) com o Claude`}
-          </Button>
-        </div>
-        <p className="text-muted-foreground text-xs">
-          Ou use &quot;Pesquisar com o Claude&quot; em cada jogo: ele busca na web como no chat (busca e leitura feitas
-          pela Anthropic, com as fontes citadas). Feeds RSS dos portais ficam de fora: os termos de quase todos proíbem
-          leitura automatizada ou por IA.
-        </p>
-      </form>
-      {notice && (
-        <p role={notice.ok ? "status" : "alert"} className={cn("text-sm", !notice.ok && "text-down")}>
-          {notice.text}
-        </p>
+        </Step>
       )}
-      {data.matches.length === 0 ? (
-        <EmptyState title="Nenhum jogo desta liga nos próximos 7 dias" />
+      <Step n={leagues.length > 1 ? 3 : 2} title="Mostrar">
+        <Chips
+          label="Mostrar"
+          size="sm"
+          value={show}
+          onChange={setShow}
+          options={[
+            { value: "all", label: "Todos", count: byLeague.length },
+            { value: "injuries", label: "Com desfalques", count: byLeague.filter((g) => has(g, "injuries")).length },
+            { value: "lineup", label: "Escalação saiu", count: byLeague.filter((g) => has(g, "lineup")).length },
+            { value: "notes", label: "Com notas", count: byLeague.filter((g) => has(g, "notes")).length },
+          ]}
+        />
+      </Step>
+      <CostLine />
+      {rows.length === 0 ? (
+        <EmptyState title="Nenhum jogo neste recorte" />
       ) : (
-        <div className="flex flex-col gap-3">
-          {data.matches.map((m) => (
-            <MatchSection key={m.match_id} match={m} league={league} />
-          ))}
+        <div className="bg-card overflow-x-auto rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="text-muted-foreground text-xs">
+              <tr className="border-b text-left">
+                <th className="w-6" />
+                <th className="py-2 pl-1 font-normal">Hora</th>
+                <th className="px-2 py-2 font-normal">Jogo</th>
+                <th className="hidden px-2 py-2 font-normal md:table-cell">Desfalques</th>
+                <th className="hidden px-2 py-2 font-normal sm:table-cell">Escalação</th>
+                <th className="hidden px-3 py-2 text-right font-normal sm:table-cell">Notas</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((g) => {
+                const expanded = open === g.match_id;
+                return (
+                  <Fragment key={g.match_id}>
+                    <tr
+                      className="hover:bg-muted/40 cursor-pointer border-b align-top"
+                      onClick={() => setOpen(expanded ? null : g.match_id)}
+                    >
+                      <td className="py-2 pl-2">
+                        {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                      </td>
+                      <td className="text-muted-foreground py-2 pl-1 text-xs whitespace-nowrap tabular-nums">
+                        {g.status === "live" ? (
+                          <span className="text-down font-semibold">ao vivo</span>
+                        ) : (
+                          when(g.kickoff)
+                        )}
+                        <span className="block text-[11px]">{g.league.name}</span>
+                      </td>
+                      <td className="px-2 py-2">
+                        <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                          <TeamLogo apiId={g.home_api_id} name={g.home} size={16} /> {g.home}
+                          <span className="text-muted-foreground">×</span>
+                          <TeamLogo apiId={g.away_api_id} name={g.away} size={16} /> {g.away}
+                        </span>
+                        <span className="text-muted-foreground block text-[11px] md:hidden">
+                          {g.out.home + g.doubtful.home > 0 || g.out.away + g.doubtful.away > 0
+                            ? `desfalques: ${g.out.home + g.doubtful.home} × ${g.out.away + g.doubtful.away}`
+                            : "sem desfalques informados"}
+                          {g.lineup ? " · escalação ✓" : ""}
+                        </span>
+                      </td>
+                      <td className="hidden px-2 py-2 text-xs md:table-cell">
+                        {absences(g.out.home, g.doubtful.home)} <span className="text-muted-foreground">×</span>{" "}
+                        {absences(g.out.away, g.doubtful.away)}
+                      </td>
+                      <td
+                        className={cn(
+                          "hidden px-2 py-2 text-xs sm:table-cell",
+                          g.lineup ? "text-up" : "text-muted-foreground",
+                        )}
+                      >
+                        {g.lineup ? "saiu ✓" : "aguardando"}
+                      </td>
+                      <td className="text-muted-foreground hidden px-3 py-2 text-right text-xs tabular-nums sm:table-cell">
+                        {g.notes || "–"}
+                      </td>
+                    </tr>
+                    {expanded && (
+                      <tr className="bg-muted/30 border-b">
+                        <td colSpan={6} className="p-3">
+                          <MatchNews matchId={g.match_id} showOpen />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
-      {data.other_notes.length > 0 && (
-        <details className="text-sm">
-          <summary className="text-muted-foreground min-h-11 cursor-pointer py-2">
-            Outros fatos ({data.other_notes.length}), sem jogo nos próximos dias
-          </summary>
-          <ul className="divide-y">
-            {data.other_notes.map((n) => (
-              <NoteItem key={n.id} note={n} />
-            ))}
-          </ul>
-        </details>
-      )}
-      {data.items.length > 0 && (
-        <details className="text-sm">
-          <summary className="text-muted-foreground min-h-11 cursor-pointer py-2">
-            Notas e fontes dos últimos 3 dias ({data.items.length})
-          </summary>
-          <ul className="flex flex-col gap-1">
-            {data.items.map((i) => (
-              <li key={i.link}>
-                {i.link.startsWith("http") ? (
-                  <a
-                    href={i.link}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="hover:text-primary underline-offset-4 hover:underline"
-                  >
-                    {i.title}
-                  </a>
-                ) : (
-                  <span>{i.title}</span>
-                )}{" "}
-                <span className="text-muted-foreground text-xs">
-                  {i.source} · {formatDateTime(i.published_at)}
-                  {i.analyzed ? " · analisada" : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <p className="text-muted-foreground text-[11px]">
+        Desfalques atualizados a cada 6 horas pela API-Football
+        {d.injuries_at ? ` (última vez ${when(d.injuries_at)})` : ""}. Toque num jogo para ver quem está fora, o titular
+        habitual que ficou de fora quando a escalação sai e as notas.
+      </p>
     </div>
   );
 }
 
 export default function NewsPage() {
-  const [league, setLeague] = useState(LEAGUE_ORDER[0]);
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
         icon={Newspaper}
         title="Notícias e escalações"
-        summary="Fatos de lesões, suspensões e escalações, só como contexto."
+        summary="Quem não joga nos próximos jogos: desfalques, escalação e notas, só como contexto."
         about={
           <>
-            O Claude lê as manchetes dos feeds públicos e extrai só fatos: lesões, suspensões, voltas, escalações e
-            rodízio. É contexto para você ler. O Claude não calcula probabilidade, não escolhe aposta e nada daqui entra
-            nos modelos ou no Agente de Risco. A situação de cada time na tabela é calculada pelos dados, não pelo
-            Claude.
+            <b>Pelos dados:</b> lesões e suspensões vêm da API-Football (fonte licenciada) a cada 6 horas, e o titular
+            habitual fora aparece quando a escalação oficial sai. <b>Pela web:</b> &quot;Pesquisar com o Claude&quot;
+            busca o que falta (rodízio, técnico, provável escalação) e registra cada fato com o link da fonte; custa
+            alguns centavos de dólar e entra no orçamento do mês. Suas notas são grátis. Nada daqui entra nos modelos ou
+            no Agente de Risco: a estratégia de desfalques foi testada e reprovada, porque o mercado já embute a
+            escalação.
           </>
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Por liga</CardTitle>
-            <CardDescription>
-              Guardar notas e ver estatísticas é grátis. Organizar e pesquisar usam o Claude e entram no orçamento do
-              mês.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <Chips
-              label="Liga"
-              options={LEAGUE_ORDER.map((id) => ({ value: id, label: LEAGUE_NAMES[id] }))}
-              value={league}
-              onChange={setLeague}
-            />
-            <LeagueNews key={league} league={league} />
-          </CardContent>
-        </Card>
-        <UsageCard />
-      </div>
+      <Suspense fallback={<LoadingState rows={6} />}>
+        <NewsBoard />
+      </Suspense>
     </div>
   );
 }

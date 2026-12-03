@@ -28,6 +28,7 @@ type BoardPlayer = {
   confirmed: boolean | null;
   played: boolean | null;
   actual: number | null;
+  injury: "out" | "doubtful" | null;
 };
 type League = { code: string; name: string; country: string; order: number };
 type BoardMatch = {

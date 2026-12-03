@@ -2,7 +2,6 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
@@ -14,6 +13,7 @@ import { MatchPlayersProps } from "@/components/players/props";
 import { MatchContextPanel } from "@/components/match-context";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { MatchStakes } from "@/components/competitions/match-stakes";
+import { MatchNews } from "@/components/news/match-news";
 import { api } from "@/lib/api";
 import type { EntriesResponse } from "@/lib/entries";
 import { entryText } from "@/lib/games";
@@ -425,10 +425,11 @@ function GamePage() {
       {tab === "noticias" && (
         <div className="flex flex-col gap-3">
           <MatchStakes matchId={game.match_id} league={game.league} />
+          <section className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold">Quem joga</h3>
+            <MatchNews matchId={game.match_id} />
+          </section>
           <MatchContextPanel matchId={game.match_id} />
-          <Link href="/noticias" className="text-primary w-fit text-sm hover:underline">
-            Pesquisar notícias deste jogo com o Claude
-          </Link>
         </div>
       )}
     </div>

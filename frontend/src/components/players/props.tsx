@@ -309,6 +309,7 @@ type MatchPlayer = {
   props: Record<string, Prop>;
   slot?: Record<string, Prop>;
   form?: ({ min: number; st: boolean } & Record<string, number | boolean | null>)[];
+  injury?: "out" | "doubtful" | null;
 };
 type HouseLine = { odds: Record<string, number>; actual?: number | null };
 type House = {
@@ -463,6 +464,7 @@ export function MatchPlayersProps({ matchId }: { matchId: number }) {
         lines: pr.lines,
         form: p.form?.map((f) => (typeof f[meta.key] === "number" ? (f[meta.key] as number) : null)),
         form_starter: p.form?.map((f) => Boolean(f.st)),
+        injury: p.injury ?? null,
       };
     });
   return (

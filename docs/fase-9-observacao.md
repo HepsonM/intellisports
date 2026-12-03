@@ -1163,3 +1163,22 @@ visitante fora; linha = média da liga arredondada para baixo + 0,5; abaixo de 6
 folga": o preço da casa fica no Pré-jogo do jogo, calibrado. `/linhas` leva ao Pré-jogo do jogo (ou a esta tela),
 `/frequencias` e `/odds-de-valor` a esta tela; saíram os componentes antigos (`components/markets/*`) e o cartão do
 escanteio dos 10 minutos (o estudo segue com o cartão próprio em Observação). 638 testes no backend.
+
+## 45. Notícias redesenhada e desfalques pela API-Football (03/12/2026, opção B dos analistas)
+
+- **Desfalques pelos dados** (`services/injuries.py`, migração 0040, tarefa `injuries` a cada 6 h): `/injuries?ids=`
+  traz 20 jogos por requisição; a primeira coleta trouxe 301 desfalques em 35 jogos com 2 requisições. "Fora" ou
+  "dúvida", motivo em português, lista trocada a cada coleta (quem volta some).
+- **Titular habitual fora:** com a escalação oficial, quem começou 3+ dos últimos 5 jogos e não está entre os 11.
+- **Tela Notícias em passos** (dia → competição → mostrar: todos, com desfalques, escalação saiu, com notas): uma linha
+  por jogo; ao abrir, por time, "pelos dados", "titular habitual fora" e as notas (web e suas, com a idade); "+ nota"
+  grátis ligada ao jogo e "Pesquisar com o Claude" discreto, com a faixa de custo. O mesmo painel está na aba Notícias e
+  contexto da página do jogo; `/noticias?jogo=` abre o jogo.
+- **Claude:** custo e modelos foram para Sistema › Claude; **Notícias no Sonnet 5.5** (decisão do usuário; o Professor
+  segue no Opus). A pesquisa aceita todas as competições acompanhadas, recebe os desfalques já conhecidos (procura o que
+  falta) e não duplica notas ao pesquisar de novo.
+- **Jogadores:** selo "fora/dúvida" ao lado do nome nas tabelas (a projeção não muda) e quem está fora sai de "Quem o
+  modelo mais espera".
+- **Princípio:** tudo é contexto; a estratégia de desfalques foi reprovada (o fechamento já embute a escalação).
+- **CI:** voltou a passar (mypy em `strategies.py`; páginas de redirecionamento sem ler `searchParams` no servidor).
+  641 testes no backend.

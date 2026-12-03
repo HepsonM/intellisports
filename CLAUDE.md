@@ -928,3 +928,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
 - **03/12/2026, Jogos da semana redesenhado** (`docs/fase-9-observacao.md`, seção 44; opção B): prévia em passos (dia,
   competição) com o esperado contra a liga, árbitro, descanso, disputa, escalação e "saiu em X de 10", sem odds. A lista
   e o Pré-jogo passaram a usar a calibração v2 (antes mostravam diferenças exageradas, ex.: +28 pts em cartões).
+- **03/12/2026, Notícias redesenhada** (`docs/fase-9-observacao.md`, seção 45; opção B; migração 0040): desfalques pela
+  API-Football (`/injuries`, 20 jogos por requisição, a cada 6 h), titular habitual fora, rodada em passos e painel por
+  jogo (também na página do jogo), selo "fora/dúvida" nas tabelas de jogadores. Custo do Claude em Sistema; Notícias no
+  Sonnet 5.5. CI verde de novo. 641 testes no backend.

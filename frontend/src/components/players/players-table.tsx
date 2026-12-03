@@ -22,6 +22,7 @@ export type TableRow = {
   form_starter?: boolean[];
   played?: boolean | null;
   actual?: number | null;
+  injury?: "out" | "doubtful" | null; // desfalque informado pela API-Football: só a marca, a projeção não muda
 };
 
 type Sort = "expected" | "start" | "lineup" | "name";
@@ -135,6 +136,17 @@ export function PlayersTable({
                   <Link href={`/jogadores?id=${r.player_id}`} className="font-medium hover:underline">
                     {r.name}
                   </Link>
+                  {r.injury && (
+                    <span
+                      className={cn(
+                        "ml-1.5 rounded px-1 text-[10px] font-semibold uppercase",
+                        r.injury === "out" ? "bg-down/15 text-down" : "bg-warning/15 text-warning",
+                      )}
+                      title="Desfalque informado pela API-Football (a projeção não muda)"
+                    >
+                      {r.injury === "out" ? "fora" : "dúvida"}
+                    </span>
+                  )}
                   <span className={cn("ml-1.5 text-xs", r.side === "home" ? "text-home" : "text-away")}>{r.team}</span>
                   <span className="text-muted-foreground ml-1 text-xs">· {POS_SHORT[r.position] ?? r.position}</span>
                 </td>
