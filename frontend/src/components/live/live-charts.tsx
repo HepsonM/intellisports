@@ -7,7 +7,6 @@ import { type ChartColors, EChart } from "@/components/echart";
 import { Term } from "@/components/term";
 import { formatPct } from "@/lib/api";
 import type { MatchLive } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 const MAX_MINUTE = 95;
 
@@ -18,9 +17,6 @@ function eventLabel(e: MatchLive["events"][number]) {
   return e.type;
 }
 
-type Mode = "bars" | "curve";
-type Sides = "both" | "dominant";
-
 const KIND_LABEL: Record<string, string> = {
   shot_on: "Chute no gol",
   shot_off: "Chute para fora",
@@ -30,25 +26,40 @@ const KIND_LABEL: Record<string, string> = {
 /**
  * Pressão por minuto (mandante para cima, visitante para baixo), com os lances do minuto: chute no gol (círculo
  * cheio), chute para fora (círculo vazado), escanteio (bandeirinha), gol (bola) e cartão (quadrado). Opções:
- * barras ou curva, os dois lados ou só quem pressiona mais, e a linha da posse recente.
+ * a linha da posse recente. Trecho sem fotos fica em cinza, sem barra (03/12/2026).
  */
 /** Bandeirinha de escanteio (mastro e bandeira triangular), desenhada como caminho SVG do ECharts. */
 const CORNER_FLAG = "path://M1,0 L3,0 L3,2 L14,6.5 L3,11 L3,24 L1,24 Z";
 
+/** Minutos dentro de um trecho sem fotos (o índice ali seria só o acumulado repartido: não é mostrado). */
+function gapMinutes(data: MatchLive) {
+  const out = new Set<number>();
+  for (const [a, b] of data.gaps ?? []) for (let m = a + 1; m < b; m++) out.add(m);
+  return out;
+}
+
+/** Faixa cinza "sem dados" em cada trecho sem fotos (gráfico com eixo de minutos em valores). */
+function gapAreas(data: MatchLive, c: ChartColors) {
+  return {
+    silent: true,
+    itemStyle: { color: c.muted, opacity: 0.18 },
+    label: { color: c.muted, formatter: "sem dados", position: "insideTop" as const, fontSize: 11 },
+    data: (data.gaps ?? []).map(([a, b]) => [{ xAxis: a, name: "sem dados" }, { xAxis: b }]),
+  };
+}
+
 export function PressureChart({ data }: { data: MatchLive }) {
-  const [mode, setMode] = useState<Mode>("bars");
-  const [sides, setSides] = useState<Sides>("both");
   const [showPossession, setShowPossession] = useState(true);
   const build = useCallback(
     (c: ChartColors) => {
       const minutes = Array.from({ length: MAX_MINUTE }, (_, i) => i + 1);
-      const byMinute = new Map(data.pressure.map((p) => [p.minute, p]));
+      const hidden = gapMinutes(data);
+      const byMinute = new Map(data.pressure.filter((p) => !hidden.has(p.minute)).map((p) => [p.minute, p]));
       const peaks = new Set(data.peaks.map(([m, side]) => `${m}:${side}`));
       const marks = data.events.filter((e) => e.type === "Goal" || e.type === "Card");
       const value = (m: number, side: "home" | "away") => {
         const p = byMinute.get(m);
         if (!p) return 0;
-        if (sides === "dominant" && (side === "home" ? p.home < p.away : p.away <= p.home)) return 0;
         return side === "home" ? p.home : -p.away;
       };
       const barItem = (m: number, side: "home" | "away") => ({
@@ -57,24 +68,13 @@ export function PressureChart({ data }: { data: MatchLive }) {
           ? { color: side === "home" ? c.home : c.away, borderColor: c.foreground, borderWidth: 1 }
           : { color: side === "home" ? c.home : c.away, opacity: 0.8 },
       });
-      const pressureSeries =
-        mode === "bars"
-          ? (["home", "away"] as const).map((side) => ({
-              name: side === "home" ? data.home : data.away,
-              type: "bar",
-              stack: "p",
-              barCategoryGap: "12%",
-              data: minutes.map((m) => barItem(m, side)),
-            }))
-          : (["home", "away"] as const).map((side) => ({
-              name: side === "home" ? data.home : data.away,
-              type: "line",
-              smooth: 0.4,
-              symbol: "none",
-              lineStyle: { color: side === "home" ? c.home : c.away, width: 1.5 },
-              areaStyle: { color: side === "home" ? c.home : c.away, opacity: 0.35 },
-              data: minutes.map((m) => (byMinute.has(m) ? value(m, side) : null)),
-            }));
+      const pressureSeries = (["home", "away"] as const).map((side) => ({
+        name: side === "home" ? data.home : data.away,
+        type: "bar",
+        stack: "p",
+        barCategoryGap: "12%",
+        data: minutes.map((m) => barItem(m, side)),
+      }));
       const actionSeries = (["shot_on", "shot_off", "corner"] as const).map((kind) => ({
         name: KIND_LABEL[kind],
         type: "scatter",
@@ -84,7 +84,7 @@ export function PressureChart({ data }: { data: MatchLive }) {
         symbolSize: kind === "shot_on" ? 9 : kind === "shot_off" ? 7 : [15, 20],
         symbolKeepAspect: true,
         data: data.actions
-          .filter((a) => a.kind === kind)
+          .filter((a) => a.kind === kind && !a.after_gap) // somados de um trecho sem fotos: não foram naquele minuto
           .map((a) => ({
             value: [a.minute - 1, (a.side === "home" ? 1 : -1) * (kind === "corner" ? 92 : 104)],
             itemStyle:
@@ -120,16 +120,53 @@ export function PressureChart({ data }: { data: MatchLive }) {
       const goalLines = marks
         .filter((e) => e.type === "Goal")
         .map((e) => ({ xAxis: e.minute - 1, lineStyle: { color: e.side === "home" ? c.home : c.away } }));
+      // Trechos sem fotos: barras cinza de cima a baixo nos minutos do buraco (a markArea saía deslocada no eixo de
+      // categorias com barras empilhadas). O rótulo "sem dados" vai no minuto do meio de cada trecho.
+      const middles = new Set((data.gaps ?? []).map(([a, b]) => Math.round((a + b) / 2)));
+      const gapSeries = [120, -120].map((edge) => ({
+        name: "Sem dados",
+        type: "bar",
+        stack: "gap",
+        barGap: "-100%",
+        barCategoryGap: "12%",
+        silent: true,
+        z: 1,
+        itemStyle: { color: c.muted, opacity: 0.16 },
+        data: minutes.map((m) =>
+          hidden.has(m)
+            ? edge > 0 && middles.has(m)
+              ? {
+                  value: edge,
+                  label: {
+                    show: true,
+                    position: "insideTop",
+                    formatter: "sem dados",
+                    color: c.foreground,
+                    fontSize: 11,
+                  },
+                }
+              : edge
+            : null,
+        ),
+      }));
       const possessionByMinute = new Map(data.possession_recent);
       const possessionSeries = {
         name: "Posse recente",
         type: "line",
         z: 4,
         symbol: "none",
-        connectNulls: true,
+        connectNulls: false,
         lineStyle: { color: c.muted, width: 1.5, type: "dashed" },
         // 50% fica no zero; 100% do mandante no topo, 100% do visitante embaixo.
-        data: minutes.map((m) => (possessionByMinute.has(m) ? (possessionByMinute.get(m)! - 50) * 2 : null)),
+        // A linha segue o último valor conhecido entre fotos, mas para no trecho sem dados (não inventa a reta).
+        data: (() => {
+          let last: number | null = null;
+          return minutes.map((m) => {
+            if (hidden.has(m)) return (last = null);
+            if (possessionByMinute.has(m)) last = (possessionByMinute.get(m)! - 50) * 2;
+            return last;
+          });
+        })(),
       };
       return {
         grid: { left: 40, right: 16, top: 16, bottom: 36 },
@@ -192,47 +229,26 @@ export function PressureChart({ data }: { data: MatchLive }) {
             },
           },
           pressureSeries[1],
+          ...(hidden.size ? gapSeries : []),
           ...actionSeries,
           eventSeries,
           ...(showPossession ? [possessionSeries] : []),
         ],
       };
     },
-    [data, mode, sides, showPossession],
+    [data, showPossession],
   );
-  const toggle = (active: boolean) =>
-    cn(
-      "h-8 rounded-full border px-3 text-xs transition-colors",
-      active ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted",
-    );
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        <div className="flex gap-1" role="group" aria-label="Formato">
-          <button type="button" className={toggle(mode === "bars")} onClick={() => setMode("bars")}>
-            Barras
-          </button>
-          <button type="button" className={toggle(mode === "curve")} onClick={() => setMode("curve")}>
-            Curva
-          </button>
-        </div>
-        <div className="flex gap-1" role="group" aria-label="Lados">
-          <button type="button" className={toggle(sides === "both")} onClick={() => setSides("both")}>
-            Os dois times
-          </button>
-          <button type="button" className={toggle(sides === "dominant")} onClick={() => setSides("dominant")}>
-            Só quem pressiona mais
-          </button>
-        </div>
-        <button
-          type="button"
-          className={toggle(showPossession)}
-          aria-pressed={showPossession}
-          onClick={() => setShowPossession((v) => !v)}
-        >
-          Posse recente
-        </button>
-      </div>
+      <label className="text-muted-foreground flex w-fit cursor-pointer items-center gap-1.5 text-xs">
+        <input
+          type="checkbox"
+          checked={showPossession}
+          onChange={(e) => setShowPossession(e.target.checked)}
+          className="size-3.5"
+        />
+        Mostrar a posse recente (linha tracejada)
+      </label>
       <EChart
         build={build}
         height={300}
@@ -258,6 +274,11 @@ export function PressureChart({ data }: { data: MatchLive }) {
           últimos 10 minutos, com peso maior para o que aconteceu agora. Os pesos são uma hipótese em teste (protocolos
           v1 e v2): a pressão ainda não provou que prevê o próximo gol. O chute do próprio gol também entra na barra
           daquele minuto.
+        </p>
+        <p>
+          Faixa cinza &quot;sem dados&quot;: trecho em que a coleta ficou sem fotos (ex.: o computador desligou). Ali
+          não há barra, porque o índice seria só o acumulado repartido pelos minutos, e esses trechos não entram nos
+          estudos.
         </p>
       </ChartGuide>
     </div>
@@ -304,6 +325,7 @@ export function ProbabilityChart({ data }: { data: MatchLive }) {
         lineStyle: { color: s.color, width: 2, type: s.key === "over_2_5" ? "dashed" : "solid" },
         itemStyle: { color: s.color },
         data: data.probabilities.map((p) => [p.minute, p[s.key as "home" | "draw" | "away" | "over_2_5"]]),
+        ...(s.key === "home" ? { markArea: gapAreas(data, c) } : {}),
       })),
     }),
     [data],

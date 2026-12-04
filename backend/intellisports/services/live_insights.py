@@ -184,6 +184,7 @@ def windows(snapshots: list[Any], series: list[pressure.PressurePoint]) -> list[
     if last > 45:
         spans.append(("2H", "2º tempo", 45, last))
     spans.append(("last15", "Últimos 15'", max(0, last - 15), last))
+    holes = gaps(snaps)
     out = []
     for key, label, start, end in spans:
         if end <= start:
@@ -210,6 +211,32 @@ def windows(snapshots: list[Any], series: list[pressure.PressurePoint]) -> list[
                 "dominance": round(p_home / (p_home + p_away), 3) if p_home + p_away > 0 else None,
                 "stats": stats,
                 "possession_home": possession,
+                # trecho sem fotos dentro do período: os números valem, mas não se sabe quando aconteceram
+                "incomplete": any(a < end and b > start for a, b in holes),
             }
         )
     return out
+
+
+# --- Buracos na coleta (03/12/2026) ---------------------------------------------------------------------------------
+# Em 03/12 a bateria do notebook acabou e o Tottenham × Fulham ficou sem fotos do minuto 14 ao 88. A pressão e os lances
+# entre duas fotos são repartidos pelos minutos do meio, o que desenhou um platô falso e "5 escanteios aos 88'". Os
+# buracos são só para a exibição: os protocolos já exigem foto recente e não mudam (índice congelado no hash).
+GAP_MINUTES = 4  # entre duas fotos com a bola rolando (a fonte manda uma por minuto)
+BREAK_STATUSES = {"HT", "BT", "P", "INT", "SUSP"}
+
+
+def gaps(snapshots: list[Any]) -> list[tuple[int, int]]:
+    """(minuto da última foto antes, minuto da primeira depois) de cada trecho sem fotos com a bola rolando."""
+    ordered = sorted(snapshots, key=lambda s: (s.minute, s.captured_at))
+    out: list[tuple[int, int]] = []
+    for previous, snap in zip(ordered, ordered[1:], strict=False):
+        if getattr(previous, "status", None) in BREAK_STATUSES or getattr(snap, "status", None) in BREAK_STATUSES:
+            continue
+        if snap.minute - previous.minute >= GAP_MINUTES:
+            out.append((int(previous.minute), int(snap.minute)))
+    return out
+
+
+def gap_minutes(found: list[tuple[int, int]]) -> int:
+    return sum(b - a - 1 for a, b in found)

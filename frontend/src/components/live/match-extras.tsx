@@ -58,9 +58,16 @@ export function WindowsCard({ data }: { data: MatchLive }) {
             )}
           >
             {x.label}
+            {x.incomplete && " ⚠"}
           </button>
         ))}
       </div>
+      {w.incomplete && (
+        <p className="text-warning text-xs">
+          ⚠ Faltaram fotos dentro deste período: os números estão certos no total, mas o que aconteceu no trecho sem
+          fotos aparece somado no minuto em que a coleta voltou.
+        </p>
+      )}
       <table className="w-full text-sm">
         <thead className="text-muted-foreground text-xs">
           <tr>

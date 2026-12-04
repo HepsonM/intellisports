@@ -172,7 +172,8 @@ MOMENTUM_MINUTES = 20
 # prolongado). Não são sinal nem alerta (alertas são as regras pré-registradas, que somam no N).
 BOARD_AFTER = timedelta(hours=3)
 BOARD_BEFORE = timedelta(hours=3)
-FINISHED_VISIBLE = timedelta(minutes=30)
+STALE_AFTER = timedelta(minutes=5)
+RECENT_EVENT_MINUTES = 5
 
 
 class MomentumPoint(BaseModel):
@@ -213,6 +214,10 @@ class BoardRow(BaseModel):
     home_api_id: int | None = None
     away_api_id: int | None = None
     data_minutes: int = 0  # fotos do jogo (os gráficos só aparecem com algumas)
+    # Redesenho de 03/12/2026 (opção B): buracos na coleta, foto atrasada e gol/vermelho dos últimos 5 minutos.
+    gaps: list[tuple[int, int]] = []
+    stale: bool = False  # bola rolando e a última foto tem mais de 5 min
+    recent: dict[str, Any] | None = None  # {"type": "goal" | "red", "side", "minute"}
 
 
 class Board(BaseModel):
@@ -238,6 +243,7 @@ def _board_row(
     hot = superior = None
     probs_now: tuple[float, float, float] | None = None
     reds_count = (0, 0)
+    recent_event: dict[str, Any] | None = None
     if last is not None and source is not None:
         present = {k for side in ("home", "away") for k in last.stats.get(side, {})}
         for key in BOARD_STATS:
@@ -273,6 +279,14 @@ def _board_row(
             next_goal = (probs.next_goal_home, probs.next_goal_away, probs.no_more_goals)
             probs_now = (round(probs.home, 3), round(probs.draw, 3), round(probs.away, 3))
             reds_count = (sum(1 for e in reds if e.side == "home"), sum(1 for e in reds if e.side == "away"))
+            key_events = [
+                e
+                for e in events
+                if (e.type == "Goal" and "Missed" not in e.detail) or (e.type == "Card" and "Red" in e.detail)
+            ]
+            if key_events and last.minute - key_events[-1].minute <= RECENT_EVENT_MINUTES:
+                e = key_events[-1]
+                recent_event = {"type": "goal" if e.type == "Goal" else "red", "side": e.side, "minute": e.minute}
     finished = match.status == "finished" or (last is not None and last.status in api_football.FINISHED)
     recent = db.scalars(
         select(AlertEvent.id).where(
@@ -304,6 +318,9 @@ def _board_row(
         home_api_id=ids[0],
         away_api_id=ids[1],
         data_minutes=len(snaps),
+        gaps=live_insights.gaps(snaps),
+        stale=not finished and last is not None and now - as_utc(last.captured_at) > STALE_AFTER,
+        recent=recent_event,
         match_id=match.id,
         league=match.league,
         kickoff_utc=as_utc(match.kickoff_utc),
@@ -328,8 +345,12 @@ def _board_row(
 
 @router.get("/board")
 def board(user: UserDep, db: DbDep) -> Board:
-    """Todos os jogos das competições coletadas: em andamento, começando nas próximas 3 horas ou encerrados há pouco."""
+    """Todos os jogos das competições coletadas: em andamento, começando nas próximas 3 horas e os encerrados do dia de
+    futebol (06:00 às 05:59 de Brasília), como na tela Hoje."""
+    from intellisports.services.games import football_day  # tardia: os jogos do dia usam o ao vivo
+
     now = _now()
+    day_start, _ = football_day(now)
     home, away = aliased(Team), aliased(Team)
     leagues = list(api_football.FEED_LEAGUE_IDS) if api_football.paid_plan(db, now) else list(api_football.LEAGUE_IDS)
     rows = db.execute(
@@ -339,7 +360,7 @@ def board(user: UserDep, db: DbDep) -> Board:
         .where(
             Match.league.in_(leagues),
             Match.status.in_(("scheduled", "live", "finished")),
-            Match.kickoff_utc >= now - BOARD_AFTER,
+            Match.kickoff_utc >= min(now - BOARD_AFTER, day_start),
             Match.kickoff_utc <= now + BOARD_BEFORE,
         )
         .order_by(Match.kickoff_utc, Match.id)
@@ -347,8 +368,10 @@ def board(user: UserDep, db: DbDep) -> Board:
     out = []
     for match, h, a, hid, aid in rows:
         row = _board_row(db, match, h, a, user.id, now, (hid, aid))
-        if row.status == "finished" and (row.last_update is None or now - row.last_update > FINISHED_VISIBLE):
-            continue  # encerrado há mais de 30 minutos (ou sem coleta): sai do quadro
+        if row.status == "finished" and row.last_update is None:
+            continue  # encerrado sem nenhuma foto: não há o que mostrar ao vivo
+        if row.status == "scheduled" and as_utc(match.kickoff_utc) < now - BOARD_AFTER:
+            continue  # ficou "marcado" sem coleta (adiado ou fora da fonte)
         out.append(row)
     return Board(rows=out, generated_at=now, quota_remaining=api_football.quota_left(db, now))
 
@@ -462,6 +485,7 @@ class ActionRow(BaseModel):
     kind: str  # shot_on | shot_off | corner
     count: int
     who: list[str] = []
+    after_gap: bool = False  # somado de um trecho sem fotos: não aconteceu neste minuto
 
 
 class WindowRow(BaseModel):
@@ -471,6 +495,7 @@ class WindowRow(BaseModel):
     dominance: float | None
     stats: dict[str, list[float]]
     possession_home: float | None
+    incomplete: bool = False
 
 
 class MatchLive(BaseModel):
@@ -483,6 +508,7 @@ class MatchLive(BaseModel):
     windows: list[WindowRow] = []
     strong_pressure: str | None = None
     superiority: str | None = None
+    gaps: list[tuple[int, int]] = []  # trechos sem fotos com a bola rolando (minuto antes, minuto depois)
     match_id: int
     league: str
     home: str
@@ -536,8 +562,8 @@ def _window(view: live.LiveView, side: str, key: str, minutes: int) -> float | N
         return None
     last = snaps[-1]
     before = [s for s in snaps if s.minute <= last.minute - minutes]
-    if not before:
-        return None
+    if not before or last.minute - before[-1].minute > minutes + live_insights.GAP_MINUTES:
+        return None  # sem foto perto do começo da janela (buraco na coleta): o número enganaria
     return float(last.stats.get(side, {}).get(key, 0.0)) - float(before[-1].stats.get(side, {}).get(key, 0.0))
 
 
@@ -688,13 +714,23 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
     )
     from intellisports.services import games  # tardia: os jogos do dia usam o ao vivo
 
+    found_gaps = live_insights.gaps(data.snapshots)
+    gap_ends = {b for _, b in found_gaps}
     return MatchLive(
         market=_market_live(db, match, data),
         prematch=games._market_1x2(db, match),
         actions=[
-            ActionRow(minute=a.minute, side=a.side, kind=a.kind, count=a.count, who=list(a.who))
+            ActionRow(
+                minute=a.minute,
+                side=a.side,
+                kind=a.kind,
+                count=a.count,
+                who=list(a.who),
+                after_gap=a.minute in gap_ends,
+            )
             for a in live_insights.actions(data.snapshots)
         ],
+        gaps=found_gaps,
         possession_recent=live_insights.recent_possession(data.snapshots),
         peaks=live_insights.peaks(data.pressure),
         windows=[WindowRow(**w) for w in live_insights.windows(data.snapshots, data.pressure)],
@@ -741,6 +777,17 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
         players=_players(db, match, data),
         formation=live_insights.last_players(data.snapshots)[1] if data.source == live.API_FOOTBALL_SOURCE else {},
     )
+
+
+@router.get("/matches/{match_id}/studies")
+def match_studies(match_id: int, user: UserDep, db: DbDep) -> dict[str, Any]:
+    """Em quais estudos ao vivo o jogo entra e quanto já rendeu de amostra; nenhum resultado (estudos lacrados)."""
+    from intellisports.services import live_studies
+
+    match = db.get(Match, match_id)
+    if match is None:
+        fail(status.HTTP_404_NOT_FOUND, "not_found", "Jogo não encontrado.")
+    return live_studies.view(db, user.id, match, _now())
 
 
 # --- Regras de alerta ----------------------------------------------------------------------------------------------

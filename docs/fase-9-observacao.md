@@ -1198,3 +1198,28 @@ escanteio dos 10 minutos (o estudo segue com o cartão próprio em Observação)
   não há problema; "atualizado há X" no cabeçalho.
 - **Jogos da semana** começa em amanhã, com atalho para Hoje. Saíram componentes sem uso (`side-cards`, `path-to-bank`).
 - 643 testes no backend.
+
+## 47. Ao vivo redesenhado e buracos na coleta (03–04/12/2026, opção B dos analistas)
+
+- **Origem:** em 03/12, às 17:12 de Brasília, a bateria do notebook acabou e o Windows desligou; Docker e banco
+  voltaram sozinhos às 18:44. Tottenham × Fulham ficou sem fotos de 14' a 88', e a tela não dizia isso: o gráfico ligava
+  os pontos e os escanteios do trecho apareciam todos aos 88'. Recomendação: notebook na tomada em dia de jogo.
+- **Buracos** (`live_insights.gaps`): 4+ minutos sem foto com a bola rolando (intervalo, pênaltis e jogo parado não
+  contam). Só exibição: o índice de pressão dos protocolos não mudou (está congelado no hash) e os estudos ao vivo já
+  exigiam uma foto recente antes de cada lance. A API marca os lances somados do trecho (`after_gap`), os períodos
+  incompletos e a janela dos últimos 10 minutos sem dados.
+- **Lista** (`/api/live/board`): blocos Agora, Mais tarde e Encerrados hoje (recolhido), com chance 1·X·2 (mercado sem
+  margem antes; modelo ao vivo depois), frase dos últimos 10 minutos, coleta (ok, atrasada ou falha com minutos) e
+  selo discreto de gol ou vermelho nos últimos 5 minutos (sem som nem cor de urgência). As colunas dependem da largura
+  da lista (container queries). Saíram as abas de situação e a ordem por pressão ou chutes.
+- **Ficha do jogo:** placar com o aviso "sem dados de X' a Y'"; chance agora ao lado do mercado antes do apito (gráfico
+  da chance recolhido); Resumo com os últimos 10 minutos (frase, chutes, no gol, escanteios e xG do trecho, gráfico de
+  pressão), momentos-chave (gols, vermelhos, VAR, pênalti perdido) com a linha do tempo completa ao abrir, e **"Este jogo
+  nos estudos"** (`/api/live/matches/{id}/studies`): em quais estudos ao vivo o jogo entra e quanto rendeu de amostra
+  (gols qualificados, checkpoints válidos), anotações por origem. Só participação: nada de resultado (estudos lacrados).
+  Abas Estatísticas (períodos incompletos marcados), Jogadores, Escalação (com desfalques e "ainda disputa") e Mercado
+  só na página do jogo, depois do apito.
+- **Gráficos:** trecho sem fotos em cinza com "sem dados" (barras próprias no gráfico de pressão, porque a área marcada
+  saía deslocada no eixo de minutos com barras empilhadas); a linha de posse para no buraco. O componente de área do
+  ECharts não estava registrado (`MarkAreaComponent`).
+- 645 testes no backend.

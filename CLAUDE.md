@@ -936,3 +936,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   "Decisões do sistema hoje" (próxima decisão com horário pelas regras fixas, registradas por origem, "atrasada" quando
   a escalação não sai), jogos em Agora / Mais tarde / Encerrados com chance, escalação ✓, fora/dúvida, disputa e
   registros, e "Ontem" só com Diário e Múltiplas. Jogos da semana começa em amanhã. 643 testes no backend.
+- **03–04/12/2026, Ao vivo redesenhado e buracos na coleta** (`docs/fase-9-observacao.md`, seção 47; opção B): em 03/12
+  a bateria do notebook acabou às 17:12 e Tottenham × Fulham ficou sem fotos de 14' a 88' (manter na tomada em dia de
+  jogo). Buracos de 4+ min com a bola rolando são marcados na lista, no placar, nos gráficos (cinza "sem dados") e nos
+  períodos, sem mexer no índice dos protocolos. Lista em Agora / Mais tarde / Encerrados hoje com chance, frase dos
+  últimos 10 min e coleta; ficha com chance agora × mercado antes, últimos 10 min, momentos-chave e "Este jogo nos
+  estudos" (só participação, resultados lacrados). 645 testes no backend.

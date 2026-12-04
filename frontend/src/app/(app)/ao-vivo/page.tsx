@@ -74,12 +74,13 @@ function LivePageContent() {
       <PageHeader
         icon={Radio}
         title="Ao vivo"
-        summary="Os jogos rolando agora, os que começam nas próximas 3 horas e os encerrados há pouco. Escolha um jogo para ver os detalhes."
+        summary="O que está rolando, o que começa nas próximas 3 horas e o que já acabou hoje. Toque num jogo para abrir a ficha."
         about={
           <>
-            Coletado sozinho pela API-Football Pro (cerca de 1 minuto de atraso). Premier League e Bundesliga também têm
-            a Sportmonks grátis, com dados por jogador. A pressão é um índice próprio, ainda em teste (protocolos v1 e
-            v2): descreve o jogo, não é sinal de aposta.
+            Coletado sozinho pela API-Football Pro, uma foto por minuto (cerca de 1 minuto de atraso). Quando a coleta
+            falha no meio de um jogo, a lista e a ficha avisam e o trecho fica cinza nos gráficos. A chance com a bola
+            rolando é do modelo ao vivo; a pressão é um índice próprio, ainda em teste: descreve o jogo, não é sinal de
+            aposta. Nenhuma regra decide nada durante o jogo.
           </>
         }
       />
@@ -92,8 +93,11 @@ function LivePageContent() {
       <div className="grid gap-4 xl:grid-cols-[minmax(400px,34%)_minmax(0,1fr)] xl:items-start">
         <Card className="xl:sticky xl:top-[6.5rem] xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
           <CardHeader>
-            <CardTitle>Jogos agora</CardTitle>
-            <CardDescription>Atualiza sozinho a cada 30 segundos.</CardDescription>
+            <CardTitle>Jogos de hoje</CardTitle>
+            <CardDescription>
+              Atualiza sozinho a cada 30 segundos
+              {board.dataUpdatedAt ? ` · ${formatDateTime(new Date(board.dataUpdatedAt).toISOString())}` : ""}.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {board.isPending && (
@@ -113,7 +117,7 @@ function LivePageContent() {
               <MatchPanel key={shown} matchId={shown} />
             ) : (
               <EmptyState icon={Radio} title="Nenhum jogo escolhido">
-                Escolha um jogo na lista para ver placar, pressão, estatísticas, eventos e escalação.
+                Escolha um jogo na lista para ver a chance agora, os últimos 10 minutos, os lances e a escalação.
               </EmptyState>
             )}
           </section>

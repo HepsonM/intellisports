@@ -543,6 +543,7 @@ export type LiveAction = {
   kind: "shot_on" | "shot_off" | "corner";
   count: number;
   who: string[];
+  after_gap?: boolean; // somado de um trecho sem fotos (não aconteceu naquele minuto)
 };
 
 export type LiveWindow = {
@@ -552,9 +553,11 @@ export type LiveWindow = {
   dominance: number | null;
   stats: Record<string, [number, number]>;
   possession_home: number | null;
+  incomplete?: boolean; // houve trecho sem fotos dentro do período
 };
 
 export type MatchLive = {
+  gaps?: [number, number][]; // trechos sem fotos com a bola rolando (minuto antes, minuto depois)
   market: LiveMarket | null;
   prematch: { home: number; draw: number; away: number; book: string; captured_at: string } | null;
   actions: LiveAction[];
@@ -627,6 +630,9 @@ export type BoardRow = {
   home_api_id: number | null;
   away_api_id: number | null;
   data_minutes: number;
+  gaps?: [number, number][];
+  stale?: boolean; // bola rolando e a última foto tem mais de 5 min
+  recent?: { type: "goal" | "red"; side: "home" | "away"; minute: number } | null;
 };
 
 export type LiveBoard = {

@@ -1,46 +1,21 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
 import { TeamLogo } from "@/components/explore/parts";
+import { Chips } from "@/components/patterns/chips";
 import { EmptyState } from "@/components/states";
 import { pressurePhrase } from "@/lib/games";
 import type { BoardRow, LiveBoard as LiveBoardData } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const PERIODS: Record<string, string> = { HT: "Int", FT: "Fim", AET: "Fim", PEN: "Pên", BT: "Int", P: "Pên" };
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-const STATUS_TABS = [
-  { key: "", label: "Todos" },
-  { key: "live", label: "Ao vivo" },
-  { key: "scheduled", label: "Por vir" },
-  { key: "finished", label: "Encerrados" },
-] as const;
-const STATUS_ORDER = { live: 0, scheduled: 1, finished: 2 } as const;
+// Redesenho de 03/12/2026 (opção B): a lista na língua da Hoje, em três blocos (Agora, Mais tarde, Encerrados hoje),
+// com a chance, a frase dos últimos 10 minutos e a situação da coleta (um buraco de fotos estraga a leitura e os
+// estudos). Gol ou vermelho dos últimos 5 minutos aparecem como selo discreto: sem som, sem piscar (regra 5).
 
-/** Ordens da lista. As de números (pressão, chutes, escanteios) só descrevem o jogo: não indicam onde apostar. */
-const ORDERS = [
-  { key: "campeonato", label: "Campeonato" },
-  { key: "horario", label: "Horário" },
-  { key: "pressure", label: "Pressão agora" },
-  { key: "shots", label: "Chutes" },
-  { key: "shots_on", label: "Chutes no gol" },
-  { key: "corners", label: "Escanteios" },
-] as const;
-type Order = (typeof ORDERS)[number]["key"];
-const STAT_LABEL: Record<string, string> = {
-  pressure: "Pressão (10 min)",
-  shots: "Chutes",
-  shots_on: "Chutes no gol",
-  corners: "Escanteios",
-};
-
-/** O par (mandante, visitante) da estatística da ordem escolhida; pressão é o índice dos últimos 10 minutos. */
-function pairOf(row: BoardRow, key: string): [number, number] | null {
-  if (key === "pressure") return row.pressure_now;
-  return row.stats[key] ?? null;
-}
+const PERIODS: Record<string, string> = { HT: "Int", BT: "Int", P: "Pên", INT: "Parado", SUSP: "Suspenso" };
+const pct = (x: number) => `${Math.round(x * 100)}`;
 
 function brasiliaTime(iso: string) {
   return new Date(iso).toLocaleTimeString("pt-BR", {
@@ -50,49 +25,60 @@ function brasiliaTime(iso: string) {
   });
 }
 
-const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-/** Linha do jogo na mesma língua da Hoje: chances (mercado antes, modelo ao vivo durante) e a frase de pressão. */
-function Reading({ row }: { row: BoardRow }) {
+function Chance({ row }: { row: BoardRow }) {
   if (row.status === "finished") {
-    if (!row.result || row.result_prob === null) return null;
-    const what = row.result === "draw" ? "o empate" : `a vitória do ${row.result === "home" ? row.home : row.away}`;
-    return (
-      <>
-        Antes do jogo, o mercado dava {pct(row.result_prob)} para {what}.
-      </>
-    );
+    if (!row.result || row.result_prob === null) return <span className="text-muted-foreground">–</span>;
+    return <span className="text-muted-foreground">o mercado dava {pct(row.result_prob)}%</span>;
   }
-  if (row.status === "live") {
-    const phrase = pressurePhrase(row, row.pressure_now);
-    return (
-      <>
-        {row.probs && (
-          <>
-            Agora: {pct(row.probs[0])} · empate {pct(row.probs[1])} · {pct(row.probs[2])}
-          </>
-        )}
-        {row.probs && phrase ? " · " : ""}
-        {phrase && (
-          <span
-            className="text-foreground"
-            title={
-              row.pressure_now
-                ? `Índice de pressão ${row.pressure_now[0].toFixed(0)} × ${row.pressure_now[1].toFixed(0)} (0–100, em teste)`
-                : undefined
-            }
-          >
-            {phrase}
-          </span>
-        )}
-      </>
-    );
-  }
-  if (!row.market) return <>Sem odds do mercado ainda.</>;
+  const p =
+    row.status === "live" && row.probs
+      ? row.probs
+      : row.market
+        ? [row.market.home, row.market.draw, row.market.away]
+        : null;
+  if (!p) return <span className="text-muted-foreground">sem odds ainda</span>;
   return (
-    <>
-      Mercado: {pct(row.market.home)} · empate {pct(row.market.draw)} · {pct(row.market.away)}
-    </>
+    <span
+      className="tabular-nums"
+      title={`${row.home} ${pct(p[0])}% · empate ${pct(p[1])}% · ${row.away} ${pct(p[2])}%${row.status === "live" ? " (modelo ao vivo)" : " (mercado sem margem)"}`}
+    >
+      {pct(p[0])} · {pct(p[1])} · {pct(p[2])}
+    </span>
+  );
+}
+
+function Collection({ row }: { row: BoardRow }) {
+  if (row.status === "scheduled") return <span className="text-muted-foreground">–</span>;
+  const missing = (row.gaps ?? []).reduce((n, [a, b]) => n + b - a - 1, 0);
+  if (row.stale)
+    return (
+      <span className="text-warning flex items-center gap-1" title="A última foto tem mais de 5 minutos">
+        <TriangleAlert className="size-3.5" aria-hidden="true" /> atrasada
+      </span>
+    );
+  if (missing > 0)
+    return (
+      <span
+        className="text-warning flex items-center gap-1"
+        title={`Sem fotos: ${(row.gaps ?? []).map(([a, b]) => `${a}' a ${b}'`).join(", ")}`}
+      >
+        <TriangleAlert className="size-3.5" aria-hidden="true" /> falha ({missing} min)
+      </span>
+    );
+  return (
+    <span className="text-muted-foreground flex items-center gap-1">
+      <span className="bg-up size-1.5 rounded-full" aria-hidden="true" /> ok
+    </span>
+  );
+}
+
+function Recent({ row }: { row: BoardRow }) {
+  if (!row.recent) return null;
+  const team = row.recent.side === "home" ? row.home : row.away;
+  return (
+    <span className="text-muted-foreground rounded border px-1.5 text-[10px]">
+      {row.recent.type === "goal" ? "gol" : "vermelho"} {team} {row.recent.minute}&apos;
+    </span>
   );
 }
 
@@ -100,21 +86,20 @@ function Row({
   row,
   selected,
   onSelect,
-  stat,
+  showLeague,
 }: {
   row: BoardRow;
   selected: boolean;
   onSelect: (id: number) => void;
-  stat?: string;
+  showLeague: boolean;
 }) {
-  const pair = stat ? pairOf(row, stat) : null;
   const clock =
     row.status === "live"
       ? (PERIODS[row.period ?? ""] ?? `${row.minute ?? 0}'`)
       : row.status === "finished"
         ? "Fim"
         : brasiliaTime(row.kickoff_utc);
-  const score = (n: number | null) => (row.status === "scheduled" ? "" : (n ?? 0));
+  const phrase = row.status === "live" ? pressurePhrase(row, row.pressure_now) : null;
   const reds = (n: number) =>
     n > 0 ? (
       <span
@@ -124,101 +109,148 @@ function Row({
       />
     ) : null;
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelect(row.match_id)}
-        aria-current={selected ? "true" : undefined}
+    <tr
+      onClick={() => onSelect(row.match_id)}
+      aria-current={selected ? "true" : undefined}
+      className={cn(
+        "cursor-pointer border-b align-top last:border-0",
+        selected ? "bg-primary/10 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/40",
+        row.status === "finished" && !selected && "opacity-75",
+      )}
+    >
+      <td
         className={cn(
-          "grid w-full grid-cols-[3rem_minmax(0,1fr)_1.5rem] items-start gap-x-2 px-2 py-2 text-left",
-          selected ? "bg-primary/10 shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted/50",
-          row.status === "finished" && "opacity-70",
+          "py-2 pr-1 pl-3 text-sm whitespace-nowrap tabular-nums",
+          row.status === "live" && "text-primary font-semibold",
         )}
       >
-        <span
-          className={cn(
-            "pt-0.5 text-center text-sm tabular-nums",
-            row.status === "live" ? "text-primary font-semibold" : "text-muted-foreground",
-          )}
+        {clock}
+      </td>
+      <td className="px-2 py-2">
+        <button
+          type="button"
+          className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left"
+          onClick={() => onSelect(row.match_id)}
         >
-          {clock}
-        </span>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          {(["home", "away"] as const).map((side) => (
-            <span key={side} className="flex items-center gap-1.5">
-              <TeamLogo
-                apiId={side === "home" ? row.home_api_id : row.away_api_id}
-                name={side === "home" ? row.home : row.away}
-                size={16}
-              />
-              <span className="truncate text-sm">{side === "home" ? row.home : row.away}</span>
-              {reds(side === "home" ? row.reds[0] : row.reds[1])}
-              <span className="font-heading ml-auto text-sm font-bold tabular-nums">
-                {score(side === "home" ? row.home_goals : row.away_goals)}
-              </span>
-            </span>
-          ))}
-          <span className="text-muted-foreground text-xs">
-            <Reading row={row} />
-          </span>
-          {stat && pair && (
-            <span className="flex items-baseline gap-1.5 text-xs tabular-nums">
-              <span className="text-muted-foreground">{STAT_LABEL[stat]}:</span>
-              <b className="text-home">{pair[0].toFixed(0)}</b>
-              <span className="text-muted-foreground">×</span>
-              <b className="text-away">{pair[1].toFixed(0)}</b>
-              <span className="text-muted-foreground">(total {(pair[0] + pair[1]).toFixed(0)})</span>
+          <TeamLogo apiId={row.home_api_id} name={row.home} size={16} />
+          <span className="font-medium">{row.home}</span>
+          {reds(row.reds[0])}
+          {row.status === "scheduled" ? (
+            <span className="text-muted-foreground text-xs">×</span>
+          ) : (
+            <span className="font-heading font-bold tabular-nums">
+              {row.home_goals ?? 0} × {row.away_goals ?? 0}
             </span>
           )}
+          {reds(row.reds[1])}
+          <TeamLogo apiId={row.away_api_id} name={row.away} size={16} />
+          <span className="font-medium">{row.away}</span>
+          <Recent row={row} />
+          <span className="@3xl:hidden">{(row.stale || (row.gaps ?? []).length > 0) && <Collection row={row} />}</span>
+        </button>
+        {showLeague && <span className="text-muted-foreground block text-[11px]">{row.league_name}</span>}
+        <span className="text-muted-foreground block text-[11px] @md:hidden">
+          <Chance row={row} />
         </span>
-        <ChevronRight className="text-muted-foreground mt-1 size-4" aria-hidden="true" />
-      </button>
-    </li>
+        {phrase && <span className="text-muted-foreground block text-[11px] @2xl:hidden">{phrase}</span>}
+      </td>
+      <td className="hidden px-2 py-2 text-xs @md:table-cell">
+        <Chance row={row} />
+      </td>
+      <td className="hidden px-2 py-2 text-xs @2xl:table-cell">
+        {phrase ? (
+          <span
+            title={
+              row.pressure_now
+                ? `Índice de pressão ${row.pressure_now[0].toFixed(0)} × ${row.pressure_now[1].toFixed(0)} (0–100, em teste)`
+                : undefined
+            }
+          >
+            {phrase}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">–</span>
+        )}
+      </td>
+      <td className="hidden px-2 py-2 text-xs @3xl:table-cell">
+        <Collection row={row} />
+      </td>
+      <td className="py-2 pr-3 pl-1 text-right">
+        <ChevronRight className="text-muted-foreground inline size-4" aria-hidden="true" />
+      </td>
+    </tr>
   );
 }
 
-function Group({
+function Block({
   title,
   rows,
   selected,
   onSelect,
-  defaultOpen,
+  showLeague,
+  live = false,
+  collapsible = false,
 }: {
   title: string;
   rows: BoardRow[];
   selected: number | null;
   onSelect: (id: number) => void;
-  defaultOpen: boolean;
+  showLeague: boolean;
+  live?: boolean;
+  collapsible?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const live = rows.filter((r) => r.status === "live").length;
+  const [open, setOpen] = useState(!collapsible || rows.some((r) => r.match_id === selected));
+  if (rows.length === 0) return null;
   return (
-    <section className="border-b last:border-0">
+    <section className="flex flex-col">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => collapsible && setOpen((v) => !v)}
         aria-expanded={open}
-        className="hover:bg-muted/40 flex w-full items-center gap-2 px-1 py-2 text-left"
+        disabled={!collapsible}
+        className="flex items-center gap-2 py-1.5 text-left text-xs font-semibold tracking-wide uppercase disabled:cursor-default"
       >
-        {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
-        <span className="text-sm font-semibold">{title}</span>
-        <span className="text-muted-foreground text-xs">
-          {rows.length} jogo{rows.length > 1 ? "s" : ""}
-          {live ? ` · ${live} ao vivo` : ""}
-        </span>
+        {collapsible &&
+          (open ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />)}
+        {live && <span className="bg-primary size-2 rounded-full" aria-hidden="true" />}
+        {title} <span className="text-muted-foreground font-normal">({rows.length})</span>
       </button>
       {open && (
-        <ul className="divide-y pb-1">
-          {rows.map((r) => (
-            <Row key={r.match_id} row={r} selected={selected === r.match_id} onSelect={onSelect} />
-          ))}
-        </ul>
+        <div className="bg-card @container overflow-x-auto rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="text-muted-foreground text-[11px]">
+              <tr className="border-b text-left">
+                <th className="py-1.5 pl-3 font-normal">{live ? "Min" : title === "Mais tarde" ? "Hora" : ""}</th>
+                <th className="px-2 py-1.5 font-normal">Jogo</th>
+                <th className="hidden px-2 py-1.5 font-normal @md:table-cell">
+                  {live ? "Chance agora (1 · X · 2)" : "Chance (1 · X · 2)"}
+                </th>
+                <th className="hidden px-2 py-1.5 font-normal @2xl:table-cell">Últimos 10 min</th>
+                <th className="hidden px-2 py-1.5 font-normal @3xl:table-cell">Coleta</th>
+                <th className="w-6" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <Row
+                  key={r.match_id}
+                  row={r}
+                  selected={selected === r.match_id}
+                  onSelect={onSelect}
+                  showLeague={showLeague}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
 }
 
-/** Quadro "Jogos agora": em andamento, começando nas próximas 3 horas e encerrados há pouco. */
+const byKickoff = (a: BoardRow, b: BoardRow) => a.kickoff_utc.localeCompare(b.kickoff_utc);
+
+/** Quadro do Ao vivo: rolando agora, começando nas próximas 3 horas e os encerrados do dia. */
 export function LiveBoard({
   data,
   selected,
@@ -228,127 +260,62 @@ export function LiveBoard({
   selected: number | null;
   onSelect: (matchId: number) => void;
 }) {
-  const [status, setStatus] = useState<string>("");
-  const [order, setOrder] = useState<Order>("campeonato");
-  const [query, setQuery] = useState("");
-  const needle = plain(query).trim();
-  const rows = data.rows.filter(
-    (r) =>
-      (!status || r.status === status) &&
-      (!needle || plain(`${r.home} ${r.away} ${r.league_name} ${r.league_country}`).includes(needle)),
+  const [league, setLeague] = useState("all");
+  const leagues = [...new Map(data.rows.map((r) => [r.league, r])).values()].sort(
+    (a, b) => a.league_order - b.league_order || a.league_name.localeCompare(b.league_name),
   );
-  const count = (s: string) => data.rows.filter((r) => !s || r.status === s).length;
-  const sorted = [...rows].sort(
-    (a, b) =>
-      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
-      (a.status === "live" ? (b.minute ?? 0) - (a.minute ?? 0) : 0) ||
-      a.kickoff_utc.localeCompare(b.kickoff_utc),
-  );
-  const leagues = new Map<string, BoardRow[]>();
-  for (const r of sorted) leagues.set(r.league, [...(leagues.get(r.league) ?? []), r]);
-  const groups = [...leagues.values()]
-    .map((list) => ({
-      key: list[0].league,
-      title: `${list[0].league_name}${list[0].league_country ? ` (${list[0].league_country})` : ""}`,
-      list,
-      live: list.some((r) => r.status === "live"),
-      order: list[0].league_order,
-    }))
-    .sort((a, b) => Number(b.live) - Number(a.live) || a.order - b.order || a.title.localeCompare(b.title));
+  const active = leagues.some((r) => r.league === league) ? league : "all";
+  const rows = data.rows.filter((r) => active === "all" || r.league === active);
+  const showLeague = active === "all" && leagues.length > 1;
+  const live = rows.filter((r) => r.status === "live").sort((a, b) => (b.minute ?? 0) - (a.minute ?? 0));
+  const later = rows.filter((r) => r.status === "scheduled").sort(byKickoff);
+  const done = rows.filter((r) => r.status === "finished").sort((a, b) => byKickoff(b, a));
+  const next = later[0];
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_TABS.map((t) => (
-            <button
-              key={t.key || "todos"}
-              type="button"
-              aria-pressed={status === t.key}
-              onClick={() => setStatus(t.key)}
-              className={cn(
-                "h-8 rounded-full border px-3 text-xs",
-                status === t.key ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted",
-              )}
-            >
-              {t.label} {count(t.key)}
-            </button>
-          ))}
-        </div>
-        <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          Ordenar por
-          <select
-            value={order}
-            onChange={(e) => setOrder(e.target.value as Order)}
-            className="bg-background text-foreground h-8 rounded-lg border px-2 text-xs"
-          >
-            {ORDERS.map((o) => (
-              <option key={o.key} value={o.key}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <label className="relative">
-        <Search
-          className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
-          aria-hidden="true"
+      {leagues.length > 1 && (
+        <Chips
+          label="Competição"
+          size="sm"
+          value={active}
+          onChange={setLeague}
+          options={[
+            { value: "all", label: "Todas", count: data.rows.length },
+            ...leagues.map((r) => ({
+              value: r.league,
+              label: r.league_name,
+              count: data.rows.filter((x) => x.league === r.league).length,
+            })),
+          ]}
         />
-        <span className="sr-only">Buscar time ou campeonato</span>
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar time ou campeonato"
-          className="bg-background h-8 w-full rounded-lg border pr-2 pl-8 text-xs"
-        />
-      </label>
-      {rows.length === 0 ? (
-        <EmptyState title={data.rows.length ? "Nenhum jogo com esse filtro" : "Nenhum jogo agora"}>
-          {data.rows.length
-            ? "Troque a situação ou a busca."
-            : "O quadro mostra os jogos rolando, os que começam nas próximas 3 horas e os encerrados há pouco."}
-        </EmptyState>
-      ) : order === "campeonato" ? (
-        <div className="flex flex-col">
-          {groups.map((g) => (
-            <Group
-              key={`${g.key}-${needle ? "q" : ""}`}
-              title={g.title}
-              rows={g.list}
-              selected={selected}
-              onSelect={onSelect}
-              defaultOpen={g.live || Boolean(needle) || groups.length <= 4}
-            />
-          ))}
-        </div>
-      ) : order === "horario" ? (
-        <ul className="divide-y">
-          {[...rows]
-            .sort((a, b) => a.kickoff_utc.localeCompare(b.kickoff_utc))
-            .map((r) => (
-              <Row key={r.match_id} row={r} selected={selected === r.match_id} onSelect={onSelect} />
-            ))}
-        </ul>
-      ) : (
-        <ul className="divide-y">
-          {[...rows]
-            .sort((a, b) => {
-              const total = (r: BoardRow) => {
-                const pr = pairOf(r, order);
-                return pr ? pr[0] + pr[1] : -1;
-              };
-              return STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || total(b) - total(a);
-            })
-            .map((r) => (
-              <Row key={r.match_id} row={r} selected={selected === r.match_id} onSelect={onSelect} stat={order} />
-            ))}
-        </ul>
       )}
-      <p className="text-muted-foreground border-t pt-2 text-[11px] leading-relaxed">
-        Chances: mercado sem margem antes do apito; com a bola rolando, o modelo ao vivo (placar, minuto, força dos
-        times e expulsões). A frase vem do índice de pressão dos últimos 10 minutos, ainda em teste: descreve, não prevê
-        gol.
+      {data.rows.length === 0 && (
+        <EmptyState title="Nenhum jogo agora">
+          Nenhum jogo das competições acompanhadas está rolando, começa nas próximas 3 horas ou acabou hoje.
+        </EmptyState>
+      )}
+      {data.rows.length > 0 && live.length === 0 && (
+        <p className="text-muted-foreground text-sm">
+          Nenhum jogo rolando agora
+          {next ? ` · próximo: ${next.home} × ${next.away} às ${brasiliaTime(next.kickoff_utc)}` : ""}.
+        </p>
+      )}
+      <Block title="Agora" live rows={live} selected={selected} onSelect={onSelect} showLeague={showLeague} />
+      <Block title="Mais tarde" rows={later} selected={selected} onSelect={onSelect} showLeague={showLeague} />
+      <Block
+        title="Encerrados hoje"
+        collapsible
+        rows={done}
+        selected={selected}
+        onSelect={onSelect}
+        showLeague={showLeague}
+      />
+      <p className="text-muted-foreground text-[11px] leading-relaxed">
+        Chance de cada resultado (mandante · empate · visitante, em %): antes do apito, o mercado sem a margem; com a
+        bola rolando, o modelo ao vivo (placar, minuto, força dos times e expulsões). A frase vem do índice de pressão
+        dos últimos 10 minutos, ainda em teste: descreve, não prevê gol. Coleta: &quot;falha&quot; quando faltam fotos
+        no meio do jogo; esses trechos não entram nos estudos.
       </p>
     </div>
   );

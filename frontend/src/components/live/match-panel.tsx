@@ -1,7 +1,16 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Crosshair, Flag, Info, MonitorPlay } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronRight,
+  Crosshair,
+  Flag,
+  Info,
+  MonitorPlay,
+  TriangleAlert,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -11,8 +20,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 
 import { Pitch, WindowsCard } from "@/components/live/match-extras";
-import { PressureChart } from "@/components/live/live-charts";
+import { PressureChart, ProbabilityChart } from "@/components/live/live-charts";
 import { PlayerPopover } from "@/components/live/player-card";
+import { MatchStakes } from "@/components/competitions/match-stakes";
+import { MatchNews } from "@/components/news/match-news";
 import { EmptyState, ErrorState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -120,6 +131,7 @@ type Item = {
   event?: MatchEvent;
   text?: string;
   who?: string;
+  gap?: boolean; // somado de um trecho sem fotos
 };
 
 /** Gol anulado: o VAR da fonte ("Goal cancelled") ou um gol que a fonte tirou da lista ("Goal retracted"). */
@@ -212,6 +224,7 @@ function itemsOf(data: MatchLive): Item[] {
         side: a.side,
         kind: "Corner",
         text: a.count > 1 ? `${a.count} escanteios` : "Escanteio",
+        gap: a.after_gap,
       });
     } else if (a.kind === "shot_on") {
       items.push({
@@ -221,6 +234,7 @@ function itemsOf(data: MatchLive): Item[] {
         kind: "ShotOn",
         text: a.count > 1 ? `${a.count} chutes no gol` : "Chute no gol",
         who: a.who.join(", ") || undefined,
+        gap: a.after_gap,
       });
     }
   }
@@ -274,7 +288,9 @@ function EventsList({ data }: { data: MatchLive }) {
               : undefined;
             const halftime = i > 0 && items[i - 1].minute > 45 && x.minute <= 45;
             const home = x.side === "home";
-            const label = e ? eventLabel(e) : (x.text ?? "");
+            const label = e
+              ? eventLabel(e)
+              : `${x.text ?? ""}${x.gap ? " (somado do trecho sem fotos, não foi neste minuto)" : ""}`;
             const who = name ? (
               player ? (
                 <PlayerPopover p={player} data={data} className="font-medium underline-offset-2 hover:underline">
@@ -745,6 +761,8 @@ function PlayersView({ data }: { data: MatchLive }) {
 }
 
 // --- Painel do jogo ------------------------------------------------------------------------------------------------
+// Redesenho de 03/12/2026 (opção B): placar com o aviso de coleta; chance agora contra o mercado antes do jogo;
+// Resumo em blocos (últimos 10 minutos, momentos-chave, este jogo nos estudos); Estatísticas, Jogadores e Escalação.
 
 const KEY_COUNTS: { key: string; label: string }[] = [
   { key: "corners", label: "Escanteios" },
@@ -773,6 +791,8 @@ function KeyCounts({ d }: { d: MatchLive }) {
   );
 }
 
+const gapText = (gaps: [number, number][]) => gaps.map(([a, b]) => `${a}' a ${b}'`).join(", ");
+
 function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => void }) {
   const status =
     d.status === "FT" || d.status === "AET" || d.status === "PEN"
@@ -782,7 +802,7 @@ function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => vo
         : d.minute !== null
           ? "live"
           : "scheduled";
-  const progress = d.minute !== null ? Math.min(1, d.minute / 90) : 0;
+  const gaps = d.gaps ?? [];
   return (
     <div className="bg-card flex flex-col gap-3 rounded-xl border p-4">
       <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -810,10 +830,16 @@ function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => vo
           <span className="font-heading truncate text-base font-semibold sm:text-lg">{d.away}</span>
         </div>
       </div>
-      <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-hidden="true">
-        <div className="bg-primary h-full transition-[width] duration-700" style={{ width: `${progress * 100}%` }} />
-      </div>
       <KeyCounts d={d} />
+      {gaps.length > 0 && (
+        <p className="border-warning/40 bg-warning/10 text-warning flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            Sem dados de {gapText(gaps)}: a coleta parou nesse trecho. Os números totais voltaram certos, mas o que
+            aconteceu ali aparece somado no minuto em que a coleta voltou, e o trecho não entra nos estudos.
+          </span>
+        </p>
+      )}
       <div className="text-muted-foreground flex flex-wrap items-center justify-center gap-2 text-xs">
         <span>
           {SOURCE_NAMES[d.source] ?? d.source}
@@ -835,25 +861,22 @@ function Scoreboard({ d, onSource }: { d: MatchLive; onSource: (s: string) => vo
 
 const EARLY_MINUTES = 8;
 
-/** Acima da dobra: a chance de cada resultado agora (modelo ao vivo), quem cria mais e o próximo gol. No começo do
- * jogo, a chance do mercado antes do apito no lugar dos gráficos vazios. */
-function Headline({ d }: { d: MatchLive }) {
+/** Bloco 1: a chance de cada resultado agora (modelo ao vivo v2) ao lado do mercado sem margem antes do apito. */
+function ChanceBlock({ d }: { d: MatchLive }) {
   const p = d.probabilities.at(-1);
   const finished = ["FT", "AET", "PEN"].includes(d.status);
   const pre = d.prematch;
   const early = !finished && (d.minute ?? 0) < EARLY_MINUTES;
-  const last = d.pressure.at(-1);
-  const phrase = last ? pressurePhrase(d, [last.home, last.away]) : null;
   const parts = p
     ? [
-        { label: d.home, value: p.home, className: "bg-home" },
-        { label: "Empate", value: p.draw, className: "bg-muted-foreground/40" },
-        { label: d.away, value: p.away, className: "bg-away" },
+        { key: "home", label: d.home, value: p.home, pre: pre?.home, className: "bg-home" },
+        { key: "draw", label: "Empate", value: p.draw, pre: pre?.draw, className: "bg-muted-foreground/40" },
+        { key: "away", label: d.away, value: p.away, pre: pre?.away, className: "bg-away" },
       ]
     : [];
   return (
-    <div className="bg-card flex flex-col gap-2 rounded-xl border p-4 text-sm">
-      {p && !finished && (
+    <section className="bg-card flex flex-col gap-2 rounded-xl border p-4 text-sm" aria-label="Chance agora">
+      {p && !finished ? (
         <>
           <p className="text-muted-foreground flex items-center gap-1 text-xs">
             Chance de cada resultado agora
@@ -869,17 +892,21 @@ function Headline({ d }: { d: MatchLive }) {
           <div className="flex h-3 overflow-hidden rounded-full" aria-hidden="true">
             {parts.map((x) => (
               <div
-                key={x.label}
+                key={x.key}
                 className={cn(x.className, "transition-[width] duration-500")}
                 style={{ width: `${x.value * 100}%` }}
               />
             ))}
           </div>
-          <div className="flex justify-between text-sm font-medium tabular-nums">
-            {parts.map((x) => (
-              <span key={x.label}>
-                {x.label} {formatPct(x.value, 0)}
-              </span>
+          <div className="grid grid-cols-3 gap-2 tabular-nums">
+            {parts.map((x, i) => (
+              <div key={x.key} className={cn("flex flex-col", i === 1 && "items-center", i === 2 && "items-end")}>
+                <span className="max-w-full truncate text-xs">{x.label}</span>
+                <span className="font-heading text-lg font-semibold">{formatPct(x.value, 0)}</span>
+                {x.pre !== undefined && (
+                  <span className="text-muted-foreground text-[11px]">antes: {formatPct(x.pre, 0)}</span>
+                )}
+              </div>
             ))}
           </div>
           <p className="text-muted-foreground text-xs tabular-nums">
@@ -887,40 +914,225 @@ function Headline({ d }: { d: MatchLive }) {
             mais gols {formatPct(p.no_more_goals, 0)}
           </p>
         </>
+      ) : (
+        pre && (
+          <p className="text-muted-foreground text-xs">
+            {finished ? "Antes do jogo, o" : "O"} mercado sem margem ({pre.book}): {d.home} {formatPct(pre.home, 0)} ·
+            empate {formatPct(pre.draw, 0)} · {d.away} {formatPct(pre.away, 0)}.
+          </p>
+        )
       )}
-      {pre && (early || finished) && (
-        <p className="text-muted-foreground text-xs">
-          Antes do jogo, o mercado sem margem ({pre.book}): {d.home} {formatPct(pre.home, 0)} · empate{" "}
-          {formatPct(pre.draw, 0)} · {d.away} {formatPct(pre.away, 0)}.
+      {!p && !pre && <p className="text-muted-foreground text-xs">Sem odds antes do jogo: a chance não é calculada.</p>}
+      {pre && p && !finished && (
+        <p className="text-muted-foreground text-[11px]">
+          &quot;Antes&quot;: o mercado sem margem ({pre.book}) perto do apito. A diferença vem do placar, do relógio e
+          das expulsões, não é valor.
         </p>
       )}
-      {!finished && phrase && !early && (
-        <p className="border-t pt-2">
-          <span
-            title={last ? `Índice de pressão ${last.home.toFixed(0)} × ${last.away.toFixed(0)} (0–100, em teste)` : ""}
-          >
-            Nos últimos 10 minutos: <b>{phrase}</b>
+      {!early && d.probabilities.length > 1 && (
+        <details className="border-t pt-2">
+          <summary className="text-muted-foreground cursor-pointer text-xs">Ver como a chance andou no jogo</summary>
+          <div className="pt-2">
+            <ProbabilityChart data={d} />
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+const LAST10_STATS: { key: string; label: string; digits?: number }[] = [
+  { key: "shots", label: "Chutes" },
+  { key: "shots_on", label: "No gol" },
+  { key: "corners", label: "Escanteios" },
+  { key: "xg", label: "xG", digits: 2 },
+];
+
+/** Bloco 2: os últimos 10 minutos (frase da pressão, números do trecho e o gráfico). */
+function Last10Block({ d }: { d: MatchLive }) {
+  const last = d.pressure.at(-1);
+  const phrase = last ? pressurePhrase(d, [last.home, last.away]) : null;
+  const rows = LAST10_STATS.map((s) => ({ ...s, v: d.stats.find((x) => x.key === s.key) })).filter(
+    (s) => s.v && s.v.home_last10 !== null && s.v.away_last10 !== null,
+  );
+  return (
+    <section className="flex flex-col gap-2" aria-label="Últimos 10 minutos">
+      <h3 className="text-sm font-semibold">Últimos 10 minutos</h3>
+      {phrase ? (
+        <p
+          className="text-sm"
+          title={last ? `Índice de pressão ${last.home.toFixed(0)} × ${last.away.toFixed(0)} (0–100, em teste)` : ""}
+        >
+          <b>{phrase}</b>
+          <span className="text-muted-foreground text-xs">
+            {" "}
+            · índice de pressão em teste: descreve o jogo, não prevê gol
           </span>
-          <span className="text-muted-foreground text-xs"> · índice de pressão em teste, descreve e não prevê gol</span>
+        </p>
+      ) : null}
+      {rows.length > 0 ? (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {rows.map((s) => (
+            <div key={s.key} className="bg-card rounded-lg border px-2 py-1.5 text-center">
+              <span className="text-muted-foreground block text-[11px]">
+                {s.key === "xg" ? <Term id="xg">xG</Term> : s.label}
+              </span>
+              <span className="font-heading text-base font-semibold tabular-nums">
+                <span className="text-home">{fmt(s.v!.home_last10, s.digits ?? 0)}</span>
+                <span className="text-muted-foreground mx-1 text-xs">×</span>
+                <span className="text-away">{fmt(s.v!.away_last10, s.digits ?? 0)}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-muted-foreground text-xs">
+          Sem dados dos últimos 10 minutos (faltam fotos nesse trecho ou o jogo ainda não chegou lá).
         </p>
       )}
-      {early && (
-        <p className="text-muted-foreground border-t pt-2 text-xs">
-          O jogo começou há pouco: os gráficos e a leitura de pressão aparecem a partir dos {EARLY_MINUTES} minutos.
-        </p>
+      {d.pressure.length > 0 && <PressureChart data={d} />}
+    </section>
+  );
+}
+
+/** Lances que mudam o jogo: gols (e anulados), pênalti perdido, vermelhos e VAR. */
+const isKeyMoment = (e: MatchEvent) =>
+  e.type === "Goal" || e.type === "Var" || (e.type === "Card" && e.detail.includes("Red"));
+
+/** Bloco 3: momentos-chave, com a linha do tempo completa (escanteios, chutes, cartões, trocas) ao abrir. */
+function MomentsBlock({ d }: { d: MatchLive }) {
+  const [all, setAll] = useState(false);
+  const key = d.events.filter(isKeyMoment).slice().reverse();
+  const total = itemsOf(d).length;
+  return (
+    <section className="flex flex-col gap-2" aria-label="Momentos-chave">
+      <h3 className="text-sm font-semibold">Momentos-chave</h3>
+      {!all &&
+        (key.length === 0 ? (
+          <p className="text-muted-foreground text-sm">Nenhum gol, expulsão ou revisão do VAR até agora.</p>
+        ) : (
+          <ul className="flex flex-col gap-1 text-sm">
+            {key.map((e, i) => {
+              const own = e.type === "Goal" && e.detail === "Own Goal";
+              return (
+                <li key={i} className="flex items-center gap-2">
+                  <span className="text-muted-foreground w-10 text-right tabular-nums">
+                    {e.minute}
+                    {e.extra ? `+${e.extra}` : ""}&apos;
+                  </span>
+                  <ItemIcon
+                    item={{ minute: e.minute, extra: e.extra, side: e.side as "home" | "away", kind: e.type, event: e }}
+                  />
+                  <span
+                    className={cn("size-2 shrink-0 rounded-full", e.side === "home" ? "bg-home" : "bg-away")}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    <span className="font-medium">{eventLabel(e)}</span>
+                    {e.player && <span> · {e.player}</span>}
+                    <span className="text-muted-foreground text-xs">
+                      {" "}
+                      · {e.side === "home" ? d.home : d.away}
+                      {own ? " (a favor)" : ""}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ))}
+      {total > 0 && (
+        <button
+          type="button"
+          onClick={() => setAll((v) => !v)}
+          aria-expanded={all}
+          className="text-primary w-fit text-sm hover:underline"
+        >
+          {all ? "Ver só os momentos-chave" : `Ver todos os lances (${total}): escanteios, chutes, cartões e trocas`}
+        </button>
       )}
-    </div>
+      {all && <EventsList data={d} />}
+    </section>
+  );
+}
+
+type LiveStudies = {
+  studies: { key: string; name: string; applies: boolean; why: string; progress: string }[];
+  counts: { journal: number; study: number; multiple: number };
+  gaps: [number, number][];
+  gap_note: string;
+  rules_note: string;
+};
+
+/** Bloco 4: em quais estudos o jogo entra e quanto já rendeu de amostra. Nada de resultado: os estudos estão lacrados. */
+function StudiesBlock({ matchId }: { matchId: number }) {
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: ["live-studies", matchId],
+    queryFn: () => api<LiveStudies>(`/api/live/matches/${matchId}/studies`),
+    enabled: open,
+    refetchInterval: open ? 60_000 : false,
+  });
+  const s = query.data;
+  return (
+    <section className="bg-card rounded-xl border" aria-label="Este jogo nos estudos">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold"
+      >
+        {open ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
+        Este jogo nos estudos
+        <span className="text-muted-foreground text-xs font-normal">só participação; resultados lacrados</span>
+      </button>
+      {open && (
+        <div className="flex flex-col gap-3 border-t px-4 py-3 text-sm">
+          {query.isPending && <Skeleton className="h-20 w-full" />}
+          {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
+          {s && (
+            <>
+              <ul className="flex flex-col gap-2">
+                {s.studies.map((x) => (
+                  <li key={x.key} className="flex flex-col">
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={cn("size-2 rounded-full", x.applies ? "bg-primary" : "bg-muted-foreground/40")}
+                        aria-hidden="true"
+                      />
+                      <span className="font-medium">{x.name}</span>
+                      <span className="text-muted-foreground text-xs">{x.applies ? "entra" : "não entra"}</span>
+                    </span>
+                    <span className="text-muted-foreground pl-4 text-xs">{x.applies ? x.progress : x.why}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-muted-foreground text-xs">
+                Anotações neste jogo: {s.counts.journal} no Diário, {s.counts.study} de estudos (pré-jogo),{" "}
+                {s.counts.multiple} em Múltiplas.{" "}
+                <Link href={`/jogo?id=${matchId}`} className="text-primary hover:underline">
+                  Ver na página do jogo
+                </Link>
+              </p>
+              {s.gap_note && <p className="text-warning text-xs">⚠ {s.gap_note}</p>}
+              <p className="text-muted-foreground text-xs">{s.rules_note}</p>
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
 const MATCH_TABS = [
   { value: "resumo", label: "Resumo" },
   { value: "estatisticas", label: "Estatísticas" },
+  { value: "jogadores", label: "Jogadores" },
   { value: "escalacao", label: "Escalação" },
   { value: "mercado", label: "Mercado (depois do jogo)" },
 ] as const;
 
-/** Um jogo ao vivo: placar e a chance agora no topo; Resumo (gráficos e lances), Estatísticas e Escalação. */
+/** Um jogo ao vivo: placar e chance agora no topo; Resumo em blocos, Estatísticas, Jogadores e Escalação. */
 export function MatchPanel({
   matchId,
   gameLink = true,
@@ -965,18 +1177,18 @@ export function MatchPanel({
   const marketTab = showMarket && finished && Boolean(d.market);
   const early = !finished && (d.minute ?? 0) < EARLY_MINUTES;
   const available = MATCH_TABS.filter(
-    (t) => (t.value !== "escalacao" || hasPitch) && (t.value !== "mercado" || marketTab),
+    (t) => (t.value !== "jogadores" || d.players.length > 0) && (t.value !== "mercado" || marketTab),
   );
   const current = available.some((t) => t.value === tab) ? tab : "resumo";
   return (
     <div className="flex flex-col gap-3">
+      <Scoreboard d={d} onSource={setSource} />
       {gameLink && (
         <Link href={`/jogo?id=${matchId}`} className="text-primary w-fit text-sm hover:underline">
-          Abrir o jogo completo (pré-jogo, entradas, notícias) ›
+          Abrir o jogo completo (pré-jogo, anotações, notícias) ›
         </Link>
       )}
-      <Scoreboard d={d} onSource={setSource} />
-      <Headline d={d} />
+      <ChanceBlock d={d} />
       <Tabs value={current} onValueChange={(v) => setTab(String(v))}>
         <TabsList className="bg-rail/95 supports-[backdrop-filter]:bg-rail/80 sticky top-[5.5rem] z-10 backdrop-blur">
           {available.map((t) => (
@@ -985,32 +1197,41 @@ export function MatchPanel({
             </TabsTab>
           ))}
         </TabsList>
-        <TabsPanel value="resumo" className="flex flex-col gap-4">
-          {!early && d.pressure.length > 0 && (
+        <TabsPanel value="resumo" className="flex flex-col gap-5">
+          {early ? (
+            <p className="text-muted-foreground text-sm">
+              O jogo começou há pouco: a leitura dos últimos 10 minutos aparece a partir dos {EARLY_MINUTES} minutos.
+            </p>
+          ) : (
+            !finished && <Last10Block d={d} />
+          )}
+          {finished && d.pressure.length > 0 && (
             <section className="flex flex-col gap-1">
-              <h3 className="text-sm font-semibold">Pressão minuto a minuto</h3>
-              <p className="text-muted-foreground text-xs">
-                Índice de pressão (chutes, escanteios e xG dos últimos 10 minutos), ainda em teste: descreve o jogo e
-                não prevê gol.
-              </p>
+              <h3 className="text-sm font-semibold">Pressão ao longo do jogo</h3>
               <PressureChart data={d} />
             </section>
           )}
-          <section className="flex flex-col gap-1">
-            <h3 className="text-sm font-semibold">Lances</h3>
-            <EventsList data={d} />
-          </section>
+          <MomentsBlock d={d} />
+          <StudiesBlock matchId={matchId} />
         </TabsPanel>
         <TabsPanel value="estatisticas" className="flex flex-col gap-6">
           <StatsBars data={d} />
           {d.windows.length > 0 && <WindowsCard data={d} />}
-          {d.players.length > 0 && <PlayersView data={d} />}
         </TabsPanel>
-        {hasPitch && (
-          <TabsPanel value="escalacao">
-            <Pitch data={d} />
+        {d.players.length > 0 && (
+          <TabsPanel value="jogadores">
+            <PlayersView data={d} />
           </TabsPanel>
         )}
+        <TabsPanel value="escalacao" className="flex flex-col gap-4">
+          {hasPitch ? (
+            <Pitch data={d} />
+          ) : (
+            <p className="text-muted-foreground text-sm">A escalação ainda não saiu na fonte.</p>
+          )}
+          <MatchNews matchId={matchId} />
+          <MatchStakes matchId={matchId} league={d.league} />
+        </TabsPanel>
         {marketTab && d.market && (
           <TabsPanel value="mercado">
             <MarketCard data={d} market={d.market} />
