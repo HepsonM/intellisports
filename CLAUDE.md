@@ -942,3 +942,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   períodos, sem mexer no índice dos protocolos. Lista em Agora / Mais tarde / Encerrados hoje com chance, frase dos
   últimos 10 min e coleta; ficha com chance agora × mercado antes, últimos 10 min, momentos-chave e "Este jogo nos
   estudos" (só participação, resultados lacrados). 645 testes no backend.
+- **04–05/12/2026, escanteio do 1º tempo** (`docs/fase-9-observacao.md`, seção 48): versão de 1º tempo da regra de
+  escanteios recentes (20'–40', mais um escanteio até o intervalo) disparou 1 vez em 117 jogos e foi desligada; sem a
+  condição de pressão, 11 disparos no replay (não é achado). Regra 26 ("2 escanteios em 10 min") ativa, com critério
+  registrado: 100 entradas, lucro médio > 0 com p < 0,05, prazo 31/05/2027. **N de tentativas: 50.**

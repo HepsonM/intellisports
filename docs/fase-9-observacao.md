@@ -1223,3 +1223,15 @@ escanteio dos 10 minutos (o estudo segue com o cartão próprio em Observação)
   saía deslocada no eixo de minutos com barras empilhadas); a linha de posse para no buraco. O componente de área do
   ECharts não estava registrado (`MarkAreaComponent`).
 - 645 testes no backend.
+
+## 48. Regra de escanteio do 1º tempo (04–05/12/2026, pedido do usuário)
+
+- **Regra 25** ("pressão com escanteios recentes" só no 1º tempo, 20'–40', pressão ≥ 40 por 5 min e 2+ escanteios em
+  10 min, mercado "mais um escanteio até o intervalo", uma entrada por jogo): no replay de 117 jogos gravados desde 25/11
+  disparou 1 vez (devolvida). **Desligada.**
+- **Variações no replay** (+4 no N): 1 escanteio em 10 min, pressão por 3 min e as duas juntas deram o mesmo disparo
+  único; antes do intervalo, a pressão sustentada é rara e é ela que segura a regra. Sem a pressão: 11 disparos, 8
+  ganhas, 2 devolvidas, 1 perdida, casa ~40%, odd média 2,36. Amostra mínima e escolhida depois de ver: não é achado.
+- **Regra 26** ("2 escanteios em 10 min, 20'–40'", sem pressão): ativa, com critério registrado na hipótese: só
+  entradas depois do registro; 100 entradas decididas; lucro médio > 0 (t unilateral, p < 0,05); prazo 31/05/2027.
+- **N de tentativas: 50** (a variação que virou regra não conta duas vezes).
