@@ -946,3 +946,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   escanteios recentes (20'–40', mais um escanteio até o intervalo) disparou 1 vez em 117 jogos e foi desligada; sem a
   condição de pressão, 11 disparos no replay (não é achado). Regra 26 ("2 escanteios em 10 min") ativa, com critério
   registrado: 100 entradas, lucro médio > 0 com p < 0,05, prazo 31/05/2027. **N de tentativas: 50.**
+  **Correção em 05/12:** sem time em foco, as condições dos últimos 10 min eram ignoradas (a regra 26 disparava em
+  qualquer jogo) e a escada de escanteios devolvia o "exatamente N" em vez de perder. Das 6 entradas de 05/12, só 3
+  cumpriam a condição. 647 testes no backend.

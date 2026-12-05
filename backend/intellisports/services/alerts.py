@@ -626,6 +626,16 @@ def check(
     ):
         return Check(False, None, "poucas faltas recentes")
     if config.pressure_side == "none":
+        # Sem time em foco, as condições dos últimos 10 minutos valem para os dois times somados. Até 05/12/2026 elas
+        # eram puladas aqui, e a regra "2 escanteios em 10 min" disparava sem escanteio recente nenhum.
+        for key, wanted in (
+            ("shots_on", config.min_shots_on_10),
+            ("corners", config.min_corners_10),
+            ("shots", config.min_shots_10),
+            ("xg", config.min_xg_10),
+        ):
+            if wanted and sum(_window_sum(snapshots, side, key, minute) for side in ("home", "away")) < wanted:
+                return Check(False, None, "poucos lances recentes")
         return Check(True, None, "condições de minuto e placar")
     if config.pressure_side == "losing":
         if hg == ag:
@@ -771,6 +781,12 @@ def _ladder_price(ladder: dict[str, Any] | None, line: float) -> tuple[float, fl
     keys = ["over", "exactly", "under"] if "exactly" in q else ["over", "under"]
     fair = odds_math.fair_probabilities([q[k] for k in keys])
     return float(q["over"]), fair[0]
+
+
+def _ladder_over_profit(line: float, odd: float, total: int) -> float:
+    """ "Over N" da escada de 3 vias de escanteios: ganha com mais de N; com exatamente N perde (o "Exactly" é outro
+    resultado da casa, não devolução). Até 05/12/2026 o empate era liquidado como devolvido."""
+    return odd - 1.0 if total > line else -1.0
 
 
 def market_at(
@@ -939,8 +955,9 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
         half = halftime_snapshot(snaps)
         if half is None:
             return None
-        total = half.home_goals + half.away_goals if alert.market == "goals_limit_ht" else _count(half, ("corners",))
-        return settlement.profit("ou", alert.line, "over", alert.odd, total, 0)
+        if alert.market == "corners_limit_ht":
+            return _ladder_over_profit(alert.line, alert.odd, _count(half, ("corners",)))
+        return settlement.profit("ou", alert.line, "over", alert.odd, half.home_goals + half.away_goals, 0)
     if alert.market in ("goals_limit_ft", "corners_limit_ft", "corners_asian_next") and alert.line is not None:
         if not finished:
             return None
@@ -953,6 +970,8 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
             if not snaps:
                 return None
             total = _count(snaps[-1], ("corners",))
+            if alert.market == "corners_limit_ft":
+                return _ladder_over_profit(alert.line, alert.odd, total)
         return settlement.profit("ou", alert.line, "over", alert.odd, total, 0)
     if alert.market == "corner_race" and alert.line is not None:
         winner = race_winner(_corner_snapshots(db, alert.match_id), int(alert.line))

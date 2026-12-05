@@ -98,6 +98,23 @@ def test_ht_markets_only_fire_in_the_first_half():
         alerts.RuleConfig.model_validate({"minute_from": 50, "minute_to": 60, "target": "corners_limit_ht"})
 
 
+def test_no_focus_side_still_checks_recent_counts_of_both_teams():
+    # Regra 26 (05/12/2026): sem time em foco, "2 escanteios em 10 min" soma os dois times; antes era ignorado.
+    config = alerts.RuleConfig.model_validate(
+        {"minute_from": 20, "minute_to": 40, "pressure_side": "none", "min_corners_10": 2, "target": "corners_limit_ht"}
+    )
+    quiet = [snap(20, hc=1, status="1H"), snap(33, hc=1, status="1H")]
+    assert not alerts.check(config, quiet, []).ok
+    one_each = [snap(20, hc=1, status="1H"), snap(33, hc=2, ac=1, status="1H")]
+    assert alerts.check(config, one_each, []).ok
+
+
+def test_corner_ladder_over_loses_on_exactly():
+    # "Over N" da escada de 3 vias: exatamente N é outro resultado da casa, não devolução.
+    assert alerts._ladder_over_profit(5.0, 2.6, 6) == pytest.approx(1.6)
+    assert alerts._ladder_over_profit(5.0, 2.6, 5) == -1.0
+
+
 def test_catalog_rules_are_valid_once_per_match_and_short_windows():
     for item in alerts.CATALOG_RULES:
         config = alerts.RuleConfig.model_validate(item["config"])

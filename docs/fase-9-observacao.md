@@ -1235,3 +1235,14 @@ escanteio dos 10 minutos (o estudo segue com o cartão próprio em Observação)
 - **Regra 26** ("2 escanteios em 10 min, 20'–40'", sem pressão): ativa, com critério registrado na hipótese: só
   entradas depois do registro; 100 entradas decididas; lucro médio > 0 (t unilateral, p < 0,05); prazo 31/05/2027.
 - **N de tentativas: 50** (a variação que virou regra não conta duas vezes).
+- **Dois defeitos achados em 05/12/2026, no primeiro sábado da regra 26:**
+  - **Condição ignorada:** com `pressure_side: "none"`, `alerts.check` voltava "ok" logo depois de minuto e placar, sem
+    olhar escanteios, chutes, chutes no gol e xG dos últimos 10 min. A regra 26 disparava em qualquer jogo com preço
+    entre 20' e 40'. Agora, sem time em foco, essas condições valem para os dois times somados. O replay de 25/11 a 04/12
+    citado acima (11 disparos) também media a regra sem a condição; com ela: 8 disparos, 6 ganhas, 2 perdidas, +6,0
+    unidades (mesma configuração, sem soma no N; continua não sendo achado).
+  - **Liquidação da escada de escanteios:** "Over N" da escada de 3 vias com exatamente N escanteios era devolvida;
+    na casa, "Exactly" é outro resultado, então perde. Afeta `corners_limit_ht` e `corners_limit_ft` (as entradas antigas
+    de outras regras não tinham odd).
+  - **Em 05/12:** a regra 26 registrou 6 entradas; só 3 cumpriam a condição (Bristol City × Swansea, Rayo Vallecano ×
+    Levante, Frosinone × Inter). As outras 3 (Chelsea × Liverpool, Augsburg × Köln, Aston Villa × Crystal Palace) não.
