@@ -1246,3 +1246,4 @@ escanteio dos 10 minutos (o estudo segue com o cartão próprio em Observação)
     de outras regras não tinham odd).
   - **Em 05/12:** a regra 26 registrou 6 entradas; só 3 cumpriam a condição (Bristol City × Swansea, Rayo Vallecano ×
     Levante, Frosinone × Inter). As outras 3 (Chelsea × Liverpool, Augsburg × Köln, Aston Villa × Crystal Palace) não.
+  As 3 que não cumpriam foram apagadas em 05/12/2026 com autorização do usuário; a regra 26 fica com 3 entradas válidas.
