@@ -728,7 +728,7 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
 
     def add(key: str, name: str, done: int, target: int, unit: str, tab: str, section: dict[str, Any] | None,
-            detail: str = "") -> None:  # fmt: skip
+            detail: str = "", phase_started_at: str | None = None) -> None:  # fmt: skip
         sec = section or {}
         out.append(
             {
@@ -740,6 +740,8 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
                 "detail": detail,
                 "href": f"/observacao?aba={tab}",
                 "registered_at": sec.get("registered_at"),
+                # Estudo em duas fases (ajuste ou calibração, depois teste): o ritmo do teste conta do início da fase.
+                "phase_started_at": phase_started_at,
                 "code": (sec.get("protocol_hash") or "")[:8] or None,
                 "ready": bool(sec.get("ready")),
                 "study_key": (sec.get("protocol") or {}).get("key"),
@@ -783,7 +785,8 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
                 "pressao", gs, "o modelo é ajustado uma vez, com estes jogos")  # fmt: skip
         else:
             add("goal_signal", "Quando o gol tende a sair", int(gs.get("test_games") or 0),
-                int(gs.get("test_target") or 300), "jogos de teste", "pressao", gs)  # fmt: skip
+                int(gs.get("test_target") or 300), "jogos de teste", "pressao", gs,
+                phase_started_at=gs.get("fitted_at"))  # fmt: skip
     ec = rep.get("early_corners") or {}
     if ec.get("registered"):
         calib, calib_target = int(ec.get("calibration_games") or 0), int(ec.get("calibration_target") or 100)
@@ -792,7 +795,8 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
                 "jogos de calibração", "escanteios", ec, "sem apostas até fechar a calibração")  # fmt: skip
         else:
             add("early_corners", "Escanteio nos 10 primeiros minutos", int(ec.get("test_games") or 0),
-                int(ec.get("test_target") or 300), "jogos de teste", "escanteios", ec)  # fmt: skip
+                int(ec.get("test_target") or 300), "jogos de teste", "escanteios", ec,
+                phase_started_at=(ec.get("calibration") or {}).get("frozen_at"))  # fmt: skip
     for key, name in (
         ("line_value", "Valor dos cartões contra a Pinnacle"),
         ("line_value_shots", "Valor dos chutes no gol contra a Bet365"),

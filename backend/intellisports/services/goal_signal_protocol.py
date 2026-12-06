@@ -301,6 +301,7 @@ def section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
         db.commit()
     beta = state["weights"]
     view["weights"] = dict(zip(["intercept"] + [n for n, _ in FEATURES], beta, strict=True))
+    view["fitted_at"] = state.get("fitted_at")
     test = [g for g in games[TRAIN_GAMES:] if g["kickoff"] > registered][:TEST_GAMES]
     view["test_games"] = len(test)
     complete = len(test) >= TEST_GAMES

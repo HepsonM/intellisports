@@ -102,6 +102,17 @@ def test_forecast_uses_recent_pace_and_flags_a_missed_deadline(session_factory):
         assert isinstance(today, date)
 
 
+def test_forecast_of_a_test_phase_counts_from_the_phase_start(session_factory):
+    # Escanteio 10' (06/12/2026): 30 jogos de teste em 3 dias de teste, registrado há 10 dias.
+    item = {"key": "phased", "unit": "jogos de teste", "done": 30, "target": 300, "deadline": "2027-05-31",
+            "registered_at": (NOW - timedelta(days=10)).isoformat(),
+            "phase_started_at": (NOW - timedelta(days=3)).isoformat()}  # fmt: skip
+    with session_factory() as db:
+        got = health.forecast(db, [item], NOW)[0]
+    assert got["rate_per_day"] == 10.0 and got["rate_basis"] == "desde o início do teste"
+    assert got["late"] is False
+
+
 def test_forgotten_tracks_are_closed(session_factory):
     from intellisports.models import LiveTrack
 

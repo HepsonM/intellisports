@@ -189,10 +189,14 @@ def forecast(db: Session, items: list[dict[str, Any]], now: datetime) -> list[di
         elif history and (today - history[0].day).days >= 2:
             rate = (item["done"] - history[0].done) / (today - history[0].day).days
             basis = f"últimos {(today - history[0].day).days} dias"
-        elif item.get("registered_at"):
-            days = (now - datetime.fromisoformat(item["registered_at"])).total_seconds() / 86400
+        elif item.get("phase_started_at") or item.get("registered_at"):
+            # Antes, a fase de teste dividia pelos dias desde o registro (incluindo a calibração): o escanteio 10'
+            # aparecia com 0,4 jogo por dia e previsão para 2028, quando o ritmo real era ~10 por dia (06/12/2026).
+            start = item.get("phase_started_at") or item["registered_at"]
+            days = (now - datetime.fromisoformat(start)).total_seconds() / 86400
             if days >= 1:
-                rate, basis = item["done"] / days, "desde o registro"
+                label = "desde o início do teste" if item.get("phase_started_at") else "desde o registro"
+                rate, basis = item["done"] / days, label
         remaining = max(item["target"] - item["done"], 0)
         eta = None
         if remaining == 0:

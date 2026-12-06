@@ -1254,3 +1254,8 @@ O estudo `clv_early_pinnacle_v1` (código `eeb7e19a`, seção 19) atingiu 300 en
 19:13 de Brasília de 05/12/2026. **Reprovado:** CLV médio −5,0% contra a Pinnacle sem margem de 1 h antes (p = 1,0);
 contra a odd crua de fechamento, −0,5%. Comprar a Pinnacle 1 a 2 dias antes, onde o modelo vê valor, não antecipa o
 movimento da linha: o preço quase não anda na direção escolhida, e o que sobra é a margem. ROI das entradas −20,7%.
+
+**Previsão dos estudos em duas fases (06/12/2026).** O escanteio 10' aparecia "atrasado", com 0,4 jogo por dia e fim em
+2028. A coleta estava normal (101 de 115 jogos encerrados das 11 competições válidos; a calibração de 100 fechou em
+05/12): a previsão dividia os jogos de teste pelos dias desde o registro, incluindo a calibração. Agora o ritmo da fase
+de teste conta do início dela (`phase_started_at`). Ritmo real ~10 jogos por dia: os 300 de teste ficam para ~janeiro.
