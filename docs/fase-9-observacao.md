@@ -1302,3 +1302,9 @@ quase não dispara (0, 0, 1, 2 e 1 disparos), porque exige os três filtros no m
 **Incidente:** as regras foram gravadas antes de reiniciar o coletor; um ciclo (18:51 UTC, um jogo) falhou na
 validação e foi isolado por `evaluate_safely`. Lição: reiniciar o coletor **antes** de registrar regras com campos
 novos.
+
+**Versão solta, pedida pelo usuário no mesmo dia (regras 32 a 36; N de tentativas: 60).** As regras 27 a 31 foram
+desligadas (continuam registradas e no N). Funil solto: 55%+ de posse no jogo e 2+ chutes no gol no jogo, do mesmo
+time, sem a pressão; nas de escanteio, 1+ escanteio dele nos últimos 10 min. Cortes escolhidos **só pela frequência**
+de disparos no replay de 150 jogos, sem olhar o lucro (estrita: 0–2 disparos por regra; solta: ~11, 1, 4, 9 e 27+).
+Mesmo critério e prazo. O canto limite do 1º tempo continua raro (sem gol + linha do momento na escada).

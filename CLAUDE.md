@@ -958,5 +958,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   (`scenarios`) e acumulados do jogo (chutes no gol, posse). **5 regras do usuário registradas e ativas** (27 a 31:
   gol 1º tempo 25'–32', canto limite 32'–38', asiático 1º tempo 38'–42', asiático 2º tempo 80'–85', gol limite FT
   65'–70'), com funil de pressão 50+ (no lugar dos ataques perigosos), 60%+ de posse e 4+ chutes no gol; critério de
-  100 entradas, prazo 31/05/2027. **N de tentativas: 55.** Reiniciar o coletor antes de registrar regras com campos
+  100 entradas, prazo 31/05/2027. No mesmo dia, desligadas e trocadas pela versão solta (32 a 36: 55%+ de posse e 2+
+  chutes no gol no jogo, sem a pressão), porque a estrita quase não disparava. **N de tentativas: 60.** Reiniciar o coletor antes de registrar regras com campos
   novos. 651 testes no backend.
