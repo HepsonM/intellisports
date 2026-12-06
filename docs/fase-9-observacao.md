@@ -1308,3 +1308,14 @@ desligadas (continuam registradas e no N). Funil solto: 55%+ de posse no jogo e 
 time, sem a pressão; nas de escanteio, 1+ escanteio dele nos últimos 10 min. Cortes escolhidos **só pela frequência**
 de disparos no replay de 150 jogos, sem olhar o lucro (estrita: 0–2 disparos por regra; solta: ~11, 1, 4, 9 e 27+).
 Mesmo critério e prazo. O canto limite do 1º tempo continua raro (sem gol + linha do momento na escada).
+
+**APPM próprio (06/12/2026, pedido do usuário).** Nenhuma fonte grátis entrega ataques perigosos: conferido com
+requisições reais na API-Football Pro (17 estatísticas por time, sem ataques) e na Sportmonks com a chave do usuário
+("Football Free Plan": escanteios, posse, gols, assistências, dribles e cartões; os tipos 43 e 44 não vêm). O ataque
+perigoso é anotado por scouts e vendido em feeds pagos; as APIs baratas que o trazem revendem casas de apostas ou raspam
+sites (proibido). O usuário recusou pagar agora. No lugar, o **APPM próprio** (`live_insights.danger`): lances de perigo
+por minuto = (chutes de dentro da área + chutes no gol + escanteios) ÷ minutos, no jogo e nos últimos 10 min; só com a
+API-Football (a Sportmonks grátis não tem chutes de dentro da área). Escala medida em 160 jogos, por time: mediana ~0,18
+no jogo e 0,20 nos últimos 10; 10% mais fortes ≥ 0,33 e ≥ 0,40–0,50. No Ao vivo (Estatísticas e Últimos 10 minutos), no
+glossário e nas regras (`min_appm_total`, `min_appm_10`, sem mudar o hash das configurações antigas). Regra nova com
+APPM soma 1 no N.

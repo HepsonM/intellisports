@@ -959,5 +959,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   gol 1º tempo 25'–32', canto limite 32'–38', asiático 1º tempo 38'–42', asiático 2º tempo 80'–85', gol limite FT
   65'–70'), com funil de pressão 50+ (no lugar dos ataques perigosos), 60%+ de posse e 4+ chutes no gol; critério de
   100 entradas, prazo 31/05/2027. No mesmo dia, desligadas e trocadas pela versão solta (32 a 36: 55%+ de posse e 2+
-  chutes no gol no jogo, sem a pressão), porque a estrita quase não disparava. **N de tentativas: 60.** Reiniciar o coletor antes de registrar regras com campos
+  chutes no gol no jogo, sem a pressão), porque a estrita quase não disparava. **N de tentativas: 60.**
+  **APPM próprio** (sem fonte grátis de ataques perigosos, conferido na API-Football Pro e na Sportmonks grátis):
+  (chutes de dentro da área + chutes no gol + escanteios) ÷ minutos, no jogo e nos últimos 10 min; no Ao vivo e
+  como condição das regras. 652 testes no backend. Reiniciar o coletor antes de registrar regras com campos
   novos. 651 testes no backend.

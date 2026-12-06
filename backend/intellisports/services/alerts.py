@@ -108,6 +108,9 @@ class RuleConfig(BaseModel):
     # Acumulado do jogo até o minuto, do time em foco (o "funil" do usuário, 06/12/2026).
     min_shots_on_total: int = Field(default=0, ge=0, le=40)
     min_possession_total: float = Field(default=0.0, ge=0, le=100)
+    # APPM próprio do time em foco (live_insights.danger por minuto): no jogo e nos últimos 10 minutos.
+    min_appm_total: float = Field(default=0.0, ge=0, le=5)
+    min_appm_10: float = Field(default=0.0, ge=0, le=5)
     race_n: int = Field(default=5, ge=2, le=15)  # corrida: a quantos escanteios
     # Jogo todo: escanteios já batidos (somando os dois times) e diferença máxima de gols no placar.
     min_total_corners: int = Field(default=0, ge=0, le=30)
@@ -702,6 +705,14 @@ def check(
             continue
         if config.min_possession_total > 0 and float(team.get("possession", 0) or 0) < config.min_possession_total:
             continue
+        if config.min_appm_total > 0 or config.min_appm_10 > 0:
+            if not live_insights.has_danger(snapshots):
+                continue  # fonte sem chutes de dentro da área: sem APPM próprio
+            if live_insights.danger(last, side) / max(1, minute) < config.min_appm_total:
+                continue
+            recent = sum(_window_sum(snapshots, side, k, minute) for k in live_insights.DANGER_KEYS)
+            if recent / WINDOW < config.min_appm_10:
+                continue
         if _window_sum(snapshots, side, "corners", minute) < config.min_corners_10:
             continue
         if _window_sum(snapshots, side, "shots", minute) < config.min_shots_10:

@@ -259,6 +259,8 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.min_possession_5) parts.push(`e ${c.min_possession_5}%+ de posse nos últimos 5 min`);
   if (c.min_shots_on_total) parts.push(`e ${c.min_shots_on_total}+ chutes no gol no jogo`);
   if (c.min_possession_total) parts.push(`e ${c.min_possession_total}%+ de posse no jogo`);
+  if (c.min_appm_10) parts.push(`e APPM próprio ${c.min_appm_10.toLocaleString("pt-BR")}+ nos últimos 10 min`);
+  if (c.min_appm_total) parts.push(`e APPM próprio ${c.min_appm_total.toLocaleString("pt-BR")}+ no jogo`);
   if (c.scenarios?.length)
     parts.push(
       `num destes placares: ${c.scenarios
@@ -428,6 +430,18 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
           value={c.min_possession_5}
           onChange={(v) => set("min_possession_5", v)}
           help="Território: o time em foco com a bola. 0 = não exige."
+        />
+        <NumberField
+          label="Mín. APPM próprio (10 min)"
+          value={c.min_appm_10 ?? 0}
+          onChange={(v) => set("min_appm_10", v)}
+          help="Lances de perigo por minuto do time em foco. Mediana ~0,20; 0,40+ está entre os 10% mais fortes."
+        />
+        <NumberField
+          label="Mín. APPM próprio (jogo)"
+          value={c.min_appm_total ?? 0}
+          onChange={(v) => set("min_appm_total", v)}
+          help="O mesmo ritmo no jogo todo. Mediana ~0,18; 0,33+ está entre os 10% mais fortes."
         />
         <div className="col-span-full flex flex-col border-b pt-3 pb-1">
           <p className="font-heading text-sm font-semibold">Jogo todo</p>

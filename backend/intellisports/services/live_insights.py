@@ -9,7 +9,12 @@ Nada aqui é sinal nem entra no índice de pressão dos protocolos (congelado). 
 - **picos de intensidade:** minutos em que um time ficou bem acima do próprio nível no jogo;
 - **períodos:** pressão média, domínio (fatia da pressão), xG, chutes, escanteios e posse em Tudo, 1º tempo, 2º tempo
   e últimos 15 minutos;
-- **Forte Pressão** (um momento) e **Forte Superioridade** (domínio prolongado), só como selos.
+- **Forte Pressão** (um momento) e **Forte Superioridade** (domínio prolongado), só como selos;
+- **APPM próprio** (06/12/2026): "lances de perigo" por minuto = (chutes de dentro da área + chutes no gol +
+  escanteios) ÷ minutos, no jogo e nos últimos 10 minutos. Substitui o APPM de ataques perigosos, que nenhuma fonte
+  grátis entrega (o ataque perigoso é anotado por scouts). Escala própria: mediana ~0,18 por time e 10% mais fortes
+  ≥ 0,33 no jogo; nos últimos 10 min, mediana 0,20 e 10% mais fortes ≥ 0,40–0,50 (160 jogos, 25/11 a 06/12/2026).
+  Um chute no gol de dentro da área conta duas vezes, de propósito: é o lance mais perigoso.
 """
 
 import statistics
@@ -47,6 +52,19 @@ def _stat(snap: Any, side: str, key: str) -> float:
 
 def _has(snap: Any, key: str) -> bool:
     return any(key in ((snap.stats or {}).get(side) or {}) for side in SIDES)
+
+
+DANGER_KEYS = ("shots_in_box", "shots_on", "corners")
+
+
+def danger(snap: Any, side: str) -> float:
+    """Lances de perigo acumulados do time até a foto (base do APPM próprio)."""
+    return sum(_stat(snap, side, k) for k in DANGER_KEYS)
+
+
+def has_danger(snapshots: list[Any]) -> bool:
+    """A fonte entrega os chutes de dentro da área (a Sportmonks grátis não): sem eles, o APPM próprio não existe."""
+    return any(_has(s, "shots_in_box") for s in snapshots)
 
 
 def _delta(previous: Any, snap: Any, side: str, key: str) -> int:

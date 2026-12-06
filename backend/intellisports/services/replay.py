@@ -24,7 +24,7 @@ from intellisports.models import AlertEvent, LiveEvent, LiveOdds, LiveSnapshot, 
 from intellisports.services import alerts, api_football, live_insights, pressure
 
 SOURCE = "api_football"
-ADDED_2026_12_06 = ("scenarios", "min_shots_on_total", "min_possession_total")
+ADDED_2026_12_06 = ("scenarios", "min_shots_on_total", "min_possession_total", "min_appm_total", "min_appm_10")
 
 
 @dataclass

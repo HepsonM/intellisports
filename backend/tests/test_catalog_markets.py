@@ -165,3 +165,32 @@ def test_catalog_rules_are_valid_once_per_match_and_short_windows():
         assert config.cooldown_minutes >= 90  # uma entrada por jogo
         assert config.minute_to - config.minute_from <= 25  # janela curta, como nos produtos de referência
         assert "não testada" in str(item["hypothesis"])
+
+
+def _danger_snap(minute, home):
+    return SimpleNamespace(
+        minute=minute,
+        status="1H",
+        home_goals=0,
+        away_goals=0,
+        captured_at=T0 + timedelta(minutes=minute),
+        stats={"home": home, "away": {"shots_in_box": 0, "shots_on": 0, "corners": 0}},
+    )
+
+
+def test_own_appm_counts_danger_per_minute_in_game_and_last_ten():
+    from intellisports.services import live_insights, pressure
+
+    snaps = [
+        _danger_snap(20, {"shots_in_box": 2, "shots_on": 1, "corners": 1}),
+        _danger_snap(30, {"shots_in_box": 4, "shots_on": 3, "corners": 3}),
+    ]
+    assert live_insights.danger(snaps[-1], "home") == 10  # 10 lances em 30 min: APPM 0,33; nos últimos 10: 0,6
+    points = [pressure.PressurePoint(minute=30, home=10.0, away=0.0)]
+    base = {"minute_from": 25, "minute_to": 35, "pressure_side": "home", "pressure_min": 0, "pressure_minutes": 1}
+    assert alerts.check(alerts.RuleConfig.model_validate({**base, "min_appm_total": 0.33}), snaps, points).ok
+    assert not alerts.check(alerts.RuleConfig.model_validate({**base, "min_appm_total": 0.34}), snaps, points).ok
+    assert alerts.check(alerts.RuleConfig.model_validate({**base, "min_appm_10": 0.6}), snaps, points).ok
+    assert not alerts.check(alerts.RuleConfig.model_validate({**base, "min_appm_10": 0.61}), snaps, points).ok
+    no_box = [SimpleNamespace(**{**vars(s), "stats": {"home": {"shots_on": 9}, "away": {}}}) for s in snaps]
+    assert not alerts.check(alerts.RuleConfig.model_validate({**base, "min_appm_10": 0.1}), no_box, points).ok

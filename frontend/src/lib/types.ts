@@ -697,6 +697,8 @@ export type AlertRuleConfig = {
   scenarios?: ("level" | "favorite_behind_by_1" | "leader_down_by_1")[];
   min_shots_on_total?: number;
   min_possession_total?: number;
+  min_appm_total?: number;
+  min_appm_10?: number;
   // Regras pré-live (avaliadas antes do apito) usam a mesma tabela: `kind` as separa.
   kind?: "prelive";
   cooldown_minutes: number;

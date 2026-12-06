@@ -567,6 +567,28 @@ def _window(view: live.LiveView, side: str, key: str, minutes: int) -> float | N
     return float(last.stats.get(side, {}).get(key, 0.0)) - float(before[-1].stats.get(side, {}).get(key, 0.0))
 
 
+def _appm(view: live.LiveView, minute: int) -> WindowStat:
+    """APPM próprio (live_insights.danger): no "total", o do jogo; nas janelas, o ritmo por minuto do trecho."""
+    last = view.snapshots[-1]
+
+    def recent(side: str, minutes: int) -> float | None:
+        parts = [_window(view, side, k, minutes) for k in live_insights.DANGER_KEYS]
+        return None if any(p is None for p in parts) else sum(p or 0.0 for p in parts) / minutes
+
+    home, away = live_insights.danger(last, "home") / minute, live_insights.danger(last, "away") / minute
+    return WindowStat(
+        key="appm",
+        home_total=home,
+        away_total=away,
+        home_per_min=home,
+        away_per_min=away,
+        home_last5=recent("home", 5),
+        away_last5=recent("away", 5),
+        home_last10=recent("home", 10),
+        away_last10=recent("away", 10),
+    )
+
+
 MARKET_MAX_AGE = timedelta(minutes=3)
 MARKET_SELECTIONS = {
     "1x2": ("home", "draw", "away"),
@@ -704,6 +726,8 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
                     away_last10=_window(data, "away", key, 10) if rate else None,
                 )
             )
+        if live_insights.has_danger(data.snapshots):
+            stats.append(_appm(data, minute))
     rule_names = {r.id: r.name for r in db.scalars(select(AlertRule).where(AlertRule.user_id == user.id))}
     alert_rows = list(
         db.scalars(

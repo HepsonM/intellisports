@@ -45,9 +45,11 @@ const STAT_LABELS: Record<string, string> = {
   red: "Vermelhos",
   saves: "Defesas do goleiro",
   key_passes: "Passes para finalização",
+  appm: "APPM próprio (lances de perigo/min)",
 };
 const SOURCE_NAMES: Record<string, string> = { api_football: "API-Football", sportmonks: "Sportmonks" };
 const STAT_ORDER = [
+  "appm",
   "xg",
   "possession",
   "shots",
@@ -79,7 +81,7 @@ function StatsBars({ data }: { data: MatchLive }) {
       {stats.map((s) => {
         const total = s.home_total + s.away_total;
         const share = total > 0 ? (s.home_total / total) * 100 : 50;
-        const digits = s.key === "xg" ? 2 : 0;
+        const digits = s.key === "xg" || s.key === "appm" ? 2 : 0;
         return (
           <div key={s.key} className="flex flex-col gap-1">
             <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-2">
@@ -104,7 +106,8 @@ function StatsBars({ data }: { data: MatchLive }) {
         );
       })}
       <p className="text-muted-foreground text-xs">
-        Entre parênteses: o que cada time fez nos últimos 10 minutos (o ritmo atual pesa mais que o total).
+        Entre parênteses: o que cada time fez nos últimos 10 minutos (o ritmo atual pesa mais que o total). No{" "}
+        <Term id="appm-proprio">APPM próprio</Term>, o ritmo por minuto do jogo e dos últimos 10 minutos.
       </p>
     </div>
   );
@@ -942,6 +945,7 @@ function ChanceBlock({ d }: { d: MatchLive }) {
 }
 
 const LAST10_STATS: { key: string; label: string; digits?: number }[] = [
+  { key: "appm", label: "APPM próprio", digits: 2 },
   { key: "shots", label: "Chutes" },
   { key: "shots_on", label: "No gol" },
   { key: "corners", label: "Escanteios" },
@@ -971,11 +975,17 @@ function Last10Block({ d }: { d: MatchLive }) {
         </p>
       ) : null}
       {rows.length > 0 ? (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {rows.map((s) => (
             <div key={s.key} className="bg-card rounded-lg border px-2 py-1.5 text-center">
               <span className="text-muted-foreground block text-[11px]">
-                {s.key === "xg" ? <Term id="xg">xG</Term> : s.label}
+                {s.key === "xg" ? (
+                  <Term id="xg">xG</Term>
+                ) : s.key === "appm" ? (
+                  <Term id="appm-proprio">APPM próprio</Term>
+                ) : (
+                  s.label
+                )}
               </span>
               <span className="font-heading text-base font-semibold tabular-nums">
                 <span className="text-home">{fmt(s.v!.home_last10, s.digits ?? 0)}</span>

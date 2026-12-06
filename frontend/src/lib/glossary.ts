@@ -132,6 +132,12 @@ export const GLOSSARY: GlossaryEntry[] = [
       "A chance de cada finalização virar gol, somada no jogo. Mede a qualidade das chances criadas, com menos sorte que o placar.",
   },
   {
+    id: "appm-proprio",
+    term: "APPM próprio (lances de perigo por minuto)",
+    definition:
+      "Nossa versão do APPM: (chutes de dentro da área + chutes no gol + escanteios) ÷ minutos, no jogo e nos últimos 10 minutos. O APPM dos apps de trader usa ataques perigosos, anotados por scouts e vendidos em feeds pagos; nenhuma fonte grátis os entrega. A escala é outra: por time, a mediana fica perto de 0,18 no jogo e 0,20 nos últimos 10 min; 0,33 no jogo ou 0,40–0,50 nos últimos 10 min já está entre os 10% mais fortes. Descreve o jogo; não é sinal até ser testado.",
+  },
+  {
     id: "elo",
     term: "Rating Elo",
     definition:
