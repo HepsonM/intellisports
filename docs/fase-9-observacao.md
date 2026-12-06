@@ -1247,3 +1247,10 @@ escanteio dos 10 minutos (o estudo segue com o cartão próprio em Observação)
   - **Em 05/12:** a regra 26 registrou 6 entradas; só 3 cumpriam a condição (Bristol City × Swansea, Rayo Vallecano ×
     Levante, Frosinone × Inter). As outras 3 (Chelsea × Liverpool, Augsburg × Köln, Aston Villa × Crystal Palace) não.
   As 3 que não cumpriam foram apagadas em 05/12/2026 com autorização do usuário; a regra 26 fica com 3 entradas válidas.
+
+## 49. Resultado do CLV 24 a 48 h antes (05/12/2026)
+
+O estudo `clv_early_pinnacle_v1` (código `eeb7e19a`, seção 19) atingiu 300 entradas com fechamento e foi congelado às
+19:13 de Brasília de 05/12/2026. **Reprovado:** CLV médio −5,0% contra a Pinnacle sem margem de 1 h antes (p = 1,0);
+contra a odd crua de fechamento, −0,5%. Comprar a Pinnacle 1 a 2 dias antes, onde o modelo vê valor, não antecipa o
+movimento da linha: o preço quase não anda na direção escolhida, e o que sobra é a margem. ROI das entradas −20,7%.

@@ -949,3 +949,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   **Correção em 05/12:** sem time em foco, as condições dos últimos 10 min eram ignoradas (a regra 26 disparava em
   qualquer jogo) e a escada de escanteios devolvia o "exatamente N" em vez de perder. Das 6 entradas de 05/12, só 3
   cumpriam a condição. 647 testes no backend.
+- **05/12/2026, CLV 24 a 48 h antes reprovado** (`docs/fase-9-observacao.md`, seção 49): 300 entradas com fechamento;
+  CLV médio −5,0% contra a Pinnacle sem margem de 1 h antes (p = 1,0), −0,5% contra a odd crua; ROI −20,7%. A linha não
+  anda na direção que o modelo aponta.
