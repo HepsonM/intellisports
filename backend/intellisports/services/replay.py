@@ -24,6 +24,7 @@ from intellisports.models import AlertEvent, LiveEvent, LiveOdds, LiveSnapshot, 
 from intellisports.services import alerts, api_football, live_insights, pressure
 
 SOURCE = "api_football"
+ADDED_2026_12_06 = ("scenarios", "min_shots_on_total", "min_possession_total")
 
 
 @dataclass
@@ -55,7 +56,13 @@ class ReplayResult:
 
 
 def config_hash(config: alerts.RuleConfig) -> str:
-    return hashlib.sha256(json.dumps(config.model_dump(), sort_keys=True).encode()).hexdigest()
+    dump = config.model_dump()
+    for key in ADDED_2026_12_06:
+        # Campos novos de 06/12/2026: no valor padrão, a configuração é a mesma de antes (o hash não muda e o N não
+        # infla).
+        if not dump.get(key):
+            dump.pop(key, None)
+    return hashlib.sha256(json.dumps(dump, sort_keys=True).encode()).hexdigest()
 
 
 def record_exploration(db: Session, user_id: uuid.UUID, config: alerts.RuleConfig, now: datetime) -> bool:
@@ -140,9 +147,10 @@ def replay_steps(db: Session, config: alerts.RuleConfig, match: Match, steps: li
         return
     result.games += 1
     last_fired: int | None = None
+    favorite = (alerts.favorite_of(db, match) or "unknown") if config.scenarios else None
     for step in steps:
         snap = step.snap
-        check = alerts.check(config, step.prefix, step.points, step.seen, step.possession)
+        check = alerts.check(config, step.prefix, step.points, step.seen, step.possession, favorite)
         if not check.ok:
             continue
         if last_fired is not None and snap.minute - last_fired < config.cooldown_minutes:

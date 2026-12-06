@@ -1259,3 +1259,46 @@ movimento da linha: o preço quase não anda na direção escolhida, e o que sob
 2028. A coleta estava normal (101 de 115 jogos encerrados das 11 competições válidos; a calibração de 100 fechou em
 05/12): a previsão dividia os jogos de teste pelos dias desde o registro, incluindo a calibração. Agora o ritmo da fase
 de teste conta do início dela (`phase_started_at`). Ritmo real ~10 jogos por dia: os 300 de teste ficam para ~janeiro.
+
+## 50. Medições do preço e regras do "funil" do usuário (06/12/2026)
+
+**Medições descritivas (fora do N, nenhuma aposta):**
+
+- **Odds de jogador (Bet365, via API-Football, 59 jogos):** da escalação (~50 min) ao fechamento (~5 min), 96–100% das
+  odds de chutes e faltas ficaram iguais; de 24–48 h antes ao fechamento, nos chutes, 23% subiram e 15% caíram (odd
+  média 2,67 → 2,73). A odd de jogador não "derrete" perto do apito; titulares e reservas andam igual (a casa devolve
+  quem não começa). Parte do "igual" pode ser atraso da fonte.
+- **Antecipada → 1 h antes (122 jogos, chance sem margem):** gols "mais" −0,34 pt (Pinnacle) e −0,23 (Bet365); zebra
+  do 1x2 −0,16; escanteios −0,07; cartões −0,17, com 11% das linhas andando 3+ pts nos dois sentidos. Movimentos
+  muito menores que a margem: buscar o preço cedo, sozinho, não acha odd desajustada.
+- **Ritmo por minuto no 1º tempo:** gols (66.216 jogos) ~2,5 por 100 jogos por minuto dos 6' aos 40', 2,8 dos 41' aos
+  45' e 5,7 no acréscimo; escanteios (148 jogos gravados) também sobem no fim do tempo. O modelo ao vivo v2 e as casas
+  já usam o ritmo por faixa de minuto.
+- **Gol depois dos 60':** 66% dos jogos (62% com 0 × 0 aos 60'). O "+1 gol limite FT" aos 60' acerta ~2 em 3 sem
+  filtro nenhum; à odd ao vivo típica (~1,43), isso dá −5,6%.
+
+**Motor de regras (pedido do usuário):** mercado `corners_asian_ht` (asiático de escanteios do 1º tempo, linha total
++ 1, gravado em `corners_ht`; exatamente a linha no intervalo devolve), cenários de placar (`scenarios`: empate;
+favorito pelas odds pré-jogo perdendo por 1; diferença de 1 com expulsão no time que está ganhando; basta um) e
+acumulados do jogo do time em foco (`min_shots_on_total`, `min_possession_total`). Campos novos no valor padrão não
+mudam o hash das configurações antigas (o N não infla). O segundo amarelo passou a contar como expulsão nas condições.
+
+**5 regras do usuário registradas e ativas em 06/12/2026, 15:50 de Brasília** (regras 27 a 31; **N de tentativas:
+55**). Funil comum: pressão 50+ por 5 min (no lugar dos ataques perigosos, que a fonte não tem), 60%+ de posse no jogo
+e 4+ chutes no gol no jogo, do mesmo time; uma entrada por jogo, à odd do minuto.
+
+| # | Regra | Minuto | Condição extra | Mercado |
+|---|---|---|---|---|
+| 27 | Gol 1º tempo | 25'–32' | sem gol | mais um gol até o intervalo |
+| 28 | Canto limite 1º tempo | 32'–38' | sem gol; 2+ escanteios dele em 10 min | escada do 1º tempo, total + 0,5 |
+| 29 | Canto asiático 1º tempo | 38'–42' | sem gol; 2+ escanteios dele em 10 min | asiático do 1º tempo, total + 1 |
+| 30 | Canto asiático 2º tempo | 80'–85' | 2+ escanteios dele em 10 min | asiático do jogo, total + 1 |
+| 31 | Gol limite FT | 65'–70' | um dos 3 cenários de placar | mais um gol até o fim |
+
+Critério de cada uma: só entradas depois do registro; 100 entradas decididas; lucro médio > 0 (teste t unilateral,
+p < 0,05); prazo 31/05/2027; ajustes só pelo laboratório. **Replay nos 149 jogos gravados (só leitura):** o funil
+quase não dispara (0, 0, 1, 2 e 1 disparos), porque exige os três filtros no mesmo time.
+
+**Incidente:** as regras foram gravadas antes de reiniciar o coletor; um ciclo (18:51 UTC, um jogo) falhou na
+validação e foi isolado por `evaluate_safely`. Lição: reiniciar o coletor **antes** de registrar regras com campos
+novos.

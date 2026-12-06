@@ -115,6 +115,50 @@ def test_corner_ladder_over_loses_on_exactly():
     assert alerts._ladder_over_profit(5.0, 2.6, 5) == -1.0
 
 
+def test_asian_corners_of_the_first_half_use_total_plus_one():
+    odds = SimpleNamespace(markets={"corners_ht": {"line": 5.0, "over": 1.9, "under": 1.9}})
+    line, odd, fair = alerts.market_at(odds, "corners_asian_ht", None, snap(38, hc=3, ac=1, status="1H"))
+    assert line == 5.0 and odd == 1.9 and fair == pytest.approx(0.5)
+    assert alerts.market_at(odds, "corners_asian_ht", None, snap(38, hc=3, ac=2, status="1H"))[1] is None
+    with pytest.raises(ValueError):
+        alerts.RuleConfig.model_validate({"minute_from": 50, "minute_to": 60, "target": "corners_asian_ht"})
+
+
+def test_score_scenarios_level_favorite_behind_and_leader_down():
+    red = SimpleNamespace(side="home", type="Card", detail="Red Card")
+    assert alerts._scenario("level", 1, 1, None, [])
+    assert alerts._scenario("favorite_behind_by_1", 0, 1, "home", [])
+    assert not alerts._scenario("favorite_behind_by_1", 0, 1, "away", [])  # o favorito está ganhando
+    assert not alerts._scenario("favorite_behind_by_1", 0, 2, "home", [])  # diferença de 2
+    assert alerts._scenario("leader_down_by_1", 1, 0, None, [red])  # o mandante ganha com um a menos
+    assert not alerts._scenario("leader_down_by_1", 0, 1, None, [red])  # expulsão no time que perde
+    config = alerts.RuleConfig.model_validate(
+        {
+            "minute_from": 65,
+            "minute_to": 70,
+            "pressure_side": "none",
+            "target": "goals_limit_ft",
+            "scenarios": ["level", "favorite_behind_by_1"],
+        }  # fmt: skip
+    )
+    assert alerts.check(config, [snap(66, hg=0, ag=1)], [], [], favorite="home").ok
+    assert not alerts.check(config, [snap(66, hg=0, ag=1)], [], [], favorite="away").ok
+
+
+def test_new_fields_at_default_keep_the_old_config_hash():
+    from intellisports.services import replay
+
+    base = alerts.RuleConfig.model_validate({"minute_from": 20, "minute_to": 40})
+    dump = base.model_dump()
+    for key in replay.ADDED_2026_12_06:
+        dump.pop(key)
+    import hashlib
+    import json
+
+    assert replay.config_hash(base) == hashlib.sha256(json.dumps(dump, sort_keys=True).encode()).hexdigest()
+    assert replay.config_hash(base.model_copy(update={"min_shots_on_total": 4})) != replay.config_hash(base)
+
+
 def test_catalog_rules_are_valid_once_per_match_and_short_windows():
     for item in alerts.CATALOG_RULES:
         config = alerts.RuleConfig.model_validate(item["config"])

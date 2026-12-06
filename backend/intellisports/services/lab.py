@@ -49,6 +49,7 @@ PROTOCOL: dict[str, Any] = {
         "corners_limit_ft": "min_corners_10",
         "corners_limit_ht": "min_corners_10",
         "corners_asian_next": "min_corners_10",
+        "corners_asian_ht": "min_corners_10",
         "corner_race": "min_corners_10",
     },
     "min_training_games": 150,

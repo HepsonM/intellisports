@@ -219,7 +219,10 @@ def test_default_rules_register_once_and_count_in_n(game):
         created = alerts.register_defaults(db, user_id, KICKOFF)
         assert len(created) == len(alerts.DEFAULT_RULES) and trial_count(db, user_id) == before + len(created)
         assert all("não testada" in r.hypothesis for r in created)
-        assert {alerts.RuleConfig.model_validate(r.config).target for r in created} == set(alerts.TARGETS)
+        # O asiático do 1º tempo (06/12/2026) só entra pelas regras do usuário, não pelas regras-modelo.
+        assert {alerts.RuleConfig.model_validate(r.config).target for r in created} == set(alerts.TARGETS) - {
+            "corners_asian_ht"
+        }
         assert alerts.register_defaults(db, user_id, KICKOFF) == []  # não duplica
 
 

@@ -36,6 +36,7 @@ from intellisports.models import (
     LivePlayer,
     LiveSnapshot,
     Match,
+    PrematchOdds,
     Team,
     as_utc,
 )
@@ -57,8 +58,13 @@ TARGETS = {
     "corners_limit_ft": "Escanteio limite: mais um escanteio até o fim",
     "corners_limit_ht": "Escanteio limite HT: mais um escanteio até o intervalo",
     "corners_asian_next": "Cantos asiáticos: linha total + 1 até o fim",
+    "corners_asian_ht": "Cantos asiáticos HT: linha total + 1 até o intervalo",
     "corner_race": "Corrida aos N escanteios: time em foco chega primeiro",
 }
+HT_TARGETS = ("goals_limit_ht", "corners_limit_ht", "corners_asian_ht")
+# Cenários de placar (06/12/2026): basta um deles. "favorite_behind_by_1": o favorito das odds pré-jogo perde por 1;
+# "leader_down_by_1": diferença de 1 gol e o time que está ganhando tem mais expulsões que o outro.
+Scenario = Literal["level", "favorite_behind_by_1", "leader_down_by_1"]
 # Mercados "limite": a linha é o total do momento + 0,5 (basta mais um evento).
 LIMIT_TARGETS = ("goals_limit_ft", "goals_limit_ht", "corners_limit_ft", "corners_limit_ht")
 SIDE_TARGETS = ("next_goal_side", "next_corner_side", "corner_race")
@@ -95,8 +101,13 @@ class RuleConfig(BaseModel):
         "corners_limit_ft",
         "corners_limit_ht",
         "corners_asian_next",
+        "corners_asian_ht",
         "corner_race",
     ] = "next_goal_side"
+    scenarios: list[Scenario] = Field(default_factory=list)  # vazio: qualquer placar
+    # Acumulado do jogo até o minuto, do time em foco (o "funil" do usuário, 06/12/2026).
+    min_shots_on_total: int = Field(default=0, ge=0, le=40)
+    min_possession_total: float = Field(default=0.0, ge=0, le=100)
     race_n: int = Field(default=5, ge=2, le=15)  # corrida: a quantos escanteios
     # Jogo todo: escanteios já batidos (somando os dois times) e diferença máxima de gols no placar.
     min_total_corners: int = Field(default=0, ge=0, le=30)
@@ -118,7 +129,7 @@ class RuleConfig(BaseModel):
                 if self.target == "next_corner_side"
                 else "corners_limit_ft"
             )
-        if self.target in ("goals_limit_ht", "corners_limit_ht") and self.minute_from > 45:
+        if self.target in HT_TARGETS and self.minute_from > 45:
             raise ValueError("Mercado do 1º tempo: a janela precisa começar antes dos 45 minutos.")
         return self
 
@@ -582,7 +593,35 @@ def is_prelive(config: dict[str, object] | None) -> bool:
 
 
 def _reds(events: list[LiveEvent], side: str) -> int:
-    return sum(1 for e in events if e.type == "Card" and "Red" in e.detail and e.side == side)
+    # O segundo amarelo também é expulsão (até 06/12/2026 só o "Red Card" contava).
+    return sum(
+        1
+        for e in events
+        if e.type == "Card" and ("red" in e.detail.lower() or "second yellow" in e.detail.lower()) and e.side == side
+    )
+
+
+def _scenario(name: str, hg: int, ag: int, favorite: str | None, events: list[LiveEvent]) -> bool:
+    if name == "level":
+        return hg == ag
+    if abs(hg - ag) != 1:
+        return False
+    leader, trailer = ("home", "away") if hg > ag else ("away", "home")
+    if name == "favorite_behind_by_1":
+        return favorite == trailer
+    if name == "leader_down_by_1":
+        return _reds(events, leader) > _reds(events, trailer)
+    return False
+
+
+def favorite_of(db: Session, match: Match) -> str | None:
+    """O favorito pela média das casas no pré-jogo (foto de 1 h antes; sem ela, a antecipada). None se não houver."""
+    for source in ("api_football", "api_football_early"):
+        row = db.get(PrematchOdds, (match.id, source))
+        q = ((row.prices or {}).get("market_avg") or {}).get("1x2") if row is not None else None
+        if q and q.get("home") and q.get("away"):
+            return "home" if float(q["home"]) < float(q["away"]) else "away"
+    return None
 
 
 def check(
@@ -591,7 +630,9 @@ def check(
     points: list[pressure.PressurePoint],
     events: list[LiveEvent] | None = None,
     possession: list[tuple[int, float]] | None = None,
+    favorite: str | None = None,
 ) -> Check:
+    """`favorite`: "home" ou "away" pelas odds pré-jogo (só os cenários de placar usam)."""
     if not snapshots:
         return Check(False, None, "sem fotos")
     last = snapshots[-1]
@@ -611,12 +652,14 @@ def check(
         return Check(False, None, "gols demais")
     if config.max_goal_diff is not None and abs(hg - ag) > config.max_goal_diff:
         return Check(False, None, "diferença de gols grande demais")
+    if config.scenarios and not any(_scenario(s, hg, ag, favorite, events or []) for s in config.scenarios):
+        return Check(False, None, "nenhum cenário de placar pedido")
     corners_now = _count(last, ("corners",))
     if corners_now < config.min_total_corners or (
         config.max_total_corners is not None and corners_now > config.max_total_corners
     ):
         return Check(False, None, "escanteios fora da faixa")
-    if config.target in ("goals_limit_ht", "corners_limit_ht") and last.status not in ("1H",):
+    if config.target in HT_TARGETS and last.status not in ("1H",):
         return Check(False, None, "mercado do 1º tempo fora do 1º tempo")
     shown = card_total(last)
     if shown < config.min_cards or (config.max_cards is not None and shown > config.max_cards):
@@ -653,6 +696,11 @@ def check(
         if pressure.sustained_minutes(points, side, config.pressure_min) < config.pressure_minutes:
             continue
         if _window_sum(snapshots, side, "shots_on", minute) < config.min_shots_on_10:
+            continue
+        team = last.stats.get(side, {})
+        if int(team.get("shots_on", 0) or 0) < config.min_shots_on_total:
+            continue
+        if config.min_possession_total > 0 and float(team.get("possession", 0) or 0) < config.min_possession_total:
             continue
         if _window_sum(snapshots, side, "corners", minute) < config.min_corners_10:
             continue
@@ -708,11 +756,14 @@ def evaluate(
         "away": (db.get(Team, match.away_team_id) or Team(name="Visitante")).name,
     }
     created = []
+    favorite: str | None = None  # lido só se alguma regra usa cenários de placar
     for rule in rules:
         if is_prelive(rule.config):
             continue  # avaliada antes do apito (services/prelive.py)
         config = RuleConfig.model_validate(rule.config)
-        result = check(config, snapshots, points, events)
+        if config.scenarios and favorite is None:
+            favorite = favorite_of(db, match) or "unknown"
+        result = check(config, snapshots, points, events, favorite=favorite)
         if not result.ok:
             continue
         previous = db.scalar(
@@ -800,13 +851,13 @@ def market_at(
     if row is None:
         return None, None, None
     markets = row.markets or {}
-    if target in LIMIT_TARGETS or target == "corners_asian_next":
+    if target in LIMIT_TARGETS or target in ("corners_asian_next", "corners_asian_ht"):
         if snap is None:
             return None, None, None
         goals = snap.home_goals + snap.away_goals
         corners = _count(snap, ("corners",))
-        if target == "corners_asian_next":
-            q = markets.get("corners")
+        if target in ("corners_asian_next", "corners_asian_ht"):
+            q = markets.get("corners" if target == "corners_asian_next" else "corners_ht")
             if not q or q.get("line") is None or abs(float(q["line"]) - (corners + 1)) > 1e-9:
                 return None, None, None
             fair = odds_math.fair_probabilities([q["over"], q["under"]])
@@ -958,6 +1009,12 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
         if alert.market == "corners_limit_ht":
             return _ladder_over_profit(alert.line, alert.odd, _count(half, ("corners",)))
         return settlement.profit("ou", alert.line, "over", alert.odd, half.home_goals + half.away_goals, 0)
+    if alert.market == "corners_asian_ht" and alert.line is not None:
+        # Linha asiática (inteira): exatamente a linha no intervalo devolve; mais que ela ganha.
+        half = halftime_snapshot(_corner_snapshots(db, alert.match_id))
+        if half is None:
+            return None
+        return settlement.profit("ou", alert.line, "over", alert.odd, _count(half, ("corners",)), 0)
     if alert.market in ("goals_limit_ft", "corners_limit_ft", "corners_asian_next") and alert.line is not None:
         if not finished:
             return None
@@ -1132,7 +1189,7 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
                         snap.minute, as_utc(snap.captured_at), f"Escanteio de {team[grew[0]]} aos {snap.minute}'."
                     )
         return Resolution(90, end_at, "Fim do jogo sem mais escanteios (devolvida).") if finished else None
-    if alert.market in ("goals_limit_ht", "corners_limit_ht") and alert.line is not None:
+    if alert.market in HT_TARGETS and alert.line is not None:
         label = "gol" if alert.market == "goals_limit_ht" else "escanteio"
         for snap in snaps:
             if as_utc(snap.captured_at) <= as_utc(alert.at) or snap.status != "1H":
@@ -1144,6 +1201,10 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
                 )
         half = halftime_snapshot(snaps)
         if half is not None:
+            if alert.market == "corners_asian_ht" and _count(half, ("corners",)) == alert.line:
+                return Resolution(
+                    45, as_utc(half.captured_at), f"Intervalo com {_br(alert.line)} escanteios: devolvida."
+                )
             return Resolution(45, as_utc(half.captured_at), f"Intervalo sem mais {label}s.")
         return None
     if alert.market == "corner_race" and alert.line is not None:

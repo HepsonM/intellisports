@@ -44,6 +44,7 @@ const TARGETS: Record<AlertRuleConfig["target"], string> = {
   corners_limit_ft: "Escanteio limite: mais um até o fim",
   corners_limit_ht: "Escanteio limite HT: mais um até o intervalo",
   corners_asian_next: "Cantos asiáticos: total + 1 até o fim",
+  corners_asian_ht: "Cantos asiáticos HT: total + 1 até o intervalo",
   corner_race: "Corrida aos N escanteios (time em foco)",
   pre_over25: "Mais de 2,5 gols (pré-jogo)",
   pre_under25: "Menos de 2,5 gols (pré-jogo)",
@@ -256,6 +257,20 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.min_xg_10) signals.push(`xG ${c.min_xg_10.toLocaleString("pt-BR")}+`);
   if (signals.length) parts.push(`e ${signals.join(", ")} nos últimos 10 min`);
   if (c.min_possession_5) parts.push(`e ${c.min_possession_5}%+ de posse nos últimos 5 min`);
+  if (c.min_shots_on_total) parts.push(`e ${c.min_shots_on_total}+ chutes no gol no jogo`);
+  if (c.min_possession_total) parts.push(`e ${c.min_possession_total}%+ de posse no jogo`);
+  if (c.scenarios?.length)
+    parts.push(
+      `num destes placares: ${c.scenarios
+        .map((s) =>
+          s === "level"
+            ? "empate"
+            : s === "favorite_behind_by_1"
+              ? "favorito perdendo por 1"
+              : "time da frente (por 1) com expulsão",
+        )
+        .join(", ")}`,
+    );
   if (c.min_total_corners || c.max_total_corners !== null)
     parts.push(
       `com ${c.min_total_corners}${c.max_total_corners !== null ? ` a ${c.max_total_corners}` : "+"} escanteios no jogo`,

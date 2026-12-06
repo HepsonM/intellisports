@@ -952,3 +952,11 @@ Wizard com barra de progresso, progresso salvo por usuário:
 - **05/12/2026, CLV 24 a 48 h antes reprovado** (`docs/fase-9-observacao.md`, seção 49): 300 entradas com fechamento;
   CLV médio −5,0% contra a Pinnacle sem margem de 1 h antes (p = 1,0), −0,5% contra a odd crua; ROI −20,7%. A linha não
   anda na direção que o modelo aponta.
+- **06/12/2026, regras do "funil" do usuário** (`docs/fase-9-observacao.md`, seção 50): medições descritivas mostram
+  que a odd de jogador não derrete perto do apito e que o preço antecipado quase não difere do de 1 h antes (menos que
+  a margem). Motor de regras com asiático de escanteios do 1º tempo (`corners_asian_ht`), cenários de placar
+  (`scenarios`) e acumulados do jogo (chutes no gol, posse). **5 regras do usuário registradas e ativas** (27 a 31:
+  gol 1º tempo 25'–32', canto limite 32'–38', asiático 1º tempo 38'–42', asiático 2º tempo 80'–85', gol limite FT
+  65'–70'), com funil de pressão 50+ (no lugar dos ataques perigosos), 60%+ de posse e 4+ chutes no gol; critério de
+  100 entradas, prazo 31/05/2027. **N de tentativas: 55.** Reiniciar o coletor antes de registrar regras com campos
+  novos. 651 testes no backend.

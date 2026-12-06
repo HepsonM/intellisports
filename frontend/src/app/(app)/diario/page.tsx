@@ -94,6 +94,7 @@ const MARKETS: Record<string, string> = {
   corners_limit_ft: "Escanteio limite FT",
   corners_limit_ht: "Escanteio limite HT",
   corners_asian_next: "Cantos asiáticos",
+  corners_asian_ht: "Cantos asiáticos HT",
   corner_race: "Corrida",
   pre_over25: "Pré-jogo: mais de 2,5",
   pre_under25: "Pré-jogo: menos de 2,5",
@@ -112,7 +113,7 @@ function marketLabel(
   const who = e.side === "home" ? home : e.side === "away" ? away : "";
   if (e.market === "pre_over25" || e.market === "pre_under25") return MARKETS[e.market];
   if (e.market === "corner_race") return `Corrida aos ${e.line ?? "?"}: ${who}`;
-  if (e.market?.includes("limit") || e.market === "corners_asian_next")
+  if (e.market?.includes("limit") || e.market?.startsWith("corners_asian"))
     return `${MARKETS[e.market]} (+${(e.line ?? 0).toLocaleString("pt-BR")})`;
   if (e.market === "over_main" || e.market === "corners_over_main" || e.market === "cards_over_main")
     return `${MARKETS[e.market]} (+${(e.line ?? 0).toLocaleString("pt-BR")})`;

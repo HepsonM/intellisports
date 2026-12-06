@@ -684,6 +684,7 @@ export type AlertRuleConfig = {
     | "corners_limit_ft"
     | "corners_limit_ht"
     | "corners_asian_next"
+    | "corners_asian_ht"
     | "corner_race"
     | "pre_over25"
     | "pre_under25"
@@ -693,6 +694,9 @@ export type AlertRuleConfig = {
   min_total_corners: number;
   max_total_corners: number | null;
   max_goal_diff: number | null;
+  scenarios?: ("level" | "favorite_behind_by_1" | "leader_down_by_1")[];
+  min_shots_on_total?: number;
+  min_possession_total?: number;
   // Regras pré-live (avaliadas antes do apito) usam a mesma tabela: `kind` as separa.
   kind?: "prelive";
   cooldown_minutes: number;

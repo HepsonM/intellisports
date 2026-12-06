@@ -45,6 +45,7 @@ MARKET_FAMILY: dict[str, str] = {
     "corners_limit_ft": "escanteios",
     "corners_limit_ht": "escanteios",
     "corners_asian_next": "escanteios",
+    "corners_asian_ht": "escanteios",
     "corner_race": "escanteios",
     # cartões
     "cards": "cartoes",
