@@ -963,4 +963,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   **APPM próprio** (sem fonte grátis de ataques perigosos, conferido na API-Football Pro e na Sportmonks grátis):
   (chutes de dentro da área + chutes no gol + escanteios) ÷ minutos, no jogo e nos últimos 10 min; no Ao vivo e
   como condição das regras. 652 testes no backend. Reiniciar o coletor antes de registrar regras com campos
-  novos. 651 testes no backend.
+  novos.
+  **Exploração do APPM próprio** (Máquina do tempo ao vivo, 155 jogos, cortes 0/0,4/0,6/0,8 nos últimos 10 min,
+  próximo gol e próximo escanteio do time): APPM alto acerta mais o próximo gol (40% → 46%), mas a odd ao vivo já
+  embute isso (mercado 42,5% → 46,3%); escanteio não melhora. ROI de −4% a −23% em todos. **N de tentativas: 68.**

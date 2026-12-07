@@ -1319,3 +1319,24 @@ API-Football (a Sportmonks grátis não tem chutes de dentro da área). Escala m
 no jogo e 0,20 nos últimos 10; 10% mais fortes ≥ 0,33 e ≥ 0,40–0,50. No Ao vivo (Estatísticas e Últimos 10 minutos), no
 glossário e nas regras (`min_appm_total`, `min_appm_10`, sem mudar o hash das configurações antigas). Regra nova com
 APPM soma 1 no N.
+
+**Exploração do APPM próprio na Máquina do tempo ao vivo (06/12/2026, pedido do usuário).** 8 configurações (+8 no N,
+**N de tentativas: 68**): time em foco com APPM dos últimos 10 min ≥ 0 (controle), 0,4, 0,6 e 0,8, minutos 15–85,
+pausa de 15 min, uma unidade à odd ao vivo do minuto; mercados "próximo gol do time" e "próximo escanteio do time";
+155 jogos gravados. Exploração (mesmos jogos que sugeriram a ideia), não prova:
+
+| Mercado | APPM 10 min | Entradas | Acerto | Mercado sem margem | ROI |
+|---|---|---|---|---|---|
+| Próximo gol | ≥ 0 | 719 | 40,1% | 42,5% | −16,3% |
+| Próximo gol | ≥ 0,4 | 457 | 37,2% | 42,5% | −23,0% |
+| Próximo gol | ≥ 0,6 | 228 | 44,7% | 44,1% | −11,4% |
+| Próximo gol | ≥ 0,8 | 87 | 46,0% | 46,3% | −10,4% |
+| Próximo escanteio | ≥ 0 | 658 | 52,9% | 55,7% | −4,9% |
+| Próximo escanteio | ≥ 0,4 | 421 | 53,2% | 55,8% | −4,3% |
+| Próximo escanteio | ≥ 0,6 | 210 | 53,8% | 56,5% | −6,8% |
+| Próximo escanteio | ≥ 0,8 | 82 | 54,9% | 60,3% | −9,3% |
+
+Leitura: com APPM alto o time em foco marca mais o próximo gol (40% → 46%), mas a odd ao vivo já cai junto (o mercado
+dava 42,5% → 46,3%); no escanteio, o acerto quase não sobe e o mercado sobe mais. Nenhum corte acerta mais que o mercado
+sem margem por mais que alguns décimos de ponto, e a margem ao vivo (~8%) leva todos ao prejuízo. As entradas de um jogo
+não são independentes (pausa de 15 min), então os p já são otimistas. Nenhuma validação foi aberta.
