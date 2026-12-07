@@ -967,3 +967,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   **Exploração do APPM próprio** (Máquina do tempo ao vivo, 155 jogos, cortes 0/0,4/0,6/0,8 nos últimos 10 min,
   próximo gol e próximo escanteio do time): APPM alto acerta mais o próximo gol (40% → 46%), mas a odd ao vivo já
   embute isso (mercado 42,5% → 46,3%); escanteio não melhora. ROI de −4% a −23% em todos. **N de tentativas: 68.**
+- **07/12/2026, ciclo do laboratório:** às 04:00 de Brasília o laboratório gerou 23 variações das regras ativas (26 e
+  32 a 36; pressão ±10 e sinal principal ±1), cada uma +1 no N, como previsto no desenho dele. **N de tentativas: 91**
+  (testes 10, regras 36, estudos 11, variações 34; `trials.trial_breakdown`).
