@@ -43,7 +43,10 @@ SETTLE_AFTER = timedelta(hours=3)
 SETTLE_AFTER_FINAL = timedelta(minutes=15)
 GIVE_UP_AFTER = timedelta(days=7)
 MAX_SHIFT = 1.0  # deslocamento máximo no logit (de 50% vai a no máximo ~73%): correção, não outro modelo
-SLOPE_RANGE = (0.0, 1.5)  # peso da discordância com a casa (v2): 0 = só a casa, 1 = modelo sem encolher
+# Peso da discordância com a casa (v2): 0 = só a casa, 1 = modelo sem encolher. Teto 1 desde 08/12/2026 (decisão do
+# usuário): com 300 previsões o ajuste chegou a 1,5 no handicap de cartões e ampliava a diferença contra a Pinnacle
+# para 20+ pontos; a calibração só pode encolher a discordância, nunca aumentar.
+SLOPE_RANGE = (0.0, 1.0)
 POOLED = "_pooled:"  # + família: linha da v2 com o peso dos mercados da família juntos (c = 0)
 
 
@@ -96,7 +99,8 @@ def corrections(db: Session) -> dict[str, Correction]:
     for row in db.scalars(
         select(CalibrationShift).where(CalibrationShift.slope.is_not(None)).order_by(CalibrationShift.fitted_at)
     ):
-        out[row.market] = (row.shift, float(row.slope if row.slope is not None else 1.0))
+        b = float(row.slope if row.slope is not None else 1.0)
+        out[row.market] = (row.shift, min(max(b, SLOPE_RANGE[0]), SLOPE_RANGE[1]))  # ajustes antigos acima do teto
     return out
 
 

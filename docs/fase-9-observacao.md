@@ -1368,3 +1368,13 @@ decide quem tem razão (ROI dentro do ruído). Poucas oportunidades: o football-
 mercados desde 2019/20 e a Bet365 copia a Pinnacle mais rápido aqui que no 1X2. Não é achado; o estudo ao vivo
 `slow_book_pinnacle_v1` já mede esta ideia em todos os mercados daqui para frente. Segundo uso das temporadas reservadas
 como prova (`time_machine.HOLDOUT_PRIOR_USES = 2`): resta um.
+
+## 52. Teto do peso da calibração v2 (08/12/2026, decisão do usuário)
+
+Às 08:13 de Brasília o handicap de cartões passou de 300 previsões e saiu da lista "em calibração". O ajuste da v2
+deu b = 1,5 (o teto antigo): a correção ampliava a discordância do modelo com a Pinnacle, e as 8 entradas do Diário
+pré-live do dia tinham diferenças de 6 a 24 pontos (Roma × Sporting 54% contra 34%). Com 300 previsões, um b no teto
+é ruído provável, e em 30/11 as diferenças de 12–20 pontos acertaram 28% contra 65% previstos. Agora
+`calibration.SLOPE_RANGE = (0, 1)`: a calibração só encolhe a diferença, nunca aumenta; ajustes gravados acima do
+teto são limitados na leitura. Reajuste feito na hora: handicap de cartões com b = 1,0. As 8 entradas de 08/12
+ficam como foram decididas. Estudos lacrados não usam a v2 (nenhum muda).

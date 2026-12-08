@@ -977,3 +977,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   (menos de 300 apostas). Temporadas reservadas usadas 2 de 3 vezes. **N de tentativas: 93.** Backtests de 15 ligas
   em mais/menos e handicap precisam de mais memória que os 768 MB do `api-dev` (subir com `docker update` só durante a
   execução).
+- **08/12/2026, teto da calibração v2** (`docs/fase-9-observacao.md`, seção 52; decisão do usuário): o handicap de
+  cartões saiu da calibração com b = 1,5 e o Diário pré-live ganhou 8 entradas com diferenças de até 24 pontos contra a
+  Pinnacle. Agora b ≤ 1 (`calibration.SLOPE_RANGE`): a calibração só encolhe a diferença do modelo. 653 testes.

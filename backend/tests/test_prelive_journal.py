@@ -380,6 +380,26 @@ def test_one_entry_per_family_per_game(session_factory, monkeypatch):
         assert len([m for m in got if m in ("home_goals", "away_goals")]) == 1
 
 
+def test_v2_never_amplifies_the_disagreement_with_the_market():
+    from types import SimpleNamespace
+
+    from intellisports.services import calibration
+
+    rng = np.random.default_rng(5)
+    n = 20000
+    market = rng.uniform(0.3, 0.7, n)
+    zm = np.log(market / (1 - market))
+    signal = rng.normal(0, 0.5, n)
+    true = 1 / (1 + np.exp(-(zm + 1.5 * signal)))  # modelo tímido: a discordância real é maior
+    model = 1 / (1 + np.exp(-(zm + signal)))
+    won = (rng.uniform(size=n) < true).astype(float)
+    rows = [
+        SimpleNamespace(model=m, market_prob=k, won=w, lost=1 - w) for m, k, w in zip(model, market, won, strict=True)
+    ]
+    _, b = calibration.fit_v2(rows)  # type: ignore[arg-type]
+    assert b <= 1.0  # teto: a calibração só encolhe a diferença (08/12/2026)
+
+
 def test_v2_recovers_overconfidence_and_shrinks_toward_the_market():
     from types import SimpleNamespace
 
