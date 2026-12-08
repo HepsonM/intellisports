@@ -117,6 +117,9 @@ class RuleConfig(BaseModel):
     max_total_corners: int | None = Field(default=None, ge=0, le=30)
     max_goal_diff: int | None = Field(default=None, ge=0, le=10)
     cooldown_minutes: int = Field(default=15, ge=1, le=120)
+    # Odd mínima do mercado-alvo (pedido do usuário, 08/12/2026): abaixo dela a regra não entra e espera, dentro da
+    # janela, o minuto em que a odd chega lá (no "limite", a odd sobe enquanto o evento não sai).
+    min_odd: float | None = Field(default=None, ge=1.01, le=20)
 
     @model_validator(mode="after")
     def _check(self) -> "RuleConfig":
@@ -788,6 +791,8 @@ def evaluate(
             # Sem preço do mercado-alvo (casa travou, foto velha ou mercado inexistente no jogo): não dispara. Uma
             # entrada sem odd não mede nada e só enchia o Diário; a regra pode disparar no minuto seguinte com preço.
             continue
+        if not price_ok(config, odd):
+            continue  # odd abaixo da mínima da regra: espera o minuto em que ela chega lá
         price = f" Mercado agora: odd {odd:.2f} ({fair:.0%} sem a margem)." if fair else ""
         event = AlertEvent(
             side=result.side,
@@ -849,6 +854,11 @@ def _ladder_over_profit(line: float, odd: float, total: int) -> float:
     """ "Over N" da escada de 3 vias de escanteios: ganha com mais de N; com exatamente N perde (o "Exactly" é outro
     resultado da casa, não devolução). Até 05/12/2026 o empate era liquidado como devolvido."""
     return odd - 1.0 if total > line else -1.0
+
+
+def price_ok(config: RuleConfig, odd: float) -> bool:
+    """A odd do mercado-alvo atende à mínima da regra (sem mínima, qualquer odd)."""
+    return config.min_odd is None or odd >= config.min_odd
 
 
 def market_at(

@@ -1378,3 +1378,15 @@ pré-live do dia tinham diferenças de 6 a 24 pontos (Roma × Sporting 54% contr
 `calibration.SLOPE_RANGE = (0, 1)`: a calibração só encolhe a diferença, nunca aumenta; ajustes gravados acima do
 teto são limitados na leitura. Reajuste feito na hora: handicap de cartões com b = 1,0. As 8 entradas de 08/12
 ficam como foram decididas. Estudos lacrados não usam a v2 (nenhum muda).
+
+## 53. Odd mínima nas regras ao vivo (08/12/2026, pedido do usuário)
+
+No dia 08/12 a regra 36 entrou a 1,20 a 1,44 (é preciso acertar 70–83% só para empatar). Pedido do usuário: entrar só
+quando a odd paga 50% ou mais. Campo novo `min_odd` em `alerts.RuleConfig`: com a odd do mercado-alvo abaixo da
+mínima, a regra não entra e espera, dentro da janela, o minuto em que a odd chega lá (ao vivo e no replay, pela mesma
+`alerts.price_ok`). Odd mínima não é vantagem por si: 1,50 pede 67% de acerto; a regra só tem valor se acerta mais
+do que a odd paga.
+
+As regras ativas (26 e 32 a 36) foram desligadas e registradas de novo com odd mínima 1,50 (37 a 42), com o mesmo
+critério (100 entradas decididas, lucro médio > 0 com p < 0,05, prazo 31/05/2027), contando só entradas depois do
+registro. **N de tentativas: 100** (+6; o +1 anterior, de 93 para 94, é uma exploração registrada em 08/12).

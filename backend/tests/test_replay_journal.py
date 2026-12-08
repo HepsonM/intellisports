@@ -97,6 +97,19 @@ def test_replay_uses_only_the_past_and_respects_cooldown(played):
         assert summary["settled"] >= 1 and summary["avg_odd"] == 2.2
 
 
+def test_min_odd_waits_for_the_price(played):
+    factory, _, _ = played
+    with factory() as db:
+        start, end = KICKOFF - timedelta(days=1), KICKOFF + timedelta(days=1)
+        ok = replay.replay(db, alerts.RuleConfig.model_validate({**CONFIG, "min_odd": 2.2}), start, end)
+        assert ok.entries and all(e["odd"] >= 2.2 for e in ok.entries)
+        high = replay.replay(db, alerts.RuleConfig.model_validate({**CONFIG, "min_odd": 2.5}), start, end)
+        assert high.entries == []  # odd do jogo é 2,2: nunca chega à mínima, não entra
+    assert alerts.price_ok(alerts.RuleConfig(), 1.2)  # sem mínima, qualquer odd
+    with pytest.raises(ValueError):
+        alerts.RuleConfig.model_validate({"min_odd": 1.0})
+
+
 def test_replay_period_filters_games(played):
     factory, _, _ = played
     with factory() as db:

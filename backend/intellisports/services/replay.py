@@ -158,6 +158,8 @@ def replay_steps(db: Session, config: alerts.RuleConfig, match: Match, steps: li
         line, odd, fair = alerts.market_at(step.market, config.target, check.side, snap, config.race_n)
         if odd is None:
             continue  # sem preço não dispara, como ao vivo (alerts.evaluate)
+        if not alerts.price_ok(config, odd):
+            continue  # abaixo da odd mínima da regra, como ao vivo
         last_fired = snap.minute
         alert = AlertEvent(
             rule_id=0,

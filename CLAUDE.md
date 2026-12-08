@@ -980,3 +980,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
 - **08/12/2026, teto da calibração v2** (`docs/fase-9-observacao.md`, seção 52; decisão do usuário): o handicap de
   cartões saiu da calibração com b = 1,5 e o Diário pré-live ganhou 8 entradas com diferenças de até 24 pontos contra a
   Pinnacle. Agora b ≤ 1 (`calibration.SLOPE_RANGE`): a calibração só encolhe a diferença do modelo. 653 testes.
+- **08/12/2026, odd mínima nas regras ao vivo** (seção 53; pedido do usuário): campo `min_odd` (abaixo dela a regra
+  espera a odd subir dentro da janela, ao vivo e no replay). Regras 26 e 32–36 desligadas e registradas de novo com odd
+  mínima 1,50 (37–42), mesmo critério. **N de tentativas: 100.** 654 testes.

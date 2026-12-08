@@ -702,6 +702,7 @@ export type AlertRuleConfig = {
   // Regras pré-live (avaliadas antes do apito) usam a mesma tabela: `kind` as separa.
   kind?: "prelive";
   cooldown_minutes: number;
+  min_odd?: number | null;
 };
 
 export type PreliveRuleConfig = {

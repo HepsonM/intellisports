@@ -283,7 +283,10 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   const market = c.target === "corner_race" ? `corrida aos ${c.race_n} escanteios` : TARGETS[c.target].toLowerCase();
   const repeat =
     c.cooldown_minutes >= 90 ? "Uma entrada por jogo." : `Silêncio de ${c.cooldown_minutes} min entre avisos.`;
-  return `${parts.join(", ")}. Mede no mercado: ${market}. ${repeat}`;
+  const minOdd = c.min_odd
+    ? ` Só entra com odd de ${c.min_odd.toFixed(2).replace(".", ",")} ou mais (abaixo disso, espera dentro da janela).`
+    : "";
+  return `${parts.join(", ")}. Mede no mercado: ${market}.${minOdd} ${repeat}`;
 }
 
 function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () => void }) {
@@ -551,6 +554,22 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
           </select>
           <span className="text-muted-foreground text-xs">
             No disparo, o sistema grava a odd ao vivo desse mercado e depois mostra o que a regra teria rendido.
+          </span>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Odd mínima para entrar
+          <input
+            type="number"
+            step="0.05"
+            min="1.01"
+            value={c.min_odd ?? ""}
+            placeholder="qualquer"
+            onChange={(e) => set("min_odd", e.target.value === "" ? null : Number(e.target.value))}
+            className="bg-background min-h-11 w-28 rounded-lg border px-3 tabular-nums"
+          />
+          <span className="text-muted-foreground text-xs">
+            Abaixo dela a regra espera, dentro da janela, a odd subir. Odd maior pede menos acertos (1,50 precisa de
+            67%), mas não é vantagem por si: vale se a regra acerta mais do que a odd paga.
           </span>
         </label>
         <NumberField
