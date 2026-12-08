@@ -1,0 +1,41 @@
+{
+  "name": "Estratégia 6b: casa lenta contra a Pinnacle em mais/menos 2,5 e handicap asiático (reserva 2023/24–2025/26)",
+  "hypothesis": "Validação da Estratégia 6a, com a regra idêntica (mesmas ligas, mercados, casas, folga de 2% e faixa de odds), nas temporadas reservadas 2023/24–2025/26, nunca olhadas para esta hipótese. Rodada porque a exploração passou na condição fixada antes (CLV médio contra a Pinnacle +4,99%, p < 0,001, em 130 apostas com fechamento; 163 apostas, só de 2019/20 em diante, quando o football-data.co.uk passa a ter a Pinnacle nestes mercados). Segundo uso das temporadas reservadas como prova (o primeiro foi a Estratégia 4).",
+  "expected_result": "Palpite antes de rodar (08/12/2026): CLV positivo, menor que na exploração, e poucas apostas (talvez abaixo das 300 exigidas, o que deixa o veredito inconclusivo); ROI dentro do ruído. O CLV contra a Pinnacle na exploração (+5%) destoa do CLV contra a média do mercado (−0,4%): a Pinnacle e as outras casas discordam nesses jogos, e só o resultado dirá quem tinha razão. O fechamento da Pinnacle no football-data.co.uk some a partir de 17/01/2026.",
+  "config": {
+    "kind": "strategy",
+    "model": {
+      "name": "sharp_reference"
+    },
+    "leagues": [
+      "EPL",
+      "SERIE_A",
+      "LA_LIGA",
+      "BUNDESLIGA",
+      "LIGUE_1",
+      "EREDIVISIE",
+      "PRIMEIRA_LIGA",
+      "SUPER_LIG",
+      "CHAMPIONSHIP",
+      "LEAGUE_ONE",
+      "LEAGUE_TWO",
+      "SERIE_B",
+      "SEGUNDA",
+      "BUNDESLIGA_2",
+      "LIGUE_2"
+    ],
+    "evaluation_seasons": [
+      "2023/24",
+      "2024/25",
+      "2025/26"
+    ],
+    "betting": {
+      "markets": [
+        "ou",
+        "ah"
+      ],
+      "price_source": "best_named",
+      "min_edge": 0.02
+    }
+  }
+}

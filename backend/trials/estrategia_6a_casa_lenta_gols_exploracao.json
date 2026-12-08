@@ -1,0 +1,12 @@
+{
+  "name": "Estratégia 6a: casa lenta contra a Pinnacle em mais/menos 2,5 e handicap asiático (exploração 2016/17–2022/23)",
+  "hypothesis": "Proposta do especialista em gols e resultado, aprovada pelo usuário em 08/12/2026. A mesma regra da Estratégia 4, levada aos mercados de gols: quando a melhor odd entre casas grandes e nomeadas (na prática a Bet365, única nomeada com mais/menos e handicap no football-data.co.uk) paga mais de 2% acima da chance justa da Pinnacle na mesma foto de sexta/terça (margem tirada proporcionalmente; odd 1,40–5,00), a aposta tem CLV positivo contra o fechamento da Pinnacle. No handicap, o CLV só conta quando o fechamento tem a mesma linha. Esta é a fase de exploração (2016/17–2022/23, nunca olhada para estes mercados). Regra fixada antes de rodar: a validação nas temporadas reservadas (Estratégia 6b, +1 no N) só roda se aqui o CLV médio contra a Pinnacle for positivo com p < 0,05; senão a hipótese fica encerrada.",
+  "expected_result": "Palpite honesto antes de rodar (08/12/2026, especialista): CLV de +0,5% a +1,5%, com menos oportunidades que no 1X2, porque a Bet365 copia a Pinnacle mais rápido nestes mercados; ROI dentro do ruído e provável reprovação no Sharpe deflacionado. Mesmo aprovada, é estudo no papel: as casas limitam contas que ganham assim e apostar no Brasil hoje é proibido pela MP 1.394.",
+  "config": {
+    "kind": "strategy",
+    "model": {"name": "sharp_reference"},
+    "leagues": ["EPL", "SERIE_A", "LA_LIGA", "BUNDESLIGA", "LIGUE_1", "EREDIVISIE", "PRIMEIRA_LIGA", "SUPER_LIG", "CHAMPIONSHIP", "LEAGUE_ONE", "LEAGUE_TWO", "SERIE_B", "SEGUNDA", "BUNDESLIGA_2", "LIGUE_2"],
+    "evaluation_seasons": ["2016/17", "2017/18", "2018/19", "2019/20", "2020/21", "2021/22", "2022/23"],
+    "betting": {"markets": ["ou", "ah"], "price_source": "best_named", "min_edge": 0.02}
+  }
+}

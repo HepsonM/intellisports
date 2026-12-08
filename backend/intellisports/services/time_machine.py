@@ -204,7 +204,7 @@ def explore(db: Session, user_id: uuid.UUID, c: Conditions) -> tuple[TimeMachine
 # validadas em série acabam "aprendendo" o holdout. A Estratégia 4 (casa lenta) já usou as mesmas temporadas. Depois
 # de 3 usos, a validação vira exploração (não prova nada; a prova passa a ser um estudo em jogos novos). 30/11/2026.
 HOLDOUT_LIMIT = 3
-HOLDOUT_PRIOR_USES = 1  # Estratégia 4 (casa lenta), nas mesmas temporadas
+HOLDOUT_PRIOR_USES = 2  # Estratégias 4 e 6b (casa lenta no 1X2 e nos mercados de gols), nas mesmas temporadas
 
 
 def holdout_uses(db: Session, user_id: uuid.UUID, before: Any = None) -> int:

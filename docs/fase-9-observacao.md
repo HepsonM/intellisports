@@ -1340,3 +1340,31 @@ Leitura: com APPM alto o time em foco marca mais o próximo gol (40% → 46%), m
 dava 42,5% → 46,3%); no escanteio, o acerto quase não sobe e o mercado sobe mais. Nenhum corte acerta mais que o mercado
 sem margem por mais que alguns décimos de ponto, e a margem ao vivo (~8%) leva todos ao prejuízo. As entradas de um jogo
 não são independentes (pausa de 15 min), então os p já são otimistas. Nenhuma validação foi aberta.
+
+## 51. Especialista em gols e resultado e Estratégia 6 (08/12/2026, aprovada pelo usuário)
+
+**Parecer do especialista (só leitura):** não vale fazer agora um modelo novo de gols ou de resultado. Elo, Dixon-Coles e
+os Modelos 4 e 5 ficaram no nível do controle de ruído (CLV −4,9% a −5,3% contra −5,4%); o meta-modelo escolheu ficar
+quase só com o mercado; o Modelo 4 já usava a odd como entrada (força relativa e jogo aberto) e somava médias achatadas,
+daí o viés do "menos". A falta de xG pesa pouco: o fechamento da Pinnacle já embute xG, escalação e notícias. A
+literatura documenta lucro por preço (casas que demoram a copiar o consenso, Kaunitz e outros, 2017), não por previsão.
+Gols e vitória continuam fora do Diário pré-live e das múltiplas.
+
+**Estratégia 6 (N +2, N de tentativas: 93):** a regra da Estratégia 4 (melhor odd entre casas nomeadas pagando 2%+ acima
+da chance justa da Pinnacle na foto de sexta/terça, odd 1,40–5,00) em mais/menos 2,5 e handicap asiático, 15 ligas. No
+handicap, o CLV só conta com a mesma linha no fechamento. Condição fixada antes: a validação só roda se a exploração
+tiver CLV contra a Pinnacle > 0 com p < 0,05. A exploração estourou a memória do container (768 MB) na primeira
+execução, que ficou como "interrompida"; as duas rodaram com o limite do `api-dev` subido para 2,5 GB e devolvido a 768 MB
+logo depois.
+
+| Teste | Temporadas | Apostas | CLV Pinnacle | CLV Betfair | CLV média | ROI (IC 95%) | Veredito |
+|---|---|---|---|---|---|---|---|
+| 6a exploração | 2016/17–2022/23 (apostas só desde 2019/20) | 163 | +5,0% (p < 0,001) | – | −0,4% | +2,9% (−16% a +23%) | inconclusivo |
+| 6b reserva | 2023/24–2025/26 | 98 | +3,9% (p < 0,001) | −3,4% | −2,5% | +2,9% (−20% a +27%) | inconclusivo |
+
+Leitura: a Bet365 de sexta realmente fica do lado para onde a Pinnacle anda até o fechamento, mas contra a Betfair e a
+média do mercado no fechamento o CLV é negativo. Nesses jogos a Pinnacle discorda do resto do mercado, e o resultado não
+decide quem tem razão (ROI dentro do ruído). Poucas oportunidades: o football-data.co.uk só tem a Pinnacle nestes
+mercados desde 2019/20 e a Bet365 copia a Pinnacle mais rápido aqui que no 1X2. Não é achado; o estudo ao vivo
+`slow_book_pinnacle_v1` já mede esta ideia em todos os mercados daqui para frente. Segundo uso das temporadas reservadas
+como prova (`time_machine.HOLDOUT_PRIOR_USES = 2`): resta um.

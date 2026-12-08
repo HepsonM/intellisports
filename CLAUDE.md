@@ -970,3 +970,10 @@ Wizard com barra de progresso, progresso salvo por usuário:
 - **07/12/2026, ciclo do laboratório:** às 04:00 de Brasília o laboratório gerou 23 variações das regras ativas (26 e
   32 a 36; pressão ±10 e sinal principal ±1), cada uma +1 no N, como previsto no desenho dele. **N de tentativas: 91**
   (testes 10, regras 36, estudos 11, variações 34; `trials.trial_breakdown`).
+- **08/12/2026, Estratégia 6: casa lenta nos mercados de gols** (`docs/fase-9-observacao.md`, seção 51; parecer de um
+  especialista: nenhum modelo novo de gols ou resultado agora). Regra da Estratégia 4 em mais/menos 2,5 e handicap
+  asiático. Exploração 2016/17–2022/23: 163 apostas, CLV Pinnacle +5,0%. Reserva 2023/24–2025/26: 98 apostas, CLV
+  Pinnacle +3,9%, mas −3,4% contra a Betfair e −2,5% contra a média; ROI +2,9% dentro do ruído. **Inconclusivo**
+  (menos de 300 apostas). Temporadas reservadas usadas 2 de 3 vezes. **N de tentativas: 93.** Backtests de 15 ligas
+  em mais/menos e handicap precisam de mais memória que os 768 MB do `api-dev` (subir com `docker update` só durante a
+  execução).
