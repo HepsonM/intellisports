@@ -579,9 +579,31 @@ def _card_events(db: Session, match_id: int) -> list[LiveEvent]:
     return [e for e in events if _name_words(e.player) & words]
 
 
+_LETTERS = str.maketrans(
+    {
+        "ø": "o",
+        "Ø": "O",
+        "æ": "ae",
+        "Æ": "AE",
+        "œ": "oe",
+        "Œ": "OE",
+        "ß": "ss",
+        "ł": "l",
+        "Ł": "L",
+        "đ": "d",
+        "Đ": "D",
+        "ð": "d",
+        "Ð": "D",
+        "þ": "th",
+        "Þ": "TH",
+        "ı": "i",
+    }
+)  # letras que o NFKD não decompõe ("Bjørtuft" virava "bjrtuft" e o cartão de "Bjortuft" sumia, 09/12/2026)
+
+
 def _name_words(name: str) -> set[str]:
     """Palavras do nome sem acento, com 3 letras ou mais: "Antonio Galeano" e "A. Galeano" têm "galeano" em comum."""
-    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    text = unicodedata.normalize("NFKD", name.translate(_LETTERS)).encode("ascii", "ignore").decode().lower()
     return {w for w in re.split(r"[^a-z]+", text) if len(w) >= 3}
 
 

@@ -403,6 +403,15 @@ def test_evaluate_safely_never_breaks_the_collector(game, monkeypatch):
         assert alerts.evaluate_safely(db, user_id, db.get(Match, match_id), KICKOFF + timedelta(minutes=70)) == []
 
 
+def test_name_words_transliterate_nordic_letters():
+    """O NFKD não decompõe ø, æ, ß, ł: sem transliterar, "O. Bjørtuft" (elenco) não batia com "Odin Luras Bjortuft"
+    (evento) e o cartão sumia da contagem (Lens × Bodø/Glimt, 09/12/2026)."""
+    assert alerts._name_words("O. Bjørtuft") & alerts._name_words("Odin Luras Bjortuft") == {"bjortuft"}
+    assert alerts._name_words("Kasper Højlund") == {"kasper", "hojlund"}
+    assert "aeroe" in alerts._name_words("Ærøe") and "strass" in alerts._name_words("Straß")
+    assert "lewandowski" in alerts._name_words("Łewandowski")
+
+
 def test_coach_card_is_not_counted(game):
     """Cartão do técnico aparece nos eventos, mas a casa (e a estatística do time) não conta."""
     from intellisports.models import AlertEvent, LiveEvent, LivePlayer
