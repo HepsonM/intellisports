@@ -17,14 +17,15 @@ import {
   Newspaper,
   NotebookPen,
   Radio,
+  ScanSearch,
   Settings,
   Shield,
   ShieldCheck,
   ShieldHalf,
+  Sparkles,
   Trophy,
   Users,
   Wallet,
-  Sparkles,
 } from "lucide-react";
 
 export type NavItem = {
@@ -75,6 +76,7 @@ export const SECTIONS: Section[] = [
       { href: "/resultados", label: "Resumo", icon: ListChecks },
       { href: "/entradas", label: "Anotações", icon: ClipboardList },
       { href: "/banca", label: "Banca e palpites", short: "Banca", icon: Wallet },
+      { href: "/resultados/revisao", label: "Revisão", icon: ScanSearch },
     ],
     hidden: ["/apostas", "/ranking", "/multiplas"],
   },

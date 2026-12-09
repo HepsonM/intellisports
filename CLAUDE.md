@@ -983,3 +983,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
 - **08/12/2026, odd mínima nas regras ao vivo** (seção 53; pedido do usuário): campo `min_odd` (abaixo dela a regra
   espera a odd subir dentro da janela, ao vivo e no replay). Regras 26 e 32–36 desligadas e registradas de novo com odd
   mínima 1,50 (37–42), mesmo critério. **N de tentativas: 100.** 654 testes.
+- **09/12/2026, revisão das estratégias** (`docs/fase-9-observacao.md`, seção 54; migração 0041; pedido do usuário):
+  corte automático do Diário, das Múltiplas e das regras ao vivo com 100+ entradas e acerto abaixo da casa (p < 0,05)
+  no vermelho; revisão semanal dos "analistas" (margem × acerto, recortes, metades) com propostas por regras fixas e
+  texto do Claude que só explica; aprovar vira regra nova (+1 no N) ou ajuste da família que só aperta. Tela
+  Resultados → Revisão. Primeira revisão: o vermelho do Diário de escanteios é a margem. 663 testes no backend.

@@ -1035,6 +1035,41 @@ class StrategySeason(Base):
     note: Mapped[str | None] = mapped_column(String(200))
 
 
+class StrategyState(Base):
+    """Estado de uma estratégia descritiva (regra ao vivo, Diário pré-live ou Múltiplas de uma família): corte
+    automático (acerto abaixo do que a casa previa, com 100+ entradas) e ajustes aprovados pelo usuário a partir da
+    revisão dos analistas. Nada é apagado: reativar só limpa o corte e guarda quando."""
+
+    __tablename__ = "strategy_states"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)  # rule:37 | journal:cartoes | multiple:corners
+    cut_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cut_reason: Mapped[str | None] = mapped_column(Text)
+    restored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    adjustments: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StrategyReview(Base):
+    """Revisão dos analistas de uma estratégia: números calculados pelo código (por faixa de odd, minuto, mercado,
+    casa...), propostas determinísticas e o texto do Claude explicando (ele não cria propostas nem decide)."""
+
+    __tablename__ = "strategy_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(40), index=True)
+    label: Mapped[str] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    trigger: Mapped[str] = mapped_column(String(16))  # weekly | cut | manual
+    facts: Mapped[dict[str, Any]] = mapped_column(JSON)
+    proposals: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    text: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(40))
+    cost_usd: Mapped[float | None] = mapped_column(Double)
+    llm_error: Mapped[str | None] = mapped_column(String(40))
+
+
 class TimeMachineRun(Base):
     """Uma exploração ou validação da Máquina do tempo. O teste (`trial_id`) já soma no N; nada é apagado."""
 

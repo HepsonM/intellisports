@@ -118,8 +118,12 @@ def freeze(db: Session, now: datetime) -> int:
             Match.status == "scheduled", Match.kickoff_utc > now, Match.kickoff_utc <= now + FREEZE_BEFORE
         )
     ).all()
+    from intellisports.services import strategy_review  # tardia: a revisão lê o diário
+
     added = logged = 0
     table = calibration.corrections(db)
+    families = {f: (strategy_review.is_cut(db, f"journal:{f}"), strategy_review.adjustments(db, f"journal:{f}"))
+                for f in markets.FAMILIES}  # fmt: skip
     for match in soon:
         done = set(db.scalars(select(PreliveJournalEntry.market).where(PreliveJournalEntry.match_id == match.id)))
         done_families = {markets.family_of(k) for k in done}
@@ -135,6 +139,16 @@ def freeze(db: Session, now: datetime) -> int:
                 continue
             found = calibration.correct(key, raw, table)
             best = [p for p in found if p["value"]]
+            if not best:
+                continue
+            # Família cortada pela revisão (acerto abaixo da casa com 100+ entradas) ou ajustes aprovados pelo usuário.
+            cut, adj = families.get(markets.family_of(key) or "", (False, {}))
+            best = [
+                p
+                for p in best
+                if not cut
+                and strategy_review.allows(adj, odd=float(p["odd"]), market=key, book=book, edge=float(p["edge"]))
+            ]
             if not best:
                 continue
             p = max(best, key=lambda p: p["edge"])

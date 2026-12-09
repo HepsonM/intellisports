@@ -142,10 +142,18 @@ def _used(db: Session, family: str, now: datetime) -> set[int]:
 
 
 def freeze(db: Session, now: datetime) -> int:
+    from intellisports.services import strategy_review  # tardia: a revisão lê as múltiplas
+
     added = 0
     for family in ACTIVE:
+        if strategy_review.is_cut(db, f"multiple:{family}"):
+            continue  # cortada pela revisão: acerto abaixo da casa com 100+ múltiplas; volta só pelo usuário
         combo = best_combo(legs(db, family, now, _used(db, family, now)))
         if combo is None:
+            continue
+        summary = _summary(combo)
+        if not strategy_review.allows(strategy_review.adjustments(db, f"multiple:{family}"), odd=summary["odd"],
+                                      edge=summary["model_prob"] - summary["market_prob"]):  # fmt: skip
             continue
         first = datetime.fromisoformat(combo[0]["kickoff"])
         if first > now + FREEZE_BEFORE:

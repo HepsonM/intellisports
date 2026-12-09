@@ -29,6 +29,10 @@ KINDS: dict[str, dict[str, str]] = {
         "label": "Risco",
         "explain": "Vetos do Agente de Risco, pausas, Parar tudo e mudanças do Modo Automático.",
     },
+    "review": {
+        "label": "Revisão das estratégias",
+        "explain": "Uma estratégia foi cortada (acerto abaixo da casa) ou os analistas revisaram uma no vermelho.",
+    },
     "ml": {"label": "Modelos", "explain": "Um componente em operação foi desligado pelo monitor de drift."},
     "live": {"label": "Ao vivo", "explain": "Um acompanhamento ao vivo terminou ou parou por erro ou cota."},
     "health": {

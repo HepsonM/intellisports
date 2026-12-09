@@ -1390,3 +1390,36 @@ do que a odd paga.
 As regras ativas (26 e 32 a 36) foram desligadas e registradas de novo com odd mínima 1,50 (37 a 42), com o mesmo
 critério (100 entradas decididas, lucro médio > 0 com p < 0,05, prazo 31/05/2027), contando só entradas depois do
 registro. **N de tentativas: 100** (+6; o +1 anterior, de 93 para 94, é uma exploração registrada em 08/12).
+
+## 54. Revisão das estratégias: corte automático e analistas (09/12/2026, pedido do usuário)
+
+Pergunta do usuário: o sistema se reinventa e corrige as entradas sozinho? Resposta: em parte (calibração diária,
+modelos refeitos a cada 6 h, laboratório, monitor de drift), mas o Diário e as Múltiplas não se desligavam quando iam
+mal. Pedido: corte automático e, antes de mexer, "passar pelos analistas para investigar o motivo do red e sugerir
+melhorias".
+
+`services/strategy_review.py` (migração 0041, tarefa `strategy_review` a cada 20 h, tela Resultados → Revisão):
+
+- **Alcance:** cada regra ao vivo, o Diário pré-live de cada família e as Múltiplas de cada família. Estudos
+  pré-registrados ficam de fora (resultado lacrado até a regra de parada).
+- **Corte automático:** 100+ entradas decididas, acerto abaixo do que a casa sem margem previa (teste z unilateral,
+  p < 0,05) e lucro negativo. A regra ao vivo fica inativa; o Diário e as Múltiplas da família param de registrar.
+  Volta só pelo usuário ("Reativar").
+- **Analistas:** o código separa o resultado em margem (o que se perderia se a casa sem margem estivesse certa,
+  soma de p·odd − 1) e acerto (o resto); olha recortes por faixa de odd, minuto, placar, mercado, lado, casa, liga,
+  diferença do modelo e pernas, e a primeira metade contra a segunda. Recorte marcado só com 20+ entradas e
+  z ≤ −1,96 (exigente porque são muitos recortes de uma vez).
+- **Propostas por regras fixas** (o Claude não cria nem decide, regra 3): "o prejuízo é a margem" (acerto dentro do
+  que a casa previa, 30+ entradas) e "testar sem o recorte" (com o ajuste concreto quando existe: odd mínima, janela de
+  minutos, odd máxima, diferença máxima, mercado ou casa excluídos). O Claude (modelo do Professor) explica os números
+  e as propostas; sem chave ou orçamento, ficam os números.
+- **Aprovar:** numa regra ao vivo, vira regra nova "… · revisão N" com o mesmo critério (100 entradas, lucro médio > 0
+  com p < 0,05, prazo 31/05/2027), soma 1 no N e a antiga é desligada; no Diário e nas Múltiplas, vira um ajuste da
+  família, que só aperta. Tudo o que foi visto nos mesmos jogos só vale se confirmar nos jogos seguintes.
+- **Quando:** corte todo dia; revisão uma vez por semana (semana ISO de Brasília) para as estratégias ativas no
+  vermelho com 30+ entradas, no máximo 6 textos; também na hora de um corte e sob pedido na tela.
+
+**Primeira revisão (09/12, 14:19 de Brasília, US$ 0,04):** Diário pré-live · Escanteios, 55 entradas, acerto 49%
+contra 53% da casa (p = 0,26), −2,8 unidades, das quais −3,8 são a margem: o vermelho é a margem, não acerto ruim.
+Nenhum dos 22 recortes ficou muito abaixo da casa; a segunda metade caiu (39% contra 53%, p = 0,07), para acompanhar.
+Nenhuma estratégia perto do corte. 663 testes no backend.

@@ -54,6 +54,7 @@ PLAN_STATUS_EVERY = timedelta(hours=20)  # `/status` não gasta cota
 LINE_PROJECTIONS_EVERY = timedelta(hours=6)  # sem requisição: só o banco (árbitro anunciado entra na rodada seguinte)
 LINE_VALUE_EVERY = timedelta(minutes=15)  # sem requisição: congela as decisões até 70 min antes e liquida
 JOURNAL_EVERY = timedelta(minutes=5)  # sem requisição: decide e liquida o diário pré-live (resultado em ~15–20 min)
+STRATEGY_REVIEW_EVERY = timedelta(hours=20)  # corte diário; a revisão com o Claude só uma vez por semana
 CALIBRATION_EVERY = timedelta(hours=24)  # sem requisição: só as previsões já liquidadas
 EARLY_ODDS_EVERY = timedelta(hours=3)  # ~1 requisição por jogo das próximas 48 h; para no piso do ao vivo
 PLAYER_PROJECTIONS_EVERY = timedelta(hours=3)  # sem requisição: projeção dos jogadores dos jogos das próximas 72 h
@@ -97,6 +98,7 @@ JOBS = (
     ),
     Job("injuries", "Desfalques dos próximos jogos (API-Football Pro, 20 jogos por consulta)", INJURIES_EVERY),
     Job("player_stats", "Números por jogador dos jogos encerrados (API-Football Pro)", PLAYER_STATS_EVERY),
+    Job("strategy_review", "Revisão das estratégias: corte automático e análise semanal", STRATEGY_REVIEW_EVERY),
     Job("health", "Saúde da coleta e prazos dos estudos (avisos e andamento diário)", HEALTH_EVERY),  # por último
 )
 
@@ -314,6 +316,10 @@ def run_due(db: Session, settings: Settings, now: datetime) -> list[str]:
                 from intellisports.services import lab
 
                 detail = lab.run(db, now)
+            elif job.name == "strategy_review":
+                from intellisports.services import strategy_review
+
+                detail = strategy_review.run(db, settings, now)
             elif job.name == "plan_status":
                 detail = run_plan_status(db, settings, now)
             elif job.name == "early_odds":
