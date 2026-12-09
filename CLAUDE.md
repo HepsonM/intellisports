@@ -988,3 +988,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   no vermelho; revisão semanal dos "analistas" (margem × acerto, recortes, metades) com propostas por regras fixas e
   texto do Claude que só explica; aprovar vira regra nova (+1 no N) ou ajuste da família que só aperta. Tela
   Resultados → Revisão. Primeira revisão: o vermelho do Diário de escanteios é a margem. 663 testes no backend.
+- **09/12/2026, cartões de nomes com ø, æ, ß, ł, ı:** o filtro de cartão de técnico comparava nomes pelo NFKD, que
+  não decompõe essas letras, e descartava o cartão do jogador (Bjørtuft, Ødegaard, Højlund, Elmalı). 5 de 194 jogos
+  afetados; corrigidos com autorização do usuário: Arsenal × Real Madrid no Diário (devolvida → ganhou +1,60), contagens
+  do Diário, 9 linhas da calibração e o total de 3 entradas do estudo dos cartões (nenhum resultado do estudo mudou).
