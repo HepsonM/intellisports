@@ -992,3 +992,5 @@ Wizard com barra de progresso, progresso salvo por usuário:
   não decompõe essas letras, e descartava o cartão do jogador (Bjørtuft, Ødegaard, Højlund, Elmalı). 5 de 194 jogos
   afetados; corrigidos com autorização do usuário: Arsenal × Real Madrid no Diário (devolvida → ganhou +1,60), contagens
   do Diário, 9 linhas da calibração e o total de 3 entradas do estudo dos cartões (nenhum resultado do estudo mudou).
+  Também: jogo encerrado sem nenhum cartão (sem eventos e sem CSV, como nas copas) ficava sem resultado; agora a foto
+  final com 0 cartões conta 0 × 0 (Bayern × Slavia Praha, 08/12: Diário devolvido, calibração e estudo liquidados).
