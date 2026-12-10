@@ -178,7 +178,9 @@ def actual_counts(db: Session, match: Match, base: str) -> tuple[int, int] | Non
             alerts.card_points([e for e in events if e.side == "away"]),
         )
     counted = lines.MARKETS["cards"].count(match)
-    return counted if counted else None
+    if counted:
+        return counted
+    return (0, 0) if alerts.no_cards_at_final(db, match.id) else None
 
 
 def live_counts(db: Session, match: Match, base: str) -> tuple[int, int, int] | None:

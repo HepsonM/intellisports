@@ -607,6 +607,20 @@ def _name_words(name: str) -> set[str]:
     return {w for w in re.split(r"[^a-z]+", text) if len(w) >= 3}
 
 
+def no_cards_at_final(db: Session, match_id: int) -> bool:
+    """Jogo encerrado sem nenhum cartão: última foto do ao vivo é a final (FT) e mostra 0 amarelos e 0 vermelhos nos
+    dois times. Sem eventos de cartão e sem CSV (copas), a contagem ficava vazia e o jogo nunca era liquidado (Bayern ×
+    Slavia Praha, 08/12/2026). Foto final com cartões e sem eventos continua sem contagem: a conta da casa (segundo
+    amarelo = 3) precisa dos lances."""
+    last = db.scalars(
+        select(LiveSnapshot)
+        .where(LiveSnapshot.match_id == match_id, LiveSnapshot.source == "api_football")
+        .order_by(LiveSnapshot.captured_at.desc())
+        .limit(1)
+    ).first()
+    return last is not None and last.status == "FT" and bool(last.stats) and _snapshot_card_points(last) == 0
+
+
 def _snapshot_card_points(snap: LiveSnapshot) -> int:
     """Reserva quando não há eventos de cartão: amarelos + 2 × vermelhos das estatísticas."""
     return sum(

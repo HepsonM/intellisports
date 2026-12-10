@@ -311,7 +311,9 @@ def _total(db: Session, match: Match, market: str) -> int | None:
         if events:
             return alerts.card_points(events)
         counted = lines.MARKETS["cards"].count(match)
-        return sum(counted) if counted else None
+        if counted:
+            return sum(counted)
+        return 0 if alerts.no_cards_at_final(db, match.id) else None
     if match.home_corners is not None and match.away_corners is not None:
         return match.home_corners + match.away_corners
     last = _last_snapshot(db, match.id)

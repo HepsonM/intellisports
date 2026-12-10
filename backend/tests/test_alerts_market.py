@@ -454,3 +454,32 @@ def test_coach_card_is_not_counted(game):
         db.get(Match, match_id).status = "finished"
         db.commit()
         assert alerts.settle(db, alert) == pytest.approx(-1.0)  # 1 cartão de jogador: não passou de 1,5
+
+
+@pytest.mark.parametrize(("away", "expected"), [({"yellow": 0, "red": 0}, (0, 0)), ({"yellow": 1}, None)])
+def test_cards_without_events_count_zero_only_when_final_shows_none(game, away, expected):
+    """Jogo de copa sem nenhum cartão (sem eventos e sem CSV): a foto final com 0 cartões liquida como 0 × 0 (antes,
+    ficava sem resultado; Bayern × Slavia Praha, 08/12/2026). Foto final com cartão e sem os lances continua sem
+    contagem, porque a conta da casa precisa dos eventos."""
+    from intellisports.services import grid_lines, line_value_protocol
+
+    factory, _user_id, match_id = game
+    with factory() as db:
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match_id,
+                captured_at=KICKOFF + timedelta(minutes=110),
+                status="FT",
+                minute=90,
+                extra=None,
+                home_goals=1,
+                away_goals=0,
+                stats={"home": {"yellow": 0, "red": 0}, "away": away},
+            )  # fmt: skip
+        )
+        match = db.get(Match, match_id)
+        match.status = "finished"
+        db.commit()
+        assert grid_lines.actual_counts(db, match, "cards") == expected
+        assert line_value_protocol._total(db, match, "cards") == (None if expected is None else 0)
