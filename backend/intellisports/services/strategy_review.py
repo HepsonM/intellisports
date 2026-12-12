@@ -193,7 +193,11 @@ def units(db: Session, user_id: uuid.UUID) -> list[Unit]:
     for fam in ("escanteios", "cartoes", "chutes"):
         key = f"journal:{fam}"
         out[key] = Unit(key, "journal", f"Diário pré-live · {FAMILIES[fam]}", not is_cut(db, key), [])
-    for row in db.scalars(select(PreliveJournalEntry).where(PreliveJournalEntry.profit.is_not(None))):
+    # Só o diário do sistema: o método do usuário tem o próprio critério pré-registrado (100 entradas).
+    system = select(PreliveJournalEntry).where(
+        PreliveJournalEntry.profit.is_not(None), PreliveJournalEntry.method == "system"
+    )
+    for row in db.scalars(system):
         family = family_of(row.market)
         if row.void or family is None or f"journal:{family}" not in out:
             continue

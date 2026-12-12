@@ -171,6 +171,14 @@ def actual_counts(db: Session, match: Match, base: str) -> tuple[int, int] | Non
 
         home, away = lvp._total(db, match, "home_corners"), lvp._total(db, match, "away_corners")
         return (home, away) if home is not None and away is not None else None
+    if base == "shots_on":  # foto final do ao vivo (como o estudo dos chutes no gol); sem ela, a coluna do jogo
+        snap = final_snapshot(db, match.id)
+        if snap is not None:
+            stats = snap.stats or {}
+            return int(stats.get("home", {}).get("shots_on", 0) or 0), int(
+                stats.get("away", {}).get("shots_on", 0) or 0
+            )
+        return lines.MARKETS["shots_on"].count(match)
     events = alerts._card_events(db, match.id)
     if events:
         return (
@@ -197,11 +205,11 @@ def live_counts(db: Session, match: Match, base: str) -> tuple[int, int, int] | 
     minute = int(last.minute or 0)
     if base == "goals":
         return int(last.home_goals or 0), int(last.away_goals or 0), minute
-    if base == "corners":
+    if base in ("corners", "shots_on"):
         stats = last.stats or {}
         return (
-            int(stats.get("home", {}).get("corners", 0) or 0),
-            int(stats.get("away", {}).get("corners", 0) or 0),
+            int(stats.get("home", {}).get(base, 0) or 0),
+            int(stats.get("away", {}).get(base, 0) or 0),
             minute,
         )
     events = alerts._card_events(db, match.id)

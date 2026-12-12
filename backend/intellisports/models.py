@@ -935,11 +935,14 @@ class PreliveJournalEntry(Base):
     do Agente de Risco e do N (descritivo; escolher depois o que deu certo exige pré-registro novo)."""
 
     __tablename__ = "prelive_journal"
-    __table_args__ = (UniqueConstraint("match_id", "market"),)
+    __table_args__ = (UniqueConstraint("match_id", "market", "method"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), index=True)
     market: Mapped[str] = mapped_column(String(32))
+    # "system" (o candidato de valor do modelo calibrado) ou "user_l10" (o método do usuário: histórico jogo a jogo,
+    # `services/user_method.py`, pré-registrado em 12/12/2026).
+    method: Mapped[str] = mapped_column(String(16), default="system", server_default="system")
     line: Mapped[float | None] = mapped_column(Double)
     side: Mapped[str] = mapped_column(String(8))
     selection_label: Mapped[str] = mapped_column(String(80))

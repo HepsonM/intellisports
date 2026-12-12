@@ -37,6 +37,8 @@ PAUSED_MULTIPLES = {"goals", "wins"}  # sem múltiplas novas desde 30/11 (modelo
 # Reprovados no teste histórico (modelo 4, 28/11/2026): os candidatos dessas famílias não têm valor provado.
 FAILED_IN_HISTORY = {"gols", "resultado"}
 FAILED_NOTE = "Reprovado no histórico: o modelo de gols e resultado perdeu para o mercado em 2018–2026 (CLV −5,2%)."
+USER_METHOD_KEY = "journal:user_l10"
+USER_METHOD_LABEL = "Diário · Seu método (últimos 10 jogos)"
 
 
 def current_season(db: Session) -> StrategySeason:
@@ -183,7 +185,10 @@ def ranking(
         if not start <= when < end:
             continue
         fam = family_of(e["market"]) or "gols"
-        g = group(f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam, _journal_href(fam))
+        if e.get("method") == "user_l10":  # o método do usuário: uma estratégia só, com o detalhe por mercado
+            g = group(USER_METHOD_KEY, USER_METHOD_LABEL, "journal", None, _journal_href(""))
+        else:
+            g = group(f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam, _journal_href(fam))
         g["rows"].append((when, float(e["profit"]), e.get("odd"), e.get("market_prob"), e.get("clv"),
                           e.get("market") or "", e.get("book") or ""))  # fmt: skip
 
@@ -199,6 +204,7 @@ def ranking(
     # Estratégias ainda sem entradas liquidadas também aparecem (com saldo inicial), para a disputa ficar completa.
     for fam in ("resultado", "gols", "escanteios", "cartoes"):
         group(f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam, _journal_href(fam))
+    group(USER_METHOD_KEY, USER_METHOD_LABEL, "journal", None, _journal_href(""))
     for key, fam in MULTIPLE_FAMILY.items():
         label = MULTIPLE_LABEL.get(key, FAMILIES[fam])
         group(f"multiple:{key}", f"Múltiplas · {label}", "multiple", fam, _multiple_href())

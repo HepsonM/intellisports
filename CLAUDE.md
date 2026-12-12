@@ -1003,3 +1003,14 @@ Wizard com barra de progresso, progresso salvo por usuário:
   (`multiple_team_scores_v1`, código `b4678281`; exploração `explore_team_scores_hist_v1`, `546649e9`, reprovada):
   critério de 100 múltiplas, lucro médio > 0 (p < 0,05) e acerto acima da casa sem margem, prazo 31/05/2027.
   **N de tentativas: 102.** 667 testes no backend.
+- **12/12/2026, método do usuário no Diário** (`services/user_method.py`, migração 0042; coluna `method` no diário): antes, os analistas mediram a projeção pelos últimos 5 a 10 jogos (mando, confronto, tabela, árbitro;
+  ~24 variações) contra a casa em gols (5.323 jogos, Pinnacle), chutes, escanteios e cartões (165 jogos desde 28/11):
+  nenhuma bateu a casa (gols: diziam 66–71% nos desacordos e saíram 50%). A calibração de escanteios (c = +0,26,
+  b = 0) e de cartões (c = −0,23, b = 0) empurrava tudo para um lado, compatível com ruído e fase; a correção proposta
+  (sem modelo, sem empurrão; mínimo por jogos) ficou **sem decisão** do usuário, que preferiu testar o método dele daqui
+  para frente. **Registrado às 11:53 de Brasília** (`user_method_l10_v1`, código `d027b9a1`; exploração
+  `explore_user_l10_hist_v1`, `3ea3ca3c`, reprovada): total de gols, escanteios, cartões e chutes no gol pelos últimos 10
+  jogos (mandante em casa, visitante fora, a favor e contra; 20% do confronto direto com 2+ jogos), sem calibração; lado
+  com +5 pts sobre a casa sem margem e odd 1,40–5,00, um por mercado por jogo, 1 unidade, foto antecipada até 70 min
+  antes; critério de 100 entradas, lucro médio > 0 (p < 0,05) e acerto acima da casa, prazo 31/05/2027. Resultado de
+  cada entrada à mostra; card próprio em Resultados. **N de tentativas: 104.** 670 testes no backend.

@@ -51,6 +51,14 @@ REJECTED = {
     key: REJECTED_MODEL for key in ("goals_1x2", "goals_dc", "goals_ou", "goals_ah", "btts", "home_goals", "away_goals")
 }
 SHARP_BOOKS = ("pinnacle",)  # referência afiada: diferença contra ela pesa mais que contra uma casa comum
+# Totais do jogo, só no método do usuário (o do sistema deixa de fora: em estudo ou modelo reprovado).
+TOTAL_MARKETS = ("corners", "cards", "shots_on")
+BOOK_KEYS = {
+    "goals_ou": "goals_ou_books",
+    "corners": "corners_books",
+    "cards": "cards_lines",
+    "shots_on": "shots_on_books",
+}
 
 
 def market_name(key: str) -> str:
@@ -125,7 +133,13 @@ def freeze(db: Session, now: datetime) -> int:
     families = {f: (strategy_review.is_cut(db, f"journal:{f}"), strategy_review.adjustments(db, f"journal:{f}"))
                 for f in markets.FAMILIES}  # fmt: skip
     for match in soon:
-        done = set(db.scalars(select(PreliveJournalEntry.market).where(PreliveJournalEntry.match_id == match.id)))
+        done = set(
+            db.scalars(
+                select(PreliveJournalEntry.market).where(
+                    PreliveJournalEntry.match_id == match.id, PreliveJournalEntry.method == "system"
+                )
+            )
+        )
         done_families = {markets.family_of(k) for k in done}
         row = db.get(PrematchOdds, (match.id, DECISION_SOURCE))
         if row is None:
@@ -192,12 +206,20 @@ def _last_snapshot(db: Session, match_id: int) -> LiveSnapshot | None:
     ).first()
 
 
+def _base(key: str) -> str:
+    """O que se conta no mercado: gols, escanteios, cartões ou chutes no gol."""
+    if key in grid_lines.GRID_MARKETS:
+        return grid_lines.GRID_MARKETS[key].base
+    return key if key in TOTAL_MARKETS else key.split("_", 1)[1]
+
+
 def _counts(db: Session, match: Match, key: str) -> tuple[int, int] | None:
-    base = grid_lines.GRID_MARKETS[key].base if key in grid_lines.GRID_MARKETS else key.split("_", 1)[1]
-    return grid_lines.actual_counts(db, match, base)
+    return grid_lines.actual_counts(db, match, _base(key))
 
 
 def _profit(entry: PreliveJournalEntry, home: int, away: int) -> float:
+    if entry.market in TOTAL_MARKETS:  # total do jogo (método do usuário)
+        return settlement.profit("ou", float(entry.line or 0.0), entry.side, entry.odd, home + away, 0)
     if entry.market in grid_lines.GRID_MARKETS:
         return grid_lines.profit(grid_lines.GRID_MARKETS[entry.market], entry.line, entry.side, entry.odd, home, away)
     total = home if entry.market.startswith("home_") else away  # mais/menos de um time só
@@ -205,6 +227,12 @@ def _profit(entry: PreliveJournalEntry, home: int, away: int) -> float:
 
 
 def _closing(db: Session, entry: PreliveJournalEntry) -> float | None:
+    if entry.method != "system":  # a odd da mesma casa, linha e lado na foto de 1 h antes
+        row = db.get(PrematchOdds, (entry.match_id, CLOSING_SOURCE))
+        books = ((row.prices or {}).get(BOOK_KEYS.get(entry.market, "")) or {}) if row is not None else {}
+        quote = (books.get(entry.book) or {}).get(f"{float(entry.line or 0.0):g}") or {}
+        odd = quote.get(entry.side)
+        return float(odd) if odd else None
     for key, (book, found) in candidates(db, entry.match_id, CLOSING_SOURCE).items():
         if key != entry.market or book != entry.book:
             continue
@@ -223,7 +251,7 @@ def decided_early(entry: PreliveJournalEntry, home: int, away: int) -> float | N
         return None
     if entry.market in LINE_MARKETS:
         total = home if entry.market.startswith("home_") else away
-    elif entry.market == "goals_ou":
+    elif entry.market == "goals_ou" or entry.market in TOTAL_MARKETS:
         total = home + away
     else:
         return None
@@ -256,8 +284,7 @@ def settle(db: Session, now: datetime) -> int:
             elif entry.profit is None and snap is not None:
                 # Ao vivo: o que já está garantido aparece na hora ("decidida aos 67'"); no apito final, a liquidação
                 # confere de novo com a contagem final (gol ou cartão retirado pelo VAR corrige o resultado).
-                base = grid_lines.GRID_MARKETS[entry.market].base if entry.market in grid_lines.GRID_MARKETS else ""
-                live = grid_lines.live_counts(db, match, base or entry.market.split("_", 1)[1])
+                live = grid_lines.live_counts(db, match, _base(entry.market))
                 early = decided_early(entry, live[0], live[1]) if live else None
                 if live and early is not None:
                     entry.home_n, entry.away_n, entry.decided_minute = live
@@ -293,10 +320,16 @@ def settle(db: Session, now: datetime) -> int:
 
 
 def run(db: Session, now: datetime) -> str:
+    from intellisports.services import user_method  # tardia: o método do usuário usa este módulo
+
     frozen = freeze(db, now)
+    mine = user_method.freeze(db, now)
     settled = settle(db, now)
     predictions = calibration.settle(db, now)
-    return f"{frozen} entradas decididas, {settled} liquidadas; {predictions} previsões liquidadas (calibração)"
+    return (
+        f"{frozen} entradas decididas (+{mine} do método do usuário), {settled} liquidadas; "
+        f"{predictions} previsões liquidadas (calibração)"
+    )
 
 
 def _summary(rows: list[PreliveJournalEntry]) -> dict[str, Any]:
@@ -328,7 +361,7 @@ def _summary(rows: list[PreliveJournalEntry]) -> dict[str, Any]:
 
 def evaluation(db: Session) -> dict[str, Any]:
     """Avaliação contínua: por mercado e no total (acerto × chance prevista pelo modelo e pela casa, ROI, CLV)."""
-    rows = list(db.scalars(select(PreliveJournalEntry)))
+    rows = list(db.scalars(select(PreliveJournalEntry).where(PreliveJournalEntry.method == "system")))
     by_market = []
     for key in market_keys():
         mine = [r for r in rows if r.market == key]
