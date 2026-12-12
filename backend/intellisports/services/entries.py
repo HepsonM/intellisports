@@ -266,6 +266,7 @@ def _journal_entries(db: Session) -> list[dict[str, Any]]:
                 "edge": e.edge,
                 "closing_odd": e.closing_odd,
                 "clv": e.clv,
+                "clv5": e.clv5,
                 "status": status,
                 "result_hidden": False,
                 "profit": e.profit,

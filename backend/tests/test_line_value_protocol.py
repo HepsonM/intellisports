@@ -323,3 +323,36 @@ def test_study_entry_decided_live_does_not_count_until_the_final_whistle(session
         row = entries.listing(db, user.id, origin="study")["entries"][0]
         # Resultado de cada entrada de estudo lacrado até a regra de parada (opção A, 30/11/2026).
         assert row["status"] == "settled" and row["result_hidden"] and row["result_text"] is None
+
+
+def test_stalled_snapshot_never_settles_counts(session_factory):
+    """Foto parada no meio do jogo (coletor travado, 29/11/2026) não liquida: espera o CSV ou a foto final."""
+    from intellisports.models import LiveSnapshot
+
+    with session_factory() as db:
+        _, match = _setup(db)
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match.id,
+                captured_at=KICKOFF + timedelta(minutes=30),
+                status="1H",
+                minute=28,
+                extra=None,
+                home_goals=0,
+                away_goals=0,
+                stats={"home": {"corners": 3, "shots_on": 2}, "away": {"corners": 1, "shots_on": 1}},
+            )  # fmt: skip
+        )
+        db.add(LiveEvent(source="api_football", match_id=match.id, minute=20, type="Card", detail="Yellow Card",
+                         side="home"))  # fmt: skip
+        match.status = "finished"
+        db.commit()
+        for market in ("corners", "home_corners", "shots_on", "cards"):
+            assert lvp._total(db, match, market) is None
+        match.home_corners, match.away_corners = 7, 5
+        match.home_shots_on_target, match.away_shots_on_target = 4, 3
+        match.home_yellow, match.away_yellow, match.home_red, match.away_red = 2, 1, 0, 0
+        db.commit()
+        assert lvp._total(db, match, "corners") == 12 and lvp._total(db, match, "home_corners") == 7
+        assert lvp._total(db, match, "shots_on") == 7 and lvp._total(db, match, "cards") == 3

@@ -562,7 +562,7 @@ def store_odds(db: Session, match: Match, items: list[dict[str, Any]], now: date
 # A escalação de todos os jogos acompanhados vem da consulta `/fixtures?ids=` (até 20 jogos por requisição; sai ~20 a
 # 40 min antes do apito) e aparece na tela Jogadores (✓ / ✗). Só nos jogos em que a foto antecipada mostrou chutes de
 # jogador na Bet365 (estudo dos chutes do jogador): com a escalação, uma foto de odds (decisão) e outra ~5 min antes do
-# apito (fechamento, para o CLV).
+# apito (fechamento, para o CLV). Desde 12/12/2026, a foto de ~5 min também sai nos jogos com entrada no diário.
 LINEUP_SOURCE = "api_football_lineup"
 CLOSE_SOURCE = "api_football_close"
 LINEUP_FROM = timedelta(minutes=50)
@@ -593,6 +593,15 @@ def _has_player_props(db: Session, match: Match) -> bool:
     return bool(((row.prices or {}).get("player_shots_books") or {}).get("bet365")) if row is not None else False
 
 
+def _has_journal_entry(db: Session, match: Match) -> bool:
+    """Jogo com entrada no diário pré-live (sistema ou método do usuário): ganha a foto de ~5 min antes do apito, para
+    medir o CLV com um fechamento que se mexe (12/12/2026; ~1 requisição por jogo)."""
+    from intellisports.models import PreliveJournalEntry
+
+    found = db.scalar(select(PreliveJournalEntry.id).where(PreliveJournalEntry.match_id == match.id).limit(1))
+    return found is not None
+
+
 def store_lineup(
     db: Session, match: Match, xi: dict[str, Any], now: datetime, books: int = 0, prices: dict[str, Any] | None = None
 ) -> None:
@@ -621,9 +630,9 @@ def props_candidates(db: Session, now: datetime) -> tuple[list[Match], list[Matc
             checked = _lineup_checked.get(match.id)
             if checked is None or now - checked >= LINEUP_RECHECK:
                 lineup.append(match)
-        elif (
+        if (
             left <= CLOSE_WITHIN
-            and _has_player_props(db, match)
+            and (_has_player_props(db, match) or _has_journal_entry(db, match))
             and db.get(PrematchOdds, (match.id, CLOSE_SOURCE)) is None
         ):
             close.append(match)

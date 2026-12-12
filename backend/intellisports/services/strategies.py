@@ -20,6 +20,7 @@ import math
 import uuid
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,6 +28,8 @@ from sqlalchemy.orm import Session
 from intellisports.domain.markets import ENTRY_KINDS, FAMILIES, MULTIPLE_FAMILY, MULTIPLE_LABEL, family_of
 from intellisports.models import MultipleEntry, StrategySeason, as_utc
 from intellisports.services import entries
+
+BRASILIA = ZoneInfo("America/Sao_Paulo")
 
 INITIAL = 1000.0
 STAKE = 10.0  # 1% da banca inicial, fixo: o saldo é a soma direta das entradas
@@ -69,7 +72,7 @@ def _confidence(n: int, low: float | None, high: float | None) -> tuple[str, str
     return "luck", "Ainda pode ser sorte"
 
 
-Row = tuple[datetime, float, float | None, float | None, float | None, str, str]
+Row = tuple[datetime, float, float | None, float | None, float | None, str, str, float | None]
 
 
 def _breakdown(rows: list[Row], index: int, names: dict[str, str] | None = None) -> list[dict[str, Any]]:
@@ -89,8 +92,36 @@ def _breakdown(rows: list[Row], index: int, names: dict[str, str] | None = None)
     )
 
 
+def _measures(rows: list[Row]) -> dict[str, Any]:
+    """Medições descritivas pedidas pelo usuário em 12/12/2026 (revisão dos analistas):
+
+    - acerto necessário para empatar (média de 1/odd), ao lado do acerto e do que a casa previa;
+    - CLV contra a foto de 1 h: a fração de odds que não se mexeram (CLV 0) e o CLV só das que se mexeram;
+    - CLV contra a foto de ~5 min antes do apito (desde 12/12);
+    - o resultado sem o melhor dia (lucro concentrado numa noite é variância, não método)."""
+    odds = [r[2] for r in rows if r[2]]
+    clvs = [r[4] for r in rows if r[4] is not None]
+    moved = [c for c in clvs if abs(c) > 1e-9]
+    clv5 = [r[7] for r in rows if r[7] is not None]
+    by_day: dict[str, float] = {}
+    for r in rows:
+        day = r[0].astimezone(BRASILIA).date().isoformat()
+        by_day[day] = by_day.get(day, 0.0) + r[1]
+    best = max(by_day.items(), key=lambda kv: kv[1]) if len(by_day) > 1 else None
+    return {
+        "break_even": round(sum(1 / o for o in odds) / len(odds), 3) if odds else None,
+        "clv_still_share": round(1 - len(moved) / len(clvs), 3) if clvs else None,
+        "clv_moved": round(sum(moved) / len(moved), 4) if moved else None,
+        "clv_moved_entries": len(moved),
+        "clv5": round(sum(clv5) / len(clv5), 4) if clv5 else None,
+        "clv5_entries": len(clv5),
+        "best_day": {"day": best[0], "units": round(best[1], 2)} if best else None,
+        "without_best_day": round(sum(r[1] for r in rows) - best[1], 2) if best else None,
+    }
+
+
 def _summary(rows: list[Row]) -> dict[str, Any]:
-    """rows: (quando, lucro em unidades, odd, chance da casa, CLV, mercado, casa da odd)."""
+    """rows: (quando, lucro em unidades, odd, chance da casa, CLV, mercado, casa da odd, CLV de ~5 min)."""
     rows = sorted(rows, key=lambda r: r[0])
     n = len(rows)
     profits = [r[1] for r in rows]
@@ -133,6 +164,7 @@ def _summary(rows: list[Row]) -> dict[str, Any]:
         "confidence": code,
         "confidence_label": label,
         "curve": curve[-200:],
+        **_measures(rows),
     }
 
 
@@ -190,7 +222,7 @@ def ranking(
         else:
             g = group(f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam, _journal_href(fam))
         g["rows"].append((when, float(e["profit"]), e.get("odd"), e.get("market_prob"), e.get("clv"),
-                          e.get("market") or "", e.get("book") or ""))  # fmt: skip
+                          e.get("market") or "", e.get("book") or "", e.get("clv5")))  # fmt: skip
 
     for row in db.scalars(select(MultipleEntry).where(MultipleEntry.profit.is_not(None))):
         when = as_utc(row.decided_at)
@@ -199,7 +231,7 @@ def ranking(
         fam = MULTIPLE_FAMILY.get(row.family, "gols")
         label = MULTIPLE_LABEL.get(row.family, FAMILIES[fam])
         g = group(f"multiple:{row.family}", f"Múltiplas · {label}", "multiple", fam, _multiple_href())
-        g["rows"].append((when, float(row.profit or 0.0), row.odd, row.market_prob, None, "multiple", "múltipla"))
+        g["rows"].append((when, float(row.profit or 0.0), row.odd, row.market_prob, None, "multiple", "múltipla", None))
 
     # Estratégias ainda sem entradas liquidadas também aparecem (com saldo inicial), para a disputa ficar completa.
     for fam in ("resultado", "gols", "escanteios", "cartoes"):

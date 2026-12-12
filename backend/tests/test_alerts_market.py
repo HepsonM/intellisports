@@ -196,7 +196,7 @@ def test_corner_alerts_settle_by_corner_counts(game):
                     source="api_football",
                     match_id=match_id,
                     captured_at=KICKOFF + timedelta(minutes=minute + 1),
-                    status="2H",
+                    status="FT" if minute == 80 else "2H",  # a última é a final: foto parada não liquida
                     minute=minute,
                     extra=None,
                     home_goals=0,

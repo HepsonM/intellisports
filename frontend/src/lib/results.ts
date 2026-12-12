@@ -41,6 +41,16 @@ export type Strategy = {
   by_reference: Breakdown[];
   paused: boolean;
   paused_reason: string | null;
+  /** Medições descritivas (12/12/2026): acerto para empatar, CLV das odds que se mexeram, fechamento de ~5 min e o
+   * resultado sem o melhor dia. */
+  break_even: number | null;
+  clv_still_share: number | null;
+  clv_moved: number | null;
+  clv_moved_entries: number;
+  clv5: number | null;
+  clv5_entries: number;
+  best_day: { day: string; units: number } | null;
+  without_best_day: number | null;
 };
 
 export type Season = { id: number; started_at: string; note: string | null };

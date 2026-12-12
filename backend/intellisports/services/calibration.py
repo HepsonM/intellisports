@@ -47,6 +47,11 @@ MAX_SHIFT = 1.0  # deslocamento máximo no logit (de 50% vai a no máximo ~73%):
 # usuário): com 300 previsões o ajuste chegou a 1,5 no handicap de cartões e ampliava a diferença contra a Pinnacle
 # para 20+ pontos; a calibração só pode encolher a discordância, nunca aumentar.
 SLOPE_RANGE = (0.0, 1.0)
+# Sem empurrão quando o modelo não acrescenta nada (12/12/2026, decisão do usuário a partir da revisão dos analistas):
+# com b no piso, a discordância do modelo vale zero e sobrava só o deslocamento c, que virava uma regra fixa ("sempre
+# mais escanteios", c = +0,26 em 165 jogos, p ≈ 0,11) tirada dos dados sem registro. Agora b ≤ 0,05 → c = 0 e b = 0: a
+# chance é a da casa, sem diferença, e o mercado sai dos candidatos do diário e das múltiplas até o modelo mostrar peso.
+SLOPE_FLOOR = 0.05
 POOLED = "_pooled:"  # + família: linha da v2 com o peso dos mercados da família juntos (c = 0)
 
 
@@ -99,8 +104,8 @@ def corrections(db: Session) -> dict[str, Correction]:
     for row in db.scalars(
         select(CalibrationShift).where(CalibrationShift.slope.is_not(None)).order_by(CalibrationShift.fitted_at)
     ):
-        b = float(row.slope if row.slope is not None else 1.0)
-        out[row.market] = (row.shift, min(max(b, SLOPE_RANGE[0]), SLOPE_RANGE[1]))  # ajustes antigos acima do teto
+        b = min(max(float(row.slope if row.slope is not None else 1.0), SLOPE_RANGE[0]), SLOPE_RANGE[1])  # teto
+        out[row.market] = (0.0, 0.0) if b <= SLOPE_FLOOR else (row.shift, b)  # sem peso do modelo: sem empurrão
     return out
 
 

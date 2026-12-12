@@ -435,3 +435,25 @@ def test_v2_recovers_overconfidence_and_shrinks_toward_the_market():
     out = calibration.correct("corners_1x2", three, {"_pooled:escanteios": (0.0, 0.0)})
     assert sum(p["model"] for p in out) == pytest.approx(1.0)
     assert [p["model"] for p in out] == pytest.approx([0.4, 0.3, 0.3], abs=1e-3)  # peso 0: vale a casa
+
+
+def test_no_shift_when_model_has_no_weight(session_factory):
+    """b no piso: o deslocamento c não vale sozinho (virava "sempre mais escanteios"); fica a chance da casa."""
+    from intellisports.models import CalibrationShift
+    from intellisports.services import calibration
+
+    with session_factory() as db:
+        now = datetime(2026, 12, 12, tzinfo=UTC)
+        common = {"fitted_at": now, "samples": 427, "model_mean": 0.5, "real_mean": 0.56, "market_mean": 0.5,
+                  "brier_model": 0.25, "brier_fixed": 0.24, "brier_market": 0.25}  # fmt: skip
+        db.add(CalibrationShift(market="corners", shift=0.26, slope=0.0, **common))
+        db.add(CalibrationShift(market="corners_ah", shift=0.12, slope=0.37, **common))
+        db.commit()
+        table = calibration.corrections(db)
+        assert table["corners"] == (0.0, 0.0) and table["corners_ah"] == pytest.approx((0.12, 0.37))
+    picks = [
+        {"line": 9.5, "side": "over", "odd": 1.9, "model": 0.62, "market_prob": 0.5, "edge": 0.12, "value": True},
+        {"line": 9.5, "side": "under", "odd": 1.9, "model": 0.38, "market_prob": 0.5, "edge": -0.12, "value": False},
+    ]
+    fixed = calibration.correct("corners", picks, table)
+    assert [p["model"] for p in fixed] == pytest.approx([0.5, 0.5]) and not any(p["value"] for p in fixed)

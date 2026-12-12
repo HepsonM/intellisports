@@ -1014,3 +1014,26 @@ Wizard com barra de progresso, progresso salvo por usuário:
   com +5 pts sobre a casa sem margem e odd 1,40–5,00, um por mercado por jogo, 1 unidade, foto antecipada até 70 min
   antes; critério de 100 entradas, lucro médio > 0 (p < 0,05) e acerto acima da casa, prazo 31/05/2027. Resultado de
   cada entrada à mostra; card próprio em Resultados. **N de tentativas: 104.** 670 testes no backend.
+- **12/12/2026, noite: primeiro dia do método, revisão dos analistas e liquidação corrigida** (pedido do usuário: "que
+  todos os agentes se comuniquem e busquem melhorias"; relatórios de gols, mercado, múltiplas e o plano do revisor):
+  - **Dia 1 do método do usuário:** 39 entradas, 18–21, −4,40 u (a casa previa 19,1 acertos). Diário do sistema −1,52 u,
+    múltiplas −2,95 u, ao vivo +0,84 u.
+  - **Gols:** o "menos" do método vem do atraso da média de 10 jogos nos jogos de muitos gols (inclinação 0,49 contra
+    1,01 da Pinnacle) e da linha 3,5. Seis variações medidas em 2019/20–2022/23 (encolhida, binomial negativa, peso nos
+    últimos 5, concordância L5/L10): todas perdem para a casa (ROI −8% a −10%). Nenhuma registrada; o v1 segue intacto.
+  - **Mercado:** o CLV do diário contra a foto de 1 h mede quase nada (83% das odds paradas). Cartões com árbitro melhora
+    o L10 no histórico, mas perde para a Pinnacle; não registrado.
+  - **Múltiplas:** a múltipla só multiplica a margem (−10% na dupla); as pernas de escanteios acertaram como a casa e o
+    lucro veio de uma noite (08/12).
+  - **Liquidação corrigida (autorizada pelo usuário):** foto parada no meio do jogo (coletor travado em 29/11,
+    acompanhamento encerrado antes do apito, "PST") liquidava apostas. Agora a contagem só sai da foto final (FT, AET,
+    PEN) ou do CSV (`line_value_protocol.live_final`, `_total`; `grid_lines.actual_counts`; `alerts.settle`); sem elas,
+    espera até 7 dias. Corrigidos com `scripts/resettle_stalled_snapshots.py`: múltiplas #1 e #2 (+1,76/+1,75 → −1),
+    diário #85 (−1 → +0,83), 11 contagens e 63 previsões da calibração; nos estudos lacrados, entradas corrigidas sem
+    ver resultado e desvio anotado. Aviso de saúde "jogo encerrado sem foto final".
+  - **Calibração:** com b ≤ 0,05 não há empurrão (c = 0, b = 0): escanteios e cartões no total ficam com a chance da
+    casa e saem do diário do sistema e das múltiplas até o modelo mostrar peso (`calibration.SLOPE_FLOOR`). A família
+    de escanteios das múltiplas continua ligada e só gera se houver diferença real.
+  - **Medições (sem N):** foto de odds ~5 min antes em todo jogo com entrada no diário (`api_football_close`, migração
+    0043, `clv5`); na página de cada estratégia, acerto para empatar, fração de odds paradas e CLV só das que se
+    mexeram, CLV a ~5 min e resultado sem o melhor dia. 674 testes no backend.

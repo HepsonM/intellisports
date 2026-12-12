@@ -292,22 +292,36 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
     return count
 
 
-def _total(db: Session, match: Match, market: str) -> int | None:
+def live_final(db: Session, match_id: int) -> tuple[LiveSnapshot | None, bool]:
+    """A última foto do ao vivo e se ela é a final (FT, AET ou PEN).
+
+    Contagem de liquidação só sai de fonte final: a foto final do ao vivo ou o CSV do football-data. Uma foto parada
+    no meio do jogo (coletor travado, acompanhamento encerrado antes do apito, status "PST") nunca liquida: até
+    12/12/2026 ela liquidava, e 15 jogos de 27/11 a 05/12 ficaram com contagens do minuto 28 ao 90 (correção autorizada
+    pelo usuário em 12/12/2026)."""
+    snap = _last_snapshot(db, match_id)
+    return snap, snap is not None and snap.status in FINAL_STATUSES
+
+
+def _total(db: Session, match: Match, market: str, live: bool = False) -> int | None:
+    """Contagem do mercado. Para liquidar, só de fonte final; `live=True` aceita a foto do momento (exibição ao vivo
+    e o "já decidido" das entradas, que não conta na amostra até o apito final)."""
+    snap, final = live_final(db, match.id)
+    final = final or live
+    stats = (snap.stats or {}) if final and snap is not None else None
     if market in ("home_corners", "away_corners"):
         side = "home" if market == "home_corners" else "away"
-        snap = _last_snapshot(db, match.id)
-        if snap is not None:
-            return int((snap.stats or {}).get(side, {}).get("corners", 0) or 0)
+        if stats is not None:
+            return int(stats.get(side, {}).get("corners", 0) or 0)
         value = getattr(match, f"{side}_corners")
         return int(value) if value is not None else None
     if market == "shots_on":
-        snap = _last_snapshot(db, match.id)
-        if snap is not None:
-            return sum(int((snap.stats or {}).get(side, {}).get("shots_on", 0) or 0) for side in ("home", "away"))
+        if stats is not None:
+            return sum(int(stats.get(side, {}).get("shots_on", 0) or 0) for side in ("home", "away"))
         counted = lines.MARKETS["shots_on"].count(match)
         return sum(counted) if counted else None
     if market == "cards":
-        events = alerts._card_events(db, match.id)
+        events = alerts._card_events(db, match.id) if final or snap is None else []  # parada: eventos incompletos
         if events:
             return alerts.card_points(events)
         counted = lines.MARKETS["cards"].count(match)
@@ -316,10 +330,9 @@ def _total(db: Session, match: Match, market: str) -> int | None:
         return 0 if alerts.no_cards_at_final(db, match.id) else None
     if match.home_corners is not None and match.away_corners is not None:
         return match.home_corners + match.away_corners
-    last = _last_snapshot(db, match.id)
-    if last is None:
+    if stats is None:
         return None
-    return sum(int((last.stats or {}).get(side, {}).get("corners", 0) or 0) for side in ("home", "away"))
+    return sum(int(stats.get(side, {}).get("corners", 0) or 0) for side in ("home", "away"))
 
 
 def _last_snapshot(db: Session, match_id: int) -> LiveSnapshot | None:
@@ -370,7 +383,7 @@ def settle(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
             if not final and snap is not None and "early_profit" not in entry:
                 # Ao vivo: o que já está garantido aparece na hora (contagens só sobem: no "mais", o ganho máximo; no
                 # "menos", a perda). Não conta na amostra: só a liquidação no apito final, que confere de novo, conta.
-                total = _total(db, match, entry["market"])
+                total = _total(db, match, entry["market"], live=True)
                 if total is not None:
                     now_profit = settlement.profit("ou", entry["line"], entry["side"], entry["odd"], total, 0)
                     won = entry["side"] == "over" and now_profit == entry["odd"] - 1.0

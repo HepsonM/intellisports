@@ -66,7 +66,7 @@ def match_view(match_id: int, db: DbDep, user: UserDep) -> dict[str, Any]:
     )
     for item in markets:
         # O que aconteceu (ou até agora): mesma contagem da liquidação dos estudos (cartões na conta da casa).
-        item["actual"] = lvp._total(db, match, item["key"]) if started else None
+        item["actual"] = lvp._total(db, match, item["key"], live=True) if started else None
         item["actual_minute"] = last.minute if last is not None and match.status == "live" else None
     return {
         "match_id": match.id,

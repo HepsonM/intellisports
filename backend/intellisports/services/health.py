@@ -7,7 +7,9 @@ um jogo ao vivo sem fotos, a cota acabando. `check` lista os problemas de agora,
 - tarefa com 2+ falhas seguidas (contadas em `collection.record`);
 - tarefa atrasada: sem rodar há mais de 3× o intervalo dela, mais 1 h (as com janela de horário ficam de fora);
 - jogo ao vivo sem foto há 10+ min enquanto a bola rola (1º tempo, 2º tempo ou prorrogação);
-- cota da API-Football abaixo de 10% do dia.
+- cota da API-Football abaixo de 10% do dia;
+- jogo encerrado sem foto final do ao vivo e ainda sem CSV: as apostas dele esperam (até 7 dias) em vez de liquidar
+  com uma foto parada no meio do jogo (correção de 12/12/2026).
 
 A tarefa `health` avisa no sininho (tipo "Saúde da coleta") cada problema novo, no máximo uma vez a cada 6 h; o
 Painel mostra a faixa enquanto o problema durar. Coletor parado só a tela vê (quem avisaria é ele mesmo).
@@ -66,6 +68,7 @@ def check(db: Session, now: datetime) -> list[dict[str, str]]:
             out.append(_problem(f"late:{job.name}", f"Tarefa atrasada: {job.label}",
                                 f"Última execução em {_brasilia(run.last_run_at)}."))  # fmt: skip
     out.extend(_stalled_games(db, now))
+    out.extend(_without_final(db, now))
     quota = db.get(SourceQuota, "api_football")
     if (
         quota is not None
@@ -109,6 +112,42 @@ def _stalled_games(db: Session, now: datetime) -> list[dict[str, str]]:
             _problem(f"live:{snap.match_id}", f"Jogo ao vivo sem fotos: {name}", body, f"/ao-vivo?jogo={snap.match_id}")
         )
     return out
+
+
+NO_FINAL_LOOKBACK = timedelta(days=3)
+NO_FINAL_AFTER = timedelta(hours=3)
+
+
+def _without_final(db: Session, now: datetime) -> list[dict[str, str]]:
+    """Jogos encerrados com ao vivo cuja última foto não é a final e ainda sem o CSV (escanteios vazios)."""
+    from intellisports.models import Match, Team
+    from intellisports.services import line_value_protocol as lvp
+
+    games = db.scalars(
+        select(Match).where(
+            Match.status == "finished",
+            Match.kickoff_utc >= now - NO_FINAL_LOOKBACK,
+            Match.kickoff_utc <= now - NO_FINAL_AFTER,
+            Match.home_corners.is_(None),
+        )
+    ).all()
+    names = []
+    for match in games:
+        snap, final = lvp.live_final(db, match.id)
+        if snap is None or final:
+            continue
+        home, away = db.get(Team, match.home_team_id), db.get(Team, match.away_team_id)
+        names.append(f"{home.name if home else '?'} × {away.name if away else '?'} (parou aos {snap.minute}')")
+    if not names:
+        return []
+    body = (
+        "Sem a foto final do ao vivo e ainda sem o CSV: as entradas desses jogos esperam até 7 dias pelo resultado "
+        "completo, em vez de liquidar com uma foto do meio do jogo. "
+        + "; ".join(names[:5])
+        + (f" e mais {len(names) - 5}" if len(names) > 5 else "")
+        + "."
+    )
+    return [_problem("no_final", f"{len(names)} jogo(s) encerrado(s) sem foto final", body)]
 
 
 def _brasilia(at: datetime) -> str:

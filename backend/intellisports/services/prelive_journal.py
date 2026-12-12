@@ -36,6 +36,7 @@ SETTLE_AFTER_FINAL = timedelta(minutes=15)
 GIVE_UP_AFTER = timedelta(days=7)
 DECISION_SOURCE = "api_football_early"
 CLOSING_SOURCE = "api_football"
+CLOSE5_SOURCE = "api_football_close"  # live_feed.CLOSE_SOURCE: ~5 min antes do apito
 LINE_MARKETS = ("home_cards", "away_cards", "home_goals", "away_goals")  # mais/menos de um time só
 STUDY_MARKETS = ("cards", "corners", "shots_on", "home_corners", "away_corners")  # já em estudo (resultado guardado)
 # Em calibração: o modelo não bate com o resultado real fora da amostra (não basta os candidatos caírem num lado só:
@@ -226,14 +227,15 @@ def _profit(entry: PreliveJournalEntry, home: int, away: int) -> float:
     return settlement.profit("ou", float(entry.line or 0.0), entry.side, entry.odd, total, 0)
 
 
-def _closing(db: Session, entry: PreliveJournalEntry) -> float | None:
-    if entry.method != "system":  # a odd da mesma casa, linha e lado na foto de 1 h antes
-        row = db.get(PrematchOdds, (entry.match_id, CLOSING_SOURCE))
+def _closing(db: Session, entry: PreliveJournalEntry, source: str = CLOSING_SOURCE) -> float | None:
+    """A odd da mesma casa, linha e lado na foto de fechamento (1 h antes; ou ~5 min antes, `CLOSE5_SOURCE`)."""
+    if entry.method != "system":
+        row = db.get(PrematchOdds, (entry.match_id, source))
         books = ((row.prices or {}).get(BOOK_KEYS.get(entry.market, "")) or {}) if row is not None else {}
         quote = (books.get(entry.book) or {}).get(f"{float(entry.line or 0.0):g}") or {}
         odd = quote.get(entry.side)
         return float(odd) if odd else None
-    for key, (book, found) in candidates(db, entry.match_id, CLOSING_SOURCE).items():
+    for key, (book, found) in candidates(db, entry.match_id, source).items():
         if key != entry.market or book != entry.book:
             continue
         for p in found:
@@ -312,6 +314,8 @@ def settle(db: Session, now: datetime) -> int:
         entry.profit = round(_profit(entry, *found), 4)
         entry.closing_odd = _closing(db, entry)
         entry.clv = round(entry.odd / entry.closing_odd - 1, 4) if entry.closing_odd else None
+        entry.close5_odd = _closing(db, entry, CLOSE5_SOURCE)  # medição: a foto de 1 h quase nunca se mexe
+        entry.clv5 = round(entry.odd / entry.close5_odd - 1, 4) if entry.close5_odd else None
         entry.settled_at = now
         changed += 1
     if changed:

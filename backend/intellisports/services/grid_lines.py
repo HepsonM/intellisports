@@ -179,7 +179,11 @@ def actual_counts(db: Session, match: Match, base: str) -> tuple[int, int] | Non
                 stats.get("away", {}).get("shots_on", 0) or 0
             )
         return lines.MARKETS["shots_on"].count(match)
-    events = alerts._card_events(db, match.id)
+    from intellisports.services import line_value_protocol as lvp
+
+    last, is_final = lvp.live_final(db, match.id)
+    # Eventos só valem com a foto final (ou sem ao vivo): foto parada no meio do jogo = eventos incompletos.
+    events = alerts._card_events(db, match.id) if is_final or last is None else []
     if events:
         return (
             alerts.card_points([e for e in events if e.side == "home"]),

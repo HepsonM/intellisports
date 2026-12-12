@@ -1080,10 +1080,10 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
                 return None
             total = match.home_goals + match.away_goals
         else:
-            snaps = _corner_snapshots(db, alert.match_id)
-            if not snaps:
+            found = _final_corners(db, match, _corner_snapshots(db, alert.match_id))
+            if found is None:
                 return None
-            total = _count(snaps[-1], ("corners",))
+            total = found
             if alert.market == "corners_limit_ft":
                 return _ladder_over_profit(alert.line, alert.odd, total)
         return settlement.profit("ou", alert.line, "over", alert.odd, total, 0)
@@ -1095,20 +1095,37 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
             return alert.odd - 1.0 if winner == alert.side else -1.0
         return -1.0 if finished else None
     if alert.market == "cards_over_main" and finished and alert.line is not None:
-        events = _card_events(db, alert.match_id)
+        snaps = _corner_snapshots(db, alert.match_id)
+        final = _final_of(snaps)
+        events = _card_events(db, alert.match_id) if final is not None or not snaps else []
         if events:
             return settlement.profit("ou", alert.line, "over", alert.odd, card_points(events), 0)
-        snaps = _corner_snapshots(db, alert.match_id)
-        if not snaps:
+        if final is None:
             return None
-        return settlement.profit("ou", alert.line, "over", alert.odd, _snapshot_card_points(snaps[-1]), 0)
+        return settlement.profit("ou", alert.line, "over", alert.odd, _snapshot_card_points(final), 0)
     if alert.market == "corners_over_main" and finished and alert.line is not None:
-        snaps = _corner_snapshots(db, alert.match_id)
-        if not snaps:
+        found = _final_corners(db, match, _corner_snapshots(db, alert.match_id))
+        if found is None:
             return None
-        last = snaps[-1].stats
-        total = int(last.get("home", {}).get("corners", 0) or 0) + int(last.get("away", {}).get("corners", 0) or 0)
-        return settlement.profit("ou", alert.line, "over", alert.odd, total, 0)
+        return settlement.profit("ou", alert.line, "over", alert.odd, found, 0)
+    return None
+
+
+FINAL_STATUSES = ("FT", "AET", "PEN")
+
+
+def _final_of(snaps: list[LiveSnapshot]) -> LiveSnapshot | None:
+    """A última foto, se for a final. Foto parada no meio do jogo (coletor travado) não liquida (12/12/2026)."""
+    return snaps[-1] if snaps and snaps[-1].status in FINAL_STATUSES else None
+
+
+def _final_corners(db: Session, match: Match, snaps: list[LiveSnapshot]) -> int | None:
+    """Escanteios no fim: foto final do ao vivo; sem ela, o CSV; senão, ainda sem resultado."""
+    final = _final_of(snaps)
+    if final is not None:
+        return _count(final, ("corners",))
+    if match.home_corners is not None and match.away_corners is not None:
+        return match.home_corners + match.away_corners
     return None
 
 

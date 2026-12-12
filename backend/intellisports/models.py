@@ -962,6 +962,9 @@ class PreliveJournalEntry(Base):
     void: Mapped[str | None] = mapped_column(String(80))
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decided_minute: Mapped[int | None] = mapped_column(Integer)  # resultado garantido ao vivo neste minuto
+    # Medição descritiva (12/12/2026): a mesma odd na foto de ~5 min antes do apito; a de 1 h quase nunca se mexe.
+    close5_odd: Mapped[float | None] = mapped_column(Double)
+    clv5: Mapped[float | None] = mapped_column(Double)
 
 
 class PredictionLog(Base):

@@ -95,6 +95,9 @@ function BreakdownTable({ rows, title }: { rows: Breakdown[]; title: string }) {
   );
 }
 
+/** Taxa sem sinal (acerto, chance): 52%. */
+const rate = (x: number) => `${Math.round(x * 100)}%`;
+
 const pct = (x: number | null, digits = 1) =>
   x === null
     ? "–"
@@ -147,6 +150,20 @@ function Content() {
                 </span>
               )}
             </dd>
+            {s.break_even !== null && s.hit_rate !== null && (
+              <>
+                <dt className="text-muted-foreground">Para empatar</dt>
+                <dd>
+                  precisava acertar <b>{rate(s.break_even)}</b> (pelas odds anotadas) · acertou {rate(s.hit_rate)}
+                  {s.implied !== null && (
+                    <span className="text-muted-foreground"> · a casa previa {rate(s.implied)}</span>
+                  )}
+                  <span className="text-muted-foreground block text-xs">
+                    Acertar mais do que errar não basta: só dá lucro acertar acima do que a odd exige.
+                  </span>
+                </dd>
+              </>
+            )}
             <dt className="text-muted-foreground">Resultado</dt>
             <dd>
               <b>{units(s.profit_units)} unidades</b>
@@ -198,6 +215,46 @@ function Content() {
                   forma consistente é o melhor sinal de vantagem, mais que o lucro.
                 </span>
               </dd>
+              {s.clv_still_share !== null && (
+                <>
+                  <dt className="text-muted-foreground">Odds que se mexeram</dt>
+                  <dd>
+                    {rate(1 - s.clv_still_share)} das anotações com fechamento
+                    {s.clv_moved !== null && (
+                      <>
+                        {" "}
+                        · CLV só dessas: <b>{pct(s.clv_moved, 2)}</b> ({s.clv_moved_entries})
+                      </>
+                    )}
+                    <span className="text-muted-foreground block text-xs">
+                      Entre a decisão e a foto de 1 h antes a odd quase nunca muda; sem movimento o CLV fica em zero e
+                      não diz nada. Por isso o CLV que importa é o das odds que se mexeram.
+                    </span>
+                  </dd>
+                </>
+              )}
+              {s.clv5_entries > 0 && (
+                <>
+                  <dt className="text-muted-foreground">CLV a ~5 min do apito</dt>
+                  <dd>
+                    {pct(s.clv5, 2)}{" "}
+                    <span className="text-muted-foreground">({s.clv5_entries} anotações, desde 12/12)</span>
+                  </dd>
+                </>
+              )}
+              {s.without_best_day !== null && s.best_day && (
+                <>
+                  <dt className="text-muted-foreground">Sem o melhor dia</dt>
+                  <dd>
+                    {units(s.without_best_day)} unidades
+                    <span className="text-muted-foreground">
+                      {" "}
+                      (o melhor dia, {s.best_day.day.split("-").reverse().join("/")}, deu {units(s.best_day.units)}).
+                      Lucro que vem quase todo de um dia só é variância, não método.
+                    </span>
+                  </dd>
+                </>
+              )}
               <dt className="text-muted-foreground">Retorno por unidade</dt>
               <dd>
                 {pct(s.roi)}
