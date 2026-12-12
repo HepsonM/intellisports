@@ -19,6 +19,18 @@ Regra v1 (fixa no código desde as primeiras múltiplas registradas):
 
 Desde 30/11/2026: chances com a calibração v2 (encolhidas na direção da casa) e só escanteios (gols e vitória usam o
 modelo de gols reprovado).
+
+Múltipla "Time marca" (pedido do usuário em 11/12/2026; soma 1 no N, registro `multiple_team_scores_v1`). Não usa
+modelo: a ideia é que o time que marcou em quase todos os jogos recentes "sempre marca". Regra fixa:
+- perna: time que marcou em 9 ou 10 dos últimos 10 jogos no mesmo mando (só jogos antes do apito), "mais de 0,5 gols
+  do time" com odd 1,20–2,30 na casa de referência (Pinnacle, Bet365, Betano, 1xBet, nessa ordem, com os dois lados);
+  uma perna por jogo (a de maior chance da casa sem margem);
+- múltipla: 2 ou 3 jogos com apito dentro de 1 h a partir do primeiro (mesmo horário ou próximos), odd total
+  2,00–8,00; entre as que passam, a de maior chance combinada da casa sem margem;
+- 1 unidade fixa, sem progressão (regra 5); congelada 70 min antes do primeiro apito, como as outras;
+- avaliação: acerto contra a chance combinada da casa sem margem, e lucro (critério no registro).
+A análise de 11/12/2026 no histórico (2019/20–2022/23) não achou vantagem para quem marcou 9 ou 10 de 10: o mercado
+já precifica. O registro mede daqui para frente, com odds reais.
 """
 
 import itertools
@@ -29,13 +41,70 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from intellisports.models import LiveSnapshot, Match, MultipleEntry, Team, as_utc
-from intellisports.services import calibration, grid_lines, prelive_journal
+from intellisports.models import LiveSnapshot, Match, MultipleEntry, PrematchOdds, ProtocolRegistration, Team, as_utc
+from intellisports.services import calibration, frequencies, grid_lines, lines, prelive_journal
 
-FAMILIES = {"goals": "Múltipla de gols", "wins": "Múltipla de vitória", "corners": "Múltipla de escanteios"}
+FAMILIES = {
+    "goals": "Múltipla de gols",
+    "wins": "Múltipla de vitória",
+    "corners": "Múltipla de escanteios",
+    "team_scores": "Múltipla time marca",
+}
 # Gols e vitória usam o modelo de gols por time, reprovado no histórico: sem múltiplas novas desde 30/11/2026 (as
 # registradas continuam na avaliação). Volta quando um modelo de gols passar no Avaliador.
-ACTIVE = ("corners",)
+ACTIVE = ("corners", "team_scores")
+TEAM_SCORES_KEY = "multiple_team_scores_v1"
+TEAM_MIN_SCORED = 9  # de 10 jogos no mesmo mando
+TEAM_LEG_ODDS = (1.20, 2.30)
+TEAM_TOTAL_ODDS = (2.00, 8.00)
+TEAM_WINDOW = timedelta(hours=1)
+TEAM_TARGET = 100
+TEAM_DEADLINE = "2027-05-31"
+TEAM_PROTOCOL: dict[str, Any] = {
+    "key": TEAM_SCORES_KEY,
+    "version": 1,
+    "counts_in_n": True,
+    "name": "Múltipla time marca (mais de 0,5 gols do time)",
+    "hypothesis": (
+        "Times que marcaram em 9 ou 10 dos últimos 10 jogos no mesmo mando marcam mais do que a casa sem margem "
+        "prevê; a múltipla de 2 ou 3 deles ganha mais do que a chance combinada da casa e dá lucro."
+    ),
+    "rule": (
+        "Perna: 9+ de 10 no mesmo mando, mais de 0,5 gols do time, odd 1,20–2,30 (Pinnacle, Bet365, Betano, 1xBet, "
+        "nessa ordem); uma por jogo. Múltipla: 2 ou 3 jogos com apito dentro de 1 h, odd total 2,00–8,00, a de maior "
+        "chance combinada da casa sem margem; congelada 70 min antes do primeiro apito; jogos depois do registro."
+    ),
+    "stake": "1 unidade fixa por múltipla, sem progressão (regra 5).",
+    "criterion": (
+        f"Com {TEAM_TARGET} múltiplas liquidadas: lucro médio > 0 com teste t unilateral p < 0,05 e acerto acima da "
+        "chance combinada da casa sem margem."
+    ),
+    "stop_rule": f"{TEAM_TARGET} múltiplas liquidadas; sem isso até {TEAM_DEADLINE}, inconclusivo.",
+    "visibility": "Resultado de cada múltipla visível, como as outras múltiplas (decisão do usuário, 11/12/2026).",
+    "deadline": TEAM_DEADLINE,
+}
+# A exploração do analista no histórico (11/12/2026) também é tentativa (regra 7): fica registrada, já concluída.
+TEAM_EXPLORATION_KEY = "explore_team_scores_hist_v1"
+TEAM_EXPLORATION: dict[str, Any] = {
+    "key": TEAM_EXPLORATION_KEY,
+    "version": 1,
+    "counts_in_n": True,
+    "name": "Exploração: time que sempre marca, no histórico",
+    "hypothesis": "Marcar em k dos últimos 10 jogos no mesmo mando acrescenta à chance de marcar que o mercado dá.",
+    "rule": (
+        "45.576 casos (time × jogo), 2019/20–2022/23, chance do mercado por duas Poisson ajustadas ao 1X2 e ao mais/"
+        "menos 2,5 de fechamento da Pinnacle sem margem; temporadas reservadas intocadas."
+    ),
+    "criterion": "Descritivo: a diferença real − mercado cresce com k?",
+    "deadline": "2026-12-11",
+}
+TEAM_EXPLORATION_RESULT = {
+    "verdict": "rejected",
+    "summary": (
+        "Não cresce: 0–5 de 10 +1,8 pts; 6–7 +1,4; 8 +0,7; 9 +1,1; 10 de 10 +0,7 (80,3% previstos, 80,9% reais). A "
+        "sobra comum de ~1 pt vem do método; o mercado já precifica quem sempre marca."
+    ),
+}
 MIN_LEG_PROB = 0.55
 MIN_LEG_EDGE = 0.03  # modelo − casa sem margem, em cada perna
 LEG_ODDS = (1.25, 2.30)
@@ -89,15 +158,109 @@ def _leg_options(
     return out
 
 
+def _team_registered_at(db: Session) -> datetime | None:
+    reg = db.scalar(select(ProtocolRegistration).where(ProtocolRegistration.key == TEAM_SCORES_KEY))
+    return as_utc(reg.registered_at) if reg is not None else None
+
+
+def _team_scored(db: Session, team_id: int, home: bool, before: datetime) -> int | None:
+    """Em quantos dos últimos 10 jogos no mesmo mando o time marcou (None sem 10 jogos)."""
+    games = frequencies._recent(db, team_id, home, before)
+    if len(games) < frequencies.GAMES_PER_SIDE:
+        return None
+    return sum(1 for g in games if int((g.home_goals if home else g.away_goals) or 0) > 0)
+
+
+def _team_leg_options(db: Session, match: Match) -> list[dict[str, Any]]:
+    """Pernas "mais de 0,5 gols do time" para o mandante e o visitante que marcaram em 9+ dos últimos 10."""
+    row = db.get(PrematchOdds, (match.id, SOURCE))
+    if row is None:
+        return []
+    kickoff = as_utc(match.kickoff_utc)
+    out = []
+    for side, team_id, key in (
+        ("home", match.home_team_id, "home_goals"),
+        ("away", match.away_team_id, "away_goals"),
+    ):
+        books = (row.prices or {}).get(lines.MARKETS[key].book_key) or {}
+        book = next(
+            (b for b in lines.BOOK_ORDER if (books.get(b) or {}).get("0.5", {}).keys() >= {"over", "under"}), None
+        )
+        if book is None:
+            continue
+        quote = books[book]["0.5"]
+        over, under = float(quote["over"]), float(quote["under"])
+        if not (TEAM_LEG_ODDS[0] <= over <= TEAM_LEG_ODDS[1]) or under <= 1:
+            continue
+        scored = _team_scored(db, team_id, side == "home", kickoff)
+        if scored is None or scored < TEAM_MIN_SCORED:
+            continue
+        fair = (1 / over) / (1 / over + 1 / under)
+        out.append(
+            {
+                "match_id": match.id,
+                "kickoff": kickoff.isoformat(),
+                "market": key,
+                "line": 0.5,
+                "side": "over",
+                "team_side": side,
+                "selection_label": f"{'Mandante' if side == 'home' else 'Visitante'} marca (mais de 0,5)",
+                "odd": over,
+                "model": fair,  # sem modelo: a chance de referência é a da casa sem margem
+                "market_prob": fair,
+                "scored_last10": scored,
+                "book": book,
+            }
+        )
+    return out
+
+
+def best_team_combo(options: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """2 ou 3 jogos com apito dentro de 1 h, odd total 2,00–8,00; a de maior chance combinada da casa sem margem."""
+    best: tuple[float, list[dict[str, Any]]] | None = None
+    for i, first in enumerate(options):
+        start = datetime.fromisoformat(first["kickoff"])
+        window = [o for o in options[i:] if datetime.fromisoformat(o["kickoff"]) <= start + TEAM_WINDOW]
+        window = sorted(window, key=lambda o: -o["market_prob"])[:8]
+        for size in (2, 3):
+            for combo in itertools.combinations(window, size):
+                if first not in combo:
+                    continue
+                odd = math.prod(o["odd"] for o in combo)
+                prob = math.prod(o["market_prob"] for o in combo)
+                if not (TEAM_TOTAL_ODDS[0] <= odd <= TEAM_TOTAL_ODDS[1]):
+                    continue
+                if best is None or prob > best[0]:
+                    best = (prob, sorted(combo, key=lambda o: o["kickoff"]))
+        if best is not None:
+            return best[1]  # a primeira janela com múltipla: as seguintes ficam para as próximas
+    return None
+
+
+def _combo(db: Session, family: str, now: datetime) -> list[dict[str, Any]] | None:
+    options = legs(db, family, now, _used(db, family, now))
+    return best_team_combo(options) if family == "team_scores" else best_combo(options)
+
+
 def legs(db: Session, family: str, now: datetime, exclude: set[int]) -> list[dict[str, Any]]:
     """A perna mais provável de cada jogo das próximas 24 h que passa nas regras (fora os jogos em `exclude`)."""
     table = calibration.corrections(db)
+    registered = _team_registered_at(db) if family == "team_scores" else None
+    if family == "team_scores" and registered is None:
+        return []  # só depois do registro (soma no N)
     games = db.scalars(
         select(Match).where(Match.status == "scheduled", Match.kickoff_utc > now, Match.kickoff_utc <= now + HORIZON)
     ).all()
     out = []
     for match in games:
         if match.id in exclude:
+            continue
+        if family == "team_scores":
+            if registered is None or as_utc(match.kickoff_utc) <= registered:
+                continue
+            team = _team_leg_options(db, match)
+            if team:
+                out.append(max(team, key=lambda o: o["market_prob"]))
             continue
         options = _leg_options(db, match, family, table)
         if options:
@@ -148,7 +311,7 @@ def freeze(db: Session, now: datetime) -> int:
     for family in ACTIVE:
         if strategy_review.is_cut(db, f"multiple:{family}"):
             continue  # cortada pela revisão: acerto abaixo da casa com 100+ múltiplas; volta só pelo usuário
-        combo = best_combo(legs(db, family, now, _used(db, family, now)))
+        combo = _combo(db, family, now)
         if combo is None:
             continue
         summary = _summary(combo)
@@ -190,10 +353,12 @@ def _leg_result(db: Session, leg: dict[str, Any], now: datetime) -> str | None:
         if now > kickoff + GIVE_UP_AFTER:
             return "void"
         if snap is not None and leg["side"] == "over":
-            base = "goals" if leg["market"] == "goals_ou" else "corners"
+            base = "goals" if leg["market"] in ("goals_ou", "home_goals", "away_goals") else "corners"
             live = grid_lines.live_counts(db, match, base)
-            if live is not None and live[0] + live[1] > float(leg["line"]):
-                return "won"
+            if live is not None:
+                count = {"home_goals": live[0], "away_goals": live[1]}.get(leg["market"], live[0] + live[1])
+                if count > float(leg["line"]):
+                    return "won"
         return None
     if snap is not None and snap.status in ("AET", "PEN"):
         return "void"
@@ -265,7 +430,7 @@ def view(db: Session, now: datetime) -> dict[str, Any]:
     for family, name in FAMILIES.items():
         if family not in ACTIVE:
             continue
-        combo = best_combo(legs(db, family, now, _used(db, family, now)))
+        combo = _combo(db, family, now)
         if combo:
             previews.append(_value({"family": family, "name": name, "legs": _names(db, combo), **_summary(combo)}))
     rows = list(db.scalars(select(MultipleEntry).order_by(MultipleEntry.first_kickoff.desc()).limit(200)))
@@ -309,3 +474,34 @@ def view(db: Session, now: datetime) -> dict[str, Any]:
             }
         )
     return {"previews": previews, "entries": entries, "evaluation": evaluation}
+
+
+def register_team_scores(db: Session, user_id: Any, now: datetime) -> bool:
+    """Registra a múltipla time marca e a exploração do histórico (cada uma soma 1 no N). False se já registradas."""
+    from intellisports.services.observation import protocol_hash  # tardia: a observação importa muitos serviços
+
+    if db.scalar(select(ProtocolRegistration).where(ProtocolRegistration.key == TEAM_SCORES_KEY)) is not None:
+        return False
+    db.add(
+        ProtocolRegistration(
+            user_id=user_id,
+            key=TEAM_EXPLORATION_KEY,
+            registered_at=now,
+            protocol=TEAM_EXPLORATION,
+            protocol_hash=protocol_hash(TEAM_EXPLORATION),
+            result={"final": TEAM_EXPLORATION_RESULT},
+            finished_at=now,
+        )  # fmt: skip
+    )
+    db.add(
+        ProtocolRegistration(
+            user_id=user_id,
+            key=TEAM_SCORES_KEY,
+            registered_at=now,
+            protocol=TEAM_PROTOCOL,
+            protocol_hash=protocol_hash(TEAM_PROTOCOL),
+            result={},
+        )  # fmt: skip
+    )
+    db.commit()
+    return True

@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from intellisports.domain.markets import ENTRY_KINDS, FAMILIES, MULTIPLE_FAMILY, family_of
+from intellisports.domain.markets import ENTRY_KINDS, FAMILIES, MULTIPLE_FAMILY, MULTIPLE_LABEL, family_of
 from intellisports.models import MultipleEntry, StrategySeason, as_utc
 from intellisports.services import entries
 
@@ -192,14 +192,16 @@ def ranking(
         if not start <= when < end:
             continue
         fam = MULTIPLE_FAMILY.get(row.family, "gols")
-        g = group(f"multiple:{row.family}", f"Múltiplas · {FAMILIES[fam]}", "multiple", fam, _multiple_href())
+        label = MULTIPLE_LABEL.get(row.family, FAMILIES[fam])
+        g = group(f"multiple:{row.family}", f"Múltiplas · {label}", "multiple", fam, _multiple_href())
         g["rows"].append((when, float(row.profit or 0.0), row.odd, row.market_prob, None, "multiple", "múltipla"))
 
     # Estratégias ainda sem entradas liquidadas também aparecem (com saldo inicial), para a disputa ficar completa.
     for fam in ("resultado", "gols", "escanteios", "cartoes"):
         group(f"journal:{fam}", f"Diário · {FAMILIES[fam]}", "journal", fam, _journal_href(fam))
     for key, fam in MULTIPLE_FAMILY.items():
-        group(f"multiple:{key}", f"Múltiplas · {FAMILIES[fam]}", "multiple", fam, _multiple_href())
+        label = MULTIPLE_LABEL.get(key, FAMILIES[fam])
+        group(f"multiple:{key}", f"Múltiplas · {label}", "multiple", fam, _multiple_href())
 
     out = []
     for g in groups.values():

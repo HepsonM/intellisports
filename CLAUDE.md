@@ -994,3 +994,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
   do Diário, 9 linhas da calibração e o total de 3 entradas do estudo dos cartões (nenhum resultado do estudo mudou).
   Também: jogo encerrado sem nenhum cartão (sem eventos e sem CSV, como nas copas) ficava sem resultado; agora a foto
   final com 0 cartões conta 0 × 0 (Bayern × Slavia Praha, 08/12: Diário devolvido, calibração e estudo liquidados).
+- **12/12/2026, múltipla "Time marca"** (`services/multiples.py`, família `team_scores`; pedido do usuário): pernas
+  "mais de 0,5 gols do time" para quem marcou em 9 ou 10 dos últimos 10 jogos no mesmo mando, odd 1,20–2,30
+  (Pinnacle, Bet365, Betano, 1xBet), 2 ou 3 jogos com apito dentro de 1 h (mesmo horário, uma múltipla por horário),
+  odd total 2,00–8,00, 1 unidade fixa. **A progressão do lucro pedida pelo usuário (reaplicar o ganho no dia) não
+  entrou: regra 5.** Exploração do analista antes (2019/20–2022/23, 45.576 casos): quem marcou 10 de 10 marcou 80,9%
+  contra 80,3% previstos pelo mercado, sem vantagem crescente com a sequência. Registrados às 00:49 de Brasília
+  (`multiple_team_scores_v1`, código `b4678281`; exploração `explore_team_scores_hist_v1`, `546649e9`, reprovada):
+  critério de 100 múltiplas, lucro médio > 0 (p < 0,05) e acerto acima da casa sem margem, prazo 31/05/2027.
+  **N de tentativas: 102.** 667 testes no backend.

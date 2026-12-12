@@ -113,5 +113,65 @@ def test_likely_but_badly_priced_combination_is_not_value():
     assert multiples.best_combo(legs) is None  # odd 1,44 contra justa 1,54: valor −6%
 
 
-def test_only_corner_multiples_while_the_goal_model_is_rejected():
-    assert multiples.ACTIVE == ("corners",)
+def test_only_corner_and_team_scores_multiples_while_the_goal_model_is_rejected():
+    assert multiples.ACTIVE == ("corners", "team_scores")
+
+
+def _team_game(db, n, kickoff, home_scored, away_scored, home_odds=(1.30, 3.40), away_odds=(1.45, 2.70)):
+    """Jogo futuro com 10 jogos passados de cada time no mesmo mando (mandante marcou em `home_scored` deles)."""
+    home, away = Team(country="England", name=f"TH{n}"), Team(country="England", name=f"TA{n}")
+    other = Team(country="England", name=f"TO{n}")
+    db.add_all([home, away, other])
+    db.flush()
+    for i in range(10):
+        when = kickoff - timedelta(days=7 * (i + 1))
+        db.add_all([
+            Match(league="EPL", season=f"s{i}", kickoff_utc=when, home_team_id=home.id, away_team_id=other.id,
+                  status="finished", source="football_data_org", home_goals=1 if i < home_scored else 0, away_goals=0),
+            Match(league="EPL", season=f"s{i}", kickoff_utc=when + timedelta(hours=1), home_team_id=other.id,
+                  away_team_id=away.id, status="finished", source="football_data_org", home_goals=0,
+                  away_goals=1 if i < away_scored else 0),
+        ])  # fmt: skip
+    match = Match(league="EPL", season="2026/27", kickoff_utc=kickoff, home_team_id=home.id, away_team_id=away.id,
+                  status="scheduled", source="football_data_org")  # fmt: skip
+    db.add(match)
+    db.flush()
+    prices = {
+        "home_goals_books": {"bet365": {"0.5": {"over": home_odds[0], "under": home_odds[1]}}},
+        "away_goals_books": {"bet365": {"0.5": {"over": away_odds[0], "under": away_odds[1]}}},
+    }
+    db.add(PrematchOdds(match_id=match.id, source="api_football_early", captured_at=NOW, books=5, prices=prices))
+    db.commit()
+    return match
+
+
+def test_team_scores_multiple_needs_registration_close_kickoffs_and_fixed_stake(session_factory):
+    from intellisports.models import ProtocolRegistration, User
+
+    with session_factory() as db:
+        a = _team_game(db, 1, NOW + timedelta(minutes=60), home_scored=10, away_scored=3, home_odds=(1.45, 2.70))
+        b = _team_game(db, 2, NOW + timedelta(minutes=60), home_scored=9, away_scored=9, home_odds=(1.42, 2.80))
+        _team_game(db, 3, NOW + timedelta(minutes=75), home_scored=8, away_scored=8)  # ninguém com 9+
+        _team_game(db, 4, NOW + timedelta(hours=3), home_scored=10, away_scored=10)  # fora da janela de 1 h
+        assert multiples.freeze(db, NOW) == 0  # sem registro, nada
+        user = User(email="u@x.com", password_hash="x", adult_confirmed_at=NOW)
+        db.add(user)
+        db.flush()
+        assert multiples.register_team_scores(db, user.id, NOW - timedelta(days=1))
+        assert not multiples.register_team_scores(db, user.id, NOW)  # uma vez só
+        keys = {r.key for r in db.query(ProtocolRegistration)}
+        assert keys == {multiples.TEAM_SCORES_KEY, multiples.TEAM_EXPLORATION_KEY}
+        assert all(r.protocol["counts_in_n"] for r in db.query(ProtocolRegistration))
+        assert multiples.freeze(db, NOW) == 1
+        row = db.query(MultipleEntry).one()
+        assert row.family == "team_scores" and {leg["match_id"] for leg in row.legs} == {a.id, b.id}
+        # Jogo b: os dois lados passam; fica o de maior chance da casa (mandante, odd 1,42 contra 1,45 do visitante).
+        assert {(leg["match_id"], leg["market"]) for leg in row.legs} == {(a.id, "home_goals"), (b.id, "home_goals")}
+        assert row.odd == pytest.approx(1.45 * 1.42, abs=1e-3) and row.odd >= 2.0
+        for g in (a, b):
+            db.add(LiveSnapshot(source="api_football", match_id=g.id, captured_at=g.kickoff_utc + timedelta(minutes=20),
+                                status="1H", minute=20, extra=None, home_goals=1, away_goals=0, stats={}))  # fmt: skip
+        db.commit()
+        multiples.settle(db, NOW + timedelta(hours=1, minutes=30))
+        db.refresh(row)
+        assert row.profit == pytest.approx(1.45 * 1.42 - 1, abs=1e-3)  # o mandante já marcou nos dois: ganhou
