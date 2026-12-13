@@ -111,6 +111,8 @@ class RuleConfig(BaseModel):
     # APPM próprio do time em foco (live_insights.danger por minuto): no jogo e nos últimos 10 minutos.
     min_appm_total: float = Field(default=0.0, ge=0, le=5)
     min_appm_10: float = Field(default=0.0, ge=0, le=5)
+    # "Equação de CG" do método funil (13/12/2026): chutes + escanteios não sequenciais do time em foco, no jogo.
+    min_cg_total: int = Field(default=0, ge=0, le=80)
     race_n: int = Field(default=5, ge=2, le=15)  # corrida: a quantos escanteios
     # Jogo todo: escanteios já batidos (somando os dois times) e diferença máxima de gols no placar.
     min_total_corners: int = Field(default=0, ge=0, le=30)
@@ -752,6 +754,8 @@ def check(
             recent = sum(_window_sum(snapshots, side, k, minute) for k in live_insights.DANGER_KEYS)
             if recent / WINDOW < config.min_appm_10:
                 continue
+        if config.min_cg_total and live_insights.chance_equation(snapshots, side) < config.min_cg_total:
+            continue
         if _window_sum(snapshots, side, "corners", minute) < config.min_corners_10:
             continue
         if _window_sum(snapshots, side, "shots", minute) < config.min_shots_10:

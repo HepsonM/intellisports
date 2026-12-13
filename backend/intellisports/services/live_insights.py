@@ -62,6 +62,32 @@ def danger(snap: Any, side: str) -> float:
     return sum(_stat(snap, side, k) for k in DANGER_KEYS)
 
 
+SEQUENTIAL_CORNER_MINUTES = 1
+
+
+def chance_equation(snapshots: list[Any], side: str) -> int:
+    """Equação de CG do método funil (13/12/2026): chutes no gol + chutes para fora + escanteios do time, sem os
+    escanteios sequenciais (o que sai até 1 minuto depois do anterior do mesmo time, como nos blogs do método).
+
+    Os chutes são o total da fonte (no gol, para fora e bloqueados: a bet365 não diz se o "para fora" dela inclui os
+    bloqueados). O minuto de cada escanteio sai da diferença entre fotos consecutivas; dois na mesma foto contam como
+    sequenciais. Com buraco na coleta, escanteios espaçados que caem no mesmo intervalo também viram sequenciais
+    (a CG fica, no máximo, um pouco menor)."""
+    if not snapshots:
+        return 0
+    last = snapshots[-1]
+    shots = int(_stat(last, side, "shots"))
+    counted, previous, before = 0, None, 0
+    for snap in snapshots:
+        now = int(_stat(snap, side, "corners"))
+        for _ in range(max(0, now - before)):
+            if previous is None or snap.minute - previous > SEQUENTIAL_CORNER_MINUTES:
+                counted += 1
+            previous = snap.minute
+        before = max(before, now)
+    return shots + counted
+
+
 def has_danger(snapshots: list[Any]) -> bool:
     """A fonte entrega os chutes de dentro da área (a Sportmonks grátis não): sem eles, o APPM próprio não existe."""
     return any(_has(s, "shots_in_box") for s in snapshots)

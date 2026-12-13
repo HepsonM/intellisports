@@ -1042,3 +1042,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   usuário: **reprovado** (725 apostas, CLV −5,85% contra a Pinnacle, ROI −13,7%, banca quebrada; log loss pior que o
   mercado de sexta). O mercado já embute o xG; gols por xG no pré-jogo encerrado. Temporadas reservadas usadas 3 de 3
   vezes: não valem mais como prova. **N de tentativas: 105.** 678 testes no backend.
+- **13/12/2026, funil do Ruy Rizzo** (`docs/fase-9-observacao.md`, seção 56): o cálculo exato do "Hack Funil" fica no curso
+  pago; pelas fontes públicas, **CG = chutes + escanteios não sequenciais** (condição `min_cg_total`, nova) e APPM 1+
+  de ataques perigosos (aqui, APPM próprio 0,33+). **Regra 43** registrada como versão provisória (75–88', empate ou
+  favorito perdendo por 1, CG 15+, escanteio limite com odd 1,70+, uma por jogo; 100 entradas, prazo 31/05/2027): 2
+  disparos em 242 jogos gravados, porque falta preço. **N de tentativas: 106.** 681 testes no backend.

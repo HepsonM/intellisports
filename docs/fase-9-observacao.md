@@ -1440,3 +1440,21 @@ teste oficial nas temporadas reservadas 2023/24–2025/26, terceiro e último us
 - **Conclusão:** o mercado já embute o xG recente. A pergunta dos gols por xG no pré-jogo fica encerrada; sem
   replicação em 2026/27 (só rodaria se aprovado). As temporadas reservadas foram usadas 3 de 3 vezes: não valem mais
   como prova. **N de tentativas: 105.**
+
+## 56. Funil do Ruy Rizzo: equação de CG e regra 43 (13/12/2026, pedido do usuário)
+
+O "Hack Funil 97%" do Ruy Rizzo é vendido na Hotmart; o cálculo exato fica no curso. Fontes públicas (blogs de 2021
+que repetem o método): APPM = ataques perigosos ÷ minuto, 1+ do time que está melhor; **CG = chutes no gol + chutes
+para fora + escanteios, 15+, sem os escanteios sequenciais** (até 1 min do anterior); placar 0 × 0, 1 × 1 ou o melhor
+perdendo por 1; escanteio limite com odd 1,70. Nenhuma comprovação dos 93–97% de acerto.
+
+- **CG no motor de regras** (`live_insights.chance_equation`, condição `min_cg_total`): chutes totais da fonte
+  (incluem bloqueados) + escanteios não sequenciais, pelo minuto de cada foto. Campo novo sem mudar o hash das
+  configurações antigas.
+- **Calibragem sem resultado:** aos 75', em 242 jogos gravados, o time melhor tem CG 15+ em 72% (mediana 18) e APPM
+  próprio mediano 0,25; 0,33 é o corte dos ~20% mais fortes, usado no lugar do APPM 1+ de ataques perigosos.
+- **Regra 43 registrada** (versão provisória até o usuário achar o cálculo exato): 75–88', empate ou favorito perdendo
+  por 1 (até 3 gols), CG 15+ e APPM próprio 0,33+ do time em foco, escanteio limite com odd 1,70+, uma entrada por
+  jogo; critério de 100 entradas, lucro médio > 0 com p < 0,05, prazo 31/05/2027. **N de tentativas: 106.**
+- **Frequência:** no replay dos 242 jogos, 2 disparos (descritivo). O gargalo é o preço: mesmo só com minuto e odd,
+  33 jogos. No ritmo atual, a regra não chega a 100 entradas no prazo.

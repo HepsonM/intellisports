@@ -699,6 +699,7 @@ export type AlertRuleConfig = {
   min_possession_total?: number;
   min_appm_total?: number;
   min_appm_10?: number;
+  min_cg_total?: number;
   // Regras pré-live (avaliadas antes do apito) usam a mesma tabela: `kind` as separa.
   kind?: "prelive";
   cooldown_minutes: number;

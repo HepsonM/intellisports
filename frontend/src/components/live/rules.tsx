@@ -261,6 +261,7 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.min_possession_total) parts.push(`e ${c.min_possession_total}%+ de posse no jogo`);
   if (c.min_appm_10) parts.push(`e APPM próprio ${c.min_appm_10.toLocaleString("pt-BR")}+ nos últimos 10 min`);
   if (c.min_appm_total) parts.push(`e APPM próprio ${c.min_appm_total.toLocaleString("pt-BR")}+ no jogo`);
+  if (c.min_cg_total) parts.push(`e CG ${c.min_cg_total}+ no jogo`);
   if (c.scenarios?.length)
     parts.push(
       `num destes placares: ${c.scenarios
@@ -445,6 +446,12 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
           value={c.min_appm_total ?? 0}
           onChange={(v) => set("min_appm_total", v)}
           help="O mesmo ritmo no jogo todo. Mediana ~0,18; 0,33+ está entre os 10% mais fortes."
+        />
+        <NumberField
+          label="Mín. CG (jogo)"
+          value={c.min_cg_total ?? 0}
+          onChange={(v) => set("min_cg_total", v)}
+          help="Equação de CG do método funil: chutes + escanteios do time em foco, sem os escanteios sequenciais (até 1 min do anterior). O método usa 15+."
         />
         <div className="col-span-full flex flex-col border-b pt-3 pb-1">
           <p className="font-heading text-sm font-semibold">Jogo todo</p>
