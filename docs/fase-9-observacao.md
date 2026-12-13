@@ -1455,6 +1455,9 @@ perdendo por 1; escanteio limite com odd 1,70. Nenhuma comprovação dos 93–97
   próprio mediano 0,25; 0,33 é o corte dos ~20% mais fortes, usado no lugar do APPM 1+ de ataques perigosos.
 - **Regra 43 registrada** (versão provisória até o usuário achar o cálculo exato): 75–88', empate ou favorito perdendo
   por 1 (até 3 gols), CG 15+ e APPM próprio 0,33+ do time em foco, escanteio limite com odd 1,70+, uma entrada por
-  jogo; critério de 100 entradas, lucro médio > 0 com p < 0,05, prazo 31/05/2027. **N de tentativas: 106.**
+  jogo; critério de 100 entradas, lucro médio > 0 com p < 0,05, prazo 31/05/2027.
 - **Frequência:** no replay dos 242 jogos, 2 disparos (descritivo). O gargalo é o preço: mesmo só com minuto e odd,
-  33 jogos. No ritmo atual, a regra não chega a 100 entradas no prazo.
+  33 jogos; só 41 tiveram preço de escanteio limite entre 75' e 88'. No ritmo atual, a regra não chega a 100 entradas
+  no prazo.
+- **Variações:** quatro versões mais soltas (sem odd mínima, sem APPM, sem placar, só minuto e odd) passaram pelo
+  replay para contar disparos, sem olhar lucro. Pela regra 7, contam. **N de tentativas: 110.**
