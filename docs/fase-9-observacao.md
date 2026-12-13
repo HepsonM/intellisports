@@ -1423,3 +1423,20 @@ melhorias".
 contra 53% da casa (p = 0,26), −2,8 unidades, das quais −3,8 são a margem: o vermelho é a margem, não acerto ruim.
 Nenhum dos 22 recortes ficou muito abaixo da casa; a segunda metade caiu (39% contra 53%, p = 0,07), para acompanhar.
 Nenhuma estratégia perto do corte. 663 testes no backend.
+
+## 55. Modelo 6: gols por time com o xG recente (12/12/2026, pedido do usuário)
+
+O xG por jogo já estava no banco desde a importação do histórico da API-Football (29/11): 16 ligas, desde a metade
+de 2022/23 (antes se dizia, por engano, que só haveria xG gravado a partir de março de 2027). O usuário autorizou o
+teste oficial nas temporadas reservadas 2023/24–2025/26, terceiro e último uso delas como prova.
+
+- **Modelo** (`forecasting/team_goals.py`, `aux="xg"`; `trials/modelo_6_gols_por_xg.json`): o molde do Modelo 4 com
+  o xG feito pelo time e o sofrido pelo adversário no lugar dos chutes no gol. O xG de um jogo só entra depois do
+  apito; só prevê e só treina quando os dois times têm 5+ jogos com xG e a liga 100+. 15 ligas europeias,
+  aquecimento em 2022/23. Parâmetros do Modelo 4, sem nada escolhido olhando a reserva.
+- **Resultado: reprovado.** 725 apostas, CLV −5,85% contra a Pinnacle (p = 1,0) e −5,3% contra a média, ROI −13,7%
+  (IC −21,9% a −5,2%), banca quebrada na primeira temporada. Log loss pior que a média do mercado de sexta (1X2
+  1,0007 contra 0,9977; mais/menos 0,6776 contra 0,6753) e que o fechamento da Pinnacle.
+- **Conclusão:** o mercado já embute o xG recente. A pergunta dos gols por xG no pré-jogo fica encerrada; sem
+  replicação em 2026/27 (só rodaria se aprovado). As temporadas reservadas foram usadas 3 de 3 vezes: não valem mais
+  como prova. **N de tentativas: 105.**

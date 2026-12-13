@@ -36,7 +36,7 @@ MODEL_PARAMS: dict[str, set[str]] = {
     "dixon_coles": {"xi", "window_days", "ridge"},
     "table_context": {"side"},
     "meta_logit": {"C", "refit_every", "min_train"},
-    "team_goals": {"dispersion"},
+    "team_goals": {"dispersion", "aux"},
     "sharp_reference": set(),
     "conditions": set(CONDITION_PARAMS),
     "lineup_absences": {"min_gap"},

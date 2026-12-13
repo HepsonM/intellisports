@@ -1037,3 +1037,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   - **Medições (sem N):** foto de odds ~5 min antes em todo jogo com entrada no diário (`api_football_close`, migração
     0043, `clv5`); na página de cada estratégia, acerto para empatar, fração de odds paradas e CLV só das que se
     mexeram, CLV a ~5 min e resultado sem o melhor dia. 674 testes no backend.
+- **12/12/2026, Modelo 6: gols por time com o xG recente** (`docs/fase-9-observacao.md`, seção 55): o xG por jogo já estava
+  no banco desde 29/11 (16 ligas, desde a metade de 2022/23). Teste oficial nas temporadas reservadas, autorizado pelo
+  usuário: **reprovado** (725 apostas, CLV −5,85% contra a Pinnacle, ROI −13,7%, banca quebrada; log loss pior que o
+  mercado de sexta). O mercado já embute o xG; gols por xG no pré-jogo encerrado. Temporadas reservadas usadas 3 de 3
+  vezes: não valem mais como prova. **N de tentativas: 105.** 678 testes no backend.
