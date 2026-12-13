@@ -1048,3 +1048,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   favorito perdendo por 1, CG 15+, escanteio limite com odd 1,70+, uma por jogo; 100 entradas, prazo 31/05/2027): 2
   disparos em 242 jogos gravados; só 41 tinham preço desse mercado na janela. Quatro variações rodadas para medir a
   frequência também contam. **N de tentativas: 110.** 681 testes no backend.
+  **Regra 44** (versão de 1º tempo, pedida pelo usuário): 35–43', até 2 gols, CG 7+, APPM próprio 0,33+, mais um
+  escanteio até o intervalo com odd 1,70+, mesmo critério; 2 disparos em 242 jogos (26 com preço). **N de
+  tentativas: 111.**

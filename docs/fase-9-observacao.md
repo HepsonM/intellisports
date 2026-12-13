@@ -1461,3 +1461,7 @@ perdendo por 1; escanteio limite com odd 1,70. Nenhuma comprovação dos 93–97
   no prazo.
 - **Variações:** quatro versões mais soltas (sem odd mínima, sem APPM, sem placar, só minuto e odd) passaram pelo
   replay para contar disparos, sem olhar lucro. Pela regra 7, contam. **N de tentativas: 110.**
+- **Regra 44, 1º tempo (13/12/2026, pedida pelo usuário):** 35–43', empate ou favorito perdendo por 1 (até 2 gols),
+  CG 7+ e APPM próprio 0,33+ do mesmo time, escanteio limite até o intervalo com odd 1,70+, uma por jogo; mesmo
+  critério e prazo. CG 7 escolhida sem olhar resultado: aos 35', 65% dos times melhores chegam a 7 (aos 75', 72%
+  chegam a 15). Só 26 de 242 jogos tinham preço na janela; no replay, 2 disparos (descritivo). **N de tentativas: 111.**
