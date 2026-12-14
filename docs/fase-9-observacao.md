@@ -1479,6 +1479,7 @@ dos 7 dias anteriores estavam sem a foto final, e as entradas deles esperavam o 
   sem resultado. Um alerta antigo estava nessa situação (foto aos 39').
 - **Estudos que processam cada jogo uma vez** (pressão contra a odd, quando o gol tende a sair) esperam a foto final por
   até 7 dias. Regras, amostras e critérios não mudaram. Os registros dos jogos recuperados foram conferidos e estavam
-  certos. Outros 3 de 228 jogos do estudo da pressão contra a odd (20545, 20547 e 20826) divergem de um
-  reprocessamento com os dados de hoje; nada foi alterado.
+  certos. Outros 3 de 228 jogos do estudo da pressão contra a odd (20545, 20547 e 20826, de 29/11) tinham entrada
+  registrada sem o fim do jogo visto. Conferidos com a foto final em 14/12, com autorização do usuário
+  (`scripts/fix_pressure_odds_stalled.py`): nenhuma das 3 entradas mudou. A conferência ficou anotada no estudo.
 - **Primeira execução:** 6 jogos em uma requisição. 683 testes no backend.
