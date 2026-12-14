@@ -102,6 +102,7 @@ def main() -> None:
                 now = datetime.now(UTC)
                 observation.auto_track(db, settings, now)
                 taken = live.poll_due(db, settings, now)
+                live_feed.recover_finals(db, settings, now)  # antes das tarefas: a liquidação já usa a foto final
                 taken += live_feed.poll_due(db, settings, now)
                 taken += sportmonks.poll_due(db, settings, now)
                 placed = automation.run_auto(db, settings, now)

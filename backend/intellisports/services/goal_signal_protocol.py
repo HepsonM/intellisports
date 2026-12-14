@@ -184,7 +184,10 @@ def collect(db: Session, reg: ProtocolRegistration) -> dict[str, Any]:
     start = datetime(2026, 11, 24, tzinfo=UTC)
     matches = replay.finished_matches(db, start, datetime.max.replace(tzinfo=UTC))
     new = [m for m in matches if m.id not in processed and m.league in reg.protocol["competitions"]]
+    now = datetime.now(UTC)
     for match in new:
+        if replay.awaiting_final(db, match, now):
+            continue  # gols depois da última foto ainda desconhecidos
         processed.add(match.id)
         lambdas, label = live.prematch_lambdas(db, match)
         if lambdas == live_model.DEFAULT_LAMBDAS and label.startswith("média padrão"):

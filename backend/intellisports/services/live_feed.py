@@ -17,6 +17,11 @@ Cuidados com o limite da fonte (artigo da API-Football sobre IPs compartilhados)
 - no erro 429, recua (2, 4, 8 e até 16 minutos) em vez de insistir;
 - reserva de 5% da cota do dia;
 - um coletor só: o painel nunca chama a fonte.
+
+4. **Fotos finais que faltaram** (`recover_finals`, ao ligar e a cada 15 minutos): se o notebook caiu no meio do jogo, a
+   última foto fica parada e as entradas esperariam o CSV. Passadas 3 horas do apito, o coletor pede uma vez a ficha
+   final dos jogos dos últimos 7 dias sem foto final. O buraco no meio do jogo continua: nada é inventado para os
+   minutos perdidos, e nenhuma regra de alerta é avaliada com essa foto.
 """
 
 import difflib
@@ -84,6 +89,8 @@ FEED_JOB = "live_feed"
 FEED_LEAGUES: dict[str, League] = {**LEAGUES, **LIVE_ONLY_LEAGUES}
 CODE_BY_API_ID = {api_id: code for code, api_id in api_football.FEED_LEAGUE_IDS.items()}
 STOPPED = api_football.FINISHED | api_football.CANCELLED
+RECOVER_EVERY = timedelta(minutes=15)
+RECOVER_LOOKBACK = timedelta(days=7)  # o mesmo prazo em que as entradas desistem de esperar o resultado
 
 
 @dataclass
@@ -91,6 +98,7 @@ class FeedState:
     last_tick: datetime | None = None
     backoff: timedelta | None = None
     backoff_until: datetime | None = None
+    last_recover: datetime | None = None
 
 
 _state = FeedState()
@@ -861,6 +869,74 @@ def window_matches(db: Session, now: datetime) -> list[Match]:
     )
     done = _finished_ids(db, [m.id for m in rows])
     return [m for m in rows if m.id not in done]
+
+
+def missing_finals(db: Session, now: datetime) -> list[Match]:
+    """Jogos que já deviam ter acabado e cuja última foto não é a final (ou que nem têm foto)."""
+    rows = list(
+        db.scalars(
+            select(Match)
+            .where(
+                Match.api_football_id.is_not(None),
+                Match.league.in_(list(api_football.FEED_LEAGUE_IDS)),
+                Match.status.not_in(("postponed", "cancelled")),
+                Match.kickoff_utc >= now - RECOVER_LOOKBACK,
+                Match.kickoff_utc < now - WINDOW_AFTER,
+            )
+            .order_by(Match.kickoff_utc, Match.id)
+        )
+    )
+    done = _finished_ids(db, [m.id for m in rows])
+    return [m for m in rows if m.id not in done]
+
+
+def recover_finals(
+    db: Session,
+    settings: Settings,
+    now: datetime,
+    fetch: Callable[..., HttpResponse] = get_json,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Busca a foto final dos jogos que o coletor perdeu. Só grava ficha de jogo encerrado; devolve quantas gravou."""
+    if _state.last_recover is not None and now - _state.last_recover < RECOVER_EVERY:
+        return 0
+    if _state.backoff_until is not None and now < _state.backoff_until:
+        return 0
+    if enabled(db, now) is not True:
+        return 0
+    _state.last_recover = now
+    matches = missing_finals(db, now)
+    if not matches:
+        return 0
+    try:
+        key = load_secret(db, settings, API_FOOTBALL)
+    except MissingCredentialError:
+        return 0
+    by_fixture = {m.api_football_id: m for m in matches}
+    stored = 0
+    try:
+        for start in range(0, len(matches), BATCH):
+            if start:
+                sleep(SPACING_SECONDS)
+            ids = "-".join(str(m.api_football_id) for m in matches[start : start + BATCH])
+            for item in api_football.call(db, key, f"/fixtures?ids={ids}", now, fetch):
+                state = api_football.parse_fixture(item)
+                match = by_fixture.get(state.fixture_id)
+                if match is None or state.status not in api_football.FINISHED:
+                    continue
+                live.store_state(db, match, state, now, SOURCE)
+                stored += 1
+            db.commit()
+    except api_football.ApiFootballError as error:
+        db.rollback()
+        if error.code == "rate_limited":
+            _rate_limited(db, now)
+        else:
+            logger.warning("fotos finais: erro da API-Football", extra={"code": error.code})
+        return stored
+    if stored:
+        logger.info("fotos finais recuperadas", extra={"n": stored})
+    return stored
 
 
 def odds_candidates(db: Session, now: datetime) -> list[Match]:

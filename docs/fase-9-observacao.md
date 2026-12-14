@@ -1465,3 +1465,20 @@ perdendo por 1; escanteio limite com odd 1,70. Nenhuma comprovação dos 93–97
   CG 7+ e APPM próprio 0,33+ do mesmo time, escanteio limite até o intervalo com odd 1,70+, uma por jogo; mesmo
   critério e prazo. CG 7 escolhida sem olhar resultado: aos 35', 65% dos times melhores chegam a 7 (aos 75', 72%
   chegam a 15). Só 26 de 242 jogos tinham preço na janela; no replay, 2 disparos (descritivo). **N de tentativas: 111.**
+
+## 57. Foto final recuperada ao religar (14/12/2026, pedido do usuário)
+
+Em 13/12 o notebook desligou sem aviso às ~16:53 de Brasília (provável bateria) e só voltou em 14/12 às 10:18. Seis jogos
+dos 7 dias anteriores estavam sem a foto final, e as entradas deles esperavam o CSV.
+
+- **Recuperação** (`live_feed.recover_finals`): ao ligar e a cada 15 minutos, o coletor busca a ficha final dos jogos com
+  apito entre 3 horas e 7 dias atrás sem foto final; uma requisição para até 20 jogos, só jogos encerrados. O buraco no
+  meio do jogo continua marcado, e nenhuma regra de alerta é avaliada com essa foto.
+- **Liquidação com coleta parada:** "não saiu mais gol/escanteio" só vale com a foto final. Nos mercados até o intervalo,
+  a última foto do 1º tempo só serve se for do minuto 45; antes disso, os gols saem dos eventos e os escanteios ficam
+  sem resultado. Um alerta antigo estava nessa situação (foto aos 39').
+- **Estudos que processam cada jogo uma vez** (pressão contra a odd, quando o gol tende a sair) esperam a foto final por
+  até 7 dias. Regras, amostras e critérios não mudaram. Os registros dos jogos recuperados foram conferidos e estavam
+  certos. Outros 3 de 228 jogos do estudo da pressão contra a odd (20545, 20547 e 20826) divergem de um
+  reprocessamento com os dados de hoje; nada foi alterado.
+- **Primeira execução:** 6 jogos em uma requisição. 683 testes no backend.

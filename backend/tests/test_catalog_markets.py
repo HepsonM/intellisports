@@ -80,8 +80,10 @@ def test_halftime_and_race_helpers():
     first = [snap(40, hg=0, status="1H"), snap(45, hg=1, status="HT"), snap(50, hg=1)]
     assert alerts.halftime_snapshot(first).home_goals == 1
     assert alerts.halftime_snapshot([snap(30, status="1H")]) is None  # 1º tempo ainda rolando
-    no_ht_photo = [snap(44, hg=0, status="1H"), snap(47, hg=1, status="2H")]
+    no_ht_photo = [snap(45, hg=0, status="1H"), snap(47, hg=1, status="2H")]
     assert alerts.halftime_snapshot(no_ht_photo).home_goals == 0  # sem foto do intervalo: a última do 1º tempo
+    stopped = [snap(39, hg=0, status="1H"), snap(90, hg=2, status="FT")]
+    assert alerts.halftime_snapshot(stopped) is None  # a coleta parou aos 39': o intervalo não é conhecido
     race = [snap(20, hc=3, ac=4), snap(25, hc=4, ac=5), snap(30, hc=5, ac=5)]
     assert alerts.race_winner(race, 5) == "away"
     assert alerts.race_winner([snap(20, hc=4, ac=4), snap(25, hc=5, ac=5)], 5) == "both"

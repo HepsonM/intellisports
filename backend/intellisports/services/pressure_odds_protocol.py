@@ -116,7 +116,10 @@ def collect(db: Session, reg: ProtocolRegistration) -> dict[str, Any]:
     config = alerts.RuleConfig.model_validate(reg.protocol["rule"])
     matches = replay.finished_matches(db, as_utc(reg.registered_at), datetime.max.replace(tzinfo=UTC))
     new = [m for m in matches if m.id not in processed and m.league in reg.protocol["competitions"]]
+    now = datetime.now(UTC)
     for match in new:
+        if replay.awaiting_final(db, match, now):
+            continue  # gols depois da última foto ainda desconhecidos
         result = replay.ReplayResult()
         replay.replay_steps(db, config, match, replay.load_steps(db, match), result)
         for e in result.entries:

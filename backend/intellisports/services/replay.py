@@ -14,7 +14,7 @@ import hashlib
 import json
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -201,6 +201,23 @@ def replay_steps(db: Session, config: alerts.RuleConfig, match: Match, steps: li
                 "profit": profit,
             }
         )
+
+
+WAIT_FINAL = timedelta(days=7)
+
+
+def awaiting_final(db: Session, match: Match, now: datetime) -> bool:
+    """Coleta parada no meio do jogo, ainda sem a foto final (`live_feed.recover_finals` busca). Os estudos que
+    processam cada jogo uma vez só esperam até 7 dias por ela: sem isso, um gol não visto viraria "não houve gol"."""
+    if now - as_utc(match.kickoff_utc) >= WAIT_FINAL:
+        return False
+    last = db.scalar(
+        select(LiveSnapshot.status)
+        .where(LiveSnapshot.match_id == match.id, LiveSnapshot.source == SOURCE)
+        .order_by(LiveSnapshot.captured_at.desc())
+        .limit(1)
+    )
+    return last is not None and last not in api_football.FINISHED
 
 
 def finished_matches(db: Session, since: datetime, until: datetime, leagues: list[str] | None = None) -> list[Match]:

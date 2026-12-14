@@ -1051,3 +1051,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   **Regra 44** (versão de 1º tempo, pedida pelo usuário): 35–43', até 2 gols, CG 7+, APPM próprio 0,33+, mais um
   escanteio até o intervalo com odd 1,70+, mesmo critério; 2 disparos em 242 jogos (26 com preço). **N de
   tentativas: 111.**
+- **14/12/2026, foto final recuperada ao religar** (`docs/fase-9-observacao.md`, seção 57; pedido do usuário):
+  `live_feed.recover_finals` busca, ao ligar e a cada 15 min, a ficha final dos jogos dos últimos 7 dias sem foto final
+  (1 requisição para até 20 jogos). Com a coleta parada, "não saiu mais nada" não liquida, e os estudos que processam o
+  jogo uma vez só esperam a foto final. Regras dos estudos inalteradas. 683 testes no backend.

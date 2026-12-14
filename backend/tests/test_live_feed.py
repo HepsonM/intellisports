@@ -753,3 +753,81 @@ def test_lineup_of_every_game_without_odds_when_no_player_props(world):
         assert not any("/odds?fixture=" in c for c in api.calls)  # sem chutes de jogador: nenhuma foto de odds
         live_feed.poll_due(db, settings, KICKOFF - timedelta(minutes=4), api, sleep=lambda s: None)
         assert db.get(PrematchOdds, (epl_id, live_feed.CLOSE_SOURCE)) is None
+
+
+def test_recover_finals_fetches_only_missing_games_once(world):
+    """Coletor caído no meio do jogo: ao religar, busca a ficha final; jogo não encerrado na fonte não é gravado."""
+    from intellisports.services import replay
+
+    factory, settings, _, epl_id = world
+    api = FakeApi()
+    with factory() as db:
+        paid(db)
+        match = db.get(Match, epl_id)
+        match.api_football_id, match.status = 900, "finished"
+        db.add(
+            LiveSnapshot(
+                match_id=epl_id, captured_at=KICKOFF + timedelta(minutes=63), status="2H", minute=63,
+                home_goals=0, away_goals=0, stats={}, source="api_football",
+            )
+        )  # fmt: skip
+        db.commit()
+        later = KICKOFF + timedelta(hours=14)
+        paid(db, at=later)
+        # Ainda na janela normal do coletor (menos de 3 horas): não é com esta função.
+        assert live_feed.missing_finals(db, KICKOFF + timedelta(hours=2)) == []
+        assert replay.awaiting_final(db, match, later)
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "SUSP", 63, goals=(0, 0))]
+        assert live_feed.recover_finals(db, settings, later, api, sleep=lambda s: None) == 0
+        assert db.query(LiveSnapshot).count() == 1
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "FT", 90, goals=(2, 1))]
+        assert live_feed.recover_finals(db, settings, later + timedelta(minutes=5), api, sleep=lambda s: None) == 0
+        assert len(api.calls) == 1  # uma tentativa a cada 15 minutos
+        assert live_feed.recover_finals(db, settings, later + timedelta(minutes=15), api, sleep=lambda s: None) == 1
+        assert (match.home_goals, match.away_goals) == (2, 1)
+        assert not replay.awaiting_final(db, match, later)
+        assert live_feed.recover_finals(db, settings, later + timedelta(minutes=30), api, sleep=lambda s: None) == 0
+        assert len(api.calls) == 2  # já tem a foto final: nenhuma requisição
+
+
+def test_stalled_collection_does_not_settle_as_nothing_happened(world):
+    """Sem a foto final, "não saiu mais gol" não se sabe; com ela, o 1º tempo sai dos eventos."""
+    from intellisports.models import AlertEvent, LiveEvent
+    from intellisports.services import alerts
+
+    factory, _, _, epl_id = world
+    with factory() as db:
+        match = db.get(Match, epl_id)
+        match.status, match.home_goals, match.away_goals = "finished", 1, 0
+
+        def add(minute, status, goals, hours=0):
+            at = KICKOFF + timedelta(minutes=minute, hours=hours)
+            db.add(
+                LiveSnapshot(
+                    match_id=epl_id, captured_at=at, status=status, minute=minute, home_goals=goals, away_goals=0,
+                    stats={}, source="api_football",
+                )
+            )  # fmt: skip
+            db.flush()
+
+        def alert(market, line=None):
+            return AlertEvent(
+                rule_id=0, match_id=epl_id, at=KICKOFF + timedelta(minutes=35), minute=35, home_goals=0, away_goals=0,
+                message="", side="away", market=market, line=line, odd=2.0,
+            )  # fmt: skip
+
+        add(39, "1H", 0)
+        assert alerts.settle(db, alert("next_goal_side")) is None
+        assert alerts.settle(db, alert("goals_limit_ht", 0.5)) is None
+        add(90, "FT", 1, hours=14)
+        assert alerts.settle(db, alert("goals_limit_ht", 0.5)) is None  # falta o gol na lista de eventos
+        db.add(
+            LiveEvent(
+                match_id=epl_id, source="api_football", minute=43, side="home", type="Goal", detail="Normal Goal",
+                seen_at=KICKOFF + timedelta(hours=14),
+            )
+        )  # fmt: skip
+        db.flush()
+        assert alerts.settle(db, alert("goals_limit_ht", 0.5)) == 1.0
+        assert alerts.settle(db, alert("corners_limit_ht", 3.0)) is None  # escanteio não tem minuto: fica sem resultado
+        assert alerts.settle(db, alert("next_goal_side")) == -1.0

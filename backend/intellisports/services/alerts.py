@@ -997,14 +997,43 @@ def next_corner_side(snapshots: list[LiveSnapshot], at: datetime) -> str | None:
 
 
 def halftime_snapshot(snaps: list[LiveSnapshot]) -> LiveSnapshot | None:
-    """A foto do intervalo (ou a última do 1º tempo, se já começou o 2º); None se o 1º tempo não acabou."""
+    """A foto do intervalo (ou a última do 1º tempo, se já começou o 2º); None se o 1º tempo não acabou ou se a
+    coleta parou antes dos 45 minutos (a contagem do intervalo não é conhecida)."""
     half = next((s for s in snaps if s.status == "HT"), None)
     if half is not None:
         return half
     if any(s.status in ("2H", "FT", "AET", "PEN", "ET", "BT", "P") for s in snaps):
         first = [s for s in snaps if s.status == "1H"]
-        return first[-1] if first else None
+        return first[-1] if first and first[-1].minute >= 45 else None
     return None
+
+
+def _goals_at_halftime(db: Session, match: Match, snaps: list[LiveSnapshot]) -> int | None:
+    """Gols no intervalo: pela foto; se a coleta parou antes dos 45', pelos eventos, que só valem com a foto final."""
+    half = halftime_snapshot(snaps)
+    if half is not None:
+        return half.home_goals + half.away_goals
+    final = _final_of(snaps)
+    if final is None:
+        return None
+    minutes = list(
+        db.scalars(
+            select(LiveEvent.minute).where(
+                LiveEvent.match_id == match.id,
+                LiveEvent.source == "api_football",
+                LiveEvent.type == "Goal",
+                LiveEvent.detail != "Missed Penalty",
+            )
+        )
+    )
+    if len(minutes) != final.home_goals + final.away_goals:
+        return None  # lista de eventos incompleta
+    return sum(1 for minute in minutes if minute <= 45)
+
+
+def _stalled(snaps: list[LiveSnapshot]) -> bool:
+    """Coleta parada no meio do jogo e ainda sem a foto final: "não saiu mais nada" não se sabe."""
+    return bool(snaps) and _final_of(snaps) is None
 
 
 def race_winner(snaps: list[LiveSnapshot], n: int) -> str | None:
@@ -1050,26 +1079,26 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
         goals = _goals_after(db, alert)
         if goals:
             return alert.odd - 1.0 if goals[0].side == alert.side else -1.0
-        return -1.0 if finished else None
+        return -1.0 if finished and not _stalled(_corner_snapshots(db, alert.match_id)) else None
     if alert.market == "over_main" and finished and alert.line is not None:
         if match.home_goals is None or match.away_goals is None:
             return None
         return settlement.profit("ou", alert.line, "over", alert.odd, match.home_goals, match.away_goals)
     if alert.market == "next_corner_side":
-        first = next_corner_side(_corner_snapshots(db, alert.match_id), as_utc(alert.at))
+        snaps = _corner_snapshots(db, alert.match_id)
+        first = next_corner_side(snaps, as_utc(alert.at))
         if first == "both":
             return 0.0  # dois escanteios entre duas fotos: não dá para saber a ordem, conta como devolvida
         if first is not None:
             return alert.odd - 1.0 if first == alert.side else -1.0
-        return 0.0 if finished else None  # sem mais escanteios: a casa devolve a aposta
+        return 0.0 if finished and not _stalled(snaps) else None  # sem mais escanteios: a casa devolve a aposta
     if alert.market in ("goals_limit_ht", "corners_limit_ht") and alert.line is not None:
         snaps = _corner_snapshots(db, alert.match_id)
-        half = halftime_snapshot(snaps)
-        if half is None:
-            return None
         if alert.market == "corners_limit_ht":
-            return _ladder_over_profit(alert.line, alert.odd, _count(half, ("corners",)))
-        return settlement.profit("ou", alert.line, "over", alert.odd, half.home_goals + half.away_goals, 0)
+            half = halftime_snapshot(snaps)
+            return None if half is None else _ladder_over_profit(alert.line, alert.odd, _count(half, ("corners",)))
+        goals_ht = _goals_at_halftime(db, match, snaps)
+        return None if goals_ht is None else settlement.profit("ou", alert.line, "over", alert.odd, goals_ht, 0)
     if alert.market == "corners_asian_ht" and alert.line is not None:
         # Linha asiática (inteira): exatamente a linha no intervalo devolve; mais que ela ganha.
         half = halftime_snapshot(_corner_snapshots(db, alert.match_id))
@@ -1092,12 +1121,13 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
                 return _ladder_over_profit(alert.line, alert.odd, total)
         return settlement.profit("ou", alert.line, "over", alert.odd, total, 0)
     if alert.market == "corner_race" and alert.line is not None:
-        winner = race_winner(_corner_snapshots(db, alert.match_id), int(alert.line))
+        snaps = _corner_snapshots(db, alert.match_id)
+        winner = race_winner(snaps, int(alert.line))
         if winner == "both":
             return 0.0  # os dois chegaram entre duas fotos: sem como saber quem foi primeiro, conta como devolvida
         if winner is not None:
             return alert.odd - 1.0 if winner == alert.side else -1.0
-        return -1.0 if finished else None
+        return -1.0 if finished and not _stalled(snaps) else None
     if alert.market == "cards_over_main" and finished and alert.line is not None:
         snaps = _corner_snapshots(db, alert.match_id)
         final = _final_of(snaps)
@@ -1284,6 +1314,8 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
                     45, as_utc(half.captured_at), f"Intervalo com {_br(alert.line)} escanteios: devolvida."
                 )
             return Resolution(45, as_utc(half.captured_at), f"Intervalo sem mais {label}s.")
+        if label == "gol" and (goals_ht := _goals_at_halftime(db, match, snaps)) is not None:
+            return Resolution(45, end_at, f"Intervalo com {goals_ht} gol(s), pelos eventos (a coleta parou antes).")
         return None
     if alert.market == "corner_race" and alert.line is not None:
         n = int(alert.line)
