@@ -1510,3 +1510,20 @@ método dele.
   foram reatribuídos e conferidos contra a fonte, antes de qualquer decisão. O Erzurumspor (dois cadastros) ficou só com o atual.
 - **Cuidado na leitura:** com tantas ligas, alguma vai parecer ótima por sorte. O julgamento é do conjunto; escolher uma
   liga depois de ver o resultado é um teste novo (soma no N). **N de tentativas: 111** (inalterado).
+
+## 59. Método do usuário: avaliação das 100 entradas (16/12/2026)
+
+Critério registrado em 12/12: lucro médio > 0 (teste t unilateral, p < 0,05) e acerto acima da chance da casa sem margem.
+
+| Medida | Resultado |
+|---|---|
+| Acertos | 57 de 100 (a casa previa 49,8) |
+| Lucro | +8,54 u (+8,5% por entrada) |
+| p do lucro | 0,19 (exigido < 0,05) |
+| CLV médio | +0,2% (98 entradas com fechamento) |
+
+**Não aprovado:** a parte do acerto passou, a do lucro não. As 100 entradas saíram de só 37 jogos, e entradas do mesmo
+jogo não são independentes. O lucro veio de um dia (13/12: +10,29 u); sem ele, o saldo seria −1,75 u.
+
+Por mercado (descritivo): cartões +4,04 u, gols +3,73 u, escanteios +0,82 u, chutes no gol −0,05 u. Escolher agora só os
+mercados no verde seria escolher depois de ver o resultado: exige pré-registro novo e soma no N.

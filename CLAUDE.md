@@ -1060,3 +1060,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   laboratório e o treino dos modelos seguem nas competições de origem (`leagues.STUDY_LEAGUES`, `lines.TRAIN_LEAGUES`).
   Histórico criado pela API-Football (`scripts/import_new_leagues.py`). Código diferente na fonte = outro clube. **N de
   tentativas: 111** (inalterado). 689 testes no backend.
+- **16/12/2026, método do usuário avaliado com 100 entradas: não aprovado** (`docs/fase-9-observacao.md`, seção 59): 57
+  acertos contra 49,8 previstos pela casa sem margem, +8,54 u, lucro médio +8,5% por entrada, p = 0,19 (exigido < 0,05).
+  Positivo, mas compatível com sorte. Resultado congelado nas 100 primeiras liquidadas (98 das 11 competições de origem,
+  2 da Grécia); o método segue no Diário só como descrição. **N de tentativas: 111** (inalterado).
