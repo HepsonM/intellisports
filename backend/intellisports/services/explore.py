@@ -26,6 +26,7 @@ from intellisports.services.credentials import MissingCredentialError, load_secr
 from intellisports.services.http import HttpResponse, get_json
 from intellisports.services.leagues import (
     ALL_LEAGUES,
+    API_SEASON_SHIFT,
     CURRENT_BRAZIL_SEASON,
     CURRENT_EUROPE_SEASON,
     LEAGUES,
@@ -38,7 +39,13 @@ from intellisports.services.team_matching import normalize_name
 COMPETITIONS: dict[str, League] = {**LEAGUES, **LIVE_ONLY_LEAGUES}
 # Ordem do menu: as 5 ligas, as copas europeias, as do Brasil e a Championship.
 ORDER = ("EPL", "LA_LIGA", "SERIE_A", "BUNDESLIGA", "BRASILEIRAO", "UCL", "UEL", "LIBERTADORES",
-         "COPA_DO_BRASIL", "BRASILEIRAO_B", "CHAMPIONSHIP")  # fmt: skip
+         "COPA_DO_BRASIL", "BRASILEIRAO_B", "CHAMPIONSHIP",
+         # Ampliação de 15/12/2026
+         "LIGUE_1", "PRIMEIRA_LIGA", "EREDIVISIE", "SUPER_LIG", "BELGIUM_PRO", "SCOTLAND_PREM", "GREECE_SL",
+         "AUSTRIA_BL", "SWISS_SL", "DENMARK_SL", "POLAND_EKS", "SAUDI_PL", "JAPAN_J1", "AUSTRALIA_AL", "LIGA_MX", "MLS",
+         "ARGENTINA_LP", "COLOMBIA_A", "PERU_L1", "CHILE_PD", "SERIE_B", "SEGUNDA", "BUNDESLIGA_2", "LIGUE_2",
+         "LEAGUE_ONE", "LEAGUE_TWO", "UECL", "SUDAMERICANA", "LEAGUE_CUP", "FA_CUP", "COPPA_ITALIA", "COPA_DEL_REY",
+         "DFB_POKAL", "TACA_PORTUGAL")  # fmt: skip
 
 TTL = {
     "standings": timedelta(hours=3),
@@ -55,7 +62,8 @@ class ExploreError(Exception):
 
 
 def api_season(league: League) -> int:
-    return CURRENT_EUROPE_SEASON if league.calendar == "europe" else CURRENT_BRAZIL_SEASON
+    year = CURRENT_EUROPE_SEASON if league.calendar == "europe" else CURRENT_BRAZIL_SEASON
+    return year + API_SEASON_SHIFT.get(league.id, 0)
 
 
 def db_season(league: League) -> str:

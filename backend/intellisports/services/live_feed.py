@@ -35,7 +35,7 @@ from datetime import UTC, datetime, timedelta
 from statistics import mean
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -56,7 +56,15 @@ from intellisports.services import alerts, api_football, live, notifications, od
 from intellisports.services.connections import API_FOOTBALL
 from intellisports.services.credentials import MissingCredentialError, load_secret
 from intellisports.services.http import HttpResponse, get_json
-from intellisports.services.leagues import LEAGUES, LIVE_ONLY_LEAGUES, League, europe_season_label
+from intellisports.services.leagues import (
+    API_SEASON_SHIFT,
+    API_STATS_LEAGUES,
+    LEAGUES,
+    LIVE_ONLY_LEAGUES,
+    STUDY_LEAGUES,
+    League,
+    europe_season_label,
+)
 from intellisports.services.team_matching import normalize_name
 
 logger = logging.getLogger("intellisports.live_feed")
@@ -75,6 +83,7 @@ EARLY_SOURCE = "api_football_early"
 EARLY_HORIZON = timedelta(hours=48)
 EARLY_REFRESH = timedelta(hours=3)
 EARLY_MAX_PER_RUN = 150
+EARLY_MAX_WHILE_LIVE = 15  # com jogo rolando: ~30 s por rodada (a cada 15 min), para não abrir buraco nas fotos
 EARLY_QUOTA_FLOOR = 2500  # a mesma reserva do ao vivo usada no importador do histórico
 ODDS_RETRY_WITHIN = timedelta(minutes=15)  # sem odds na primeira tentativa: mais uma, nos 15 minutos finais
 ODDS_PER_TICK = 5
@@ -84,7 +93,13 @@ TEAM_MATCH_MIN = 0.8
 TEAM_MATCH_MARGIN = 0.1
 # Países onde procurar o par de um time de copa: os das 5 ligas e os das ligas só de pesquisa (sem isso, Benfica ou
 # Beşiktaş viravam um time "World" duplicado).
-DOMESTIC_POOLS = ("England", "Italy", "Spain", "Germany", "Brazil", "France", "Netherlands", "Portugal", "Turkey")
+# Cada continente no seu grupo: sem isso, o "Barcelona SC" do Equador se parecia com o Barcelona.
+EUROPE_POOLS = (
+    "England", "Italy", "Spain", "Germany", "France", "Netherlands", "Portugal", "Turkey", "Scotland", "Belgium",
+    "Greece", "Austria", "Switzerland", "Denmark", "Poland",
+)  # fmt: skip
+SOUTH_AMERICA_POOLS = ("Brazil", "Argentina", "Colombia", "Peru", "Chile")
+CUP_POOLS = {"LIBERTADORES": SOUTH_AMERICA_POOLS, "SUDAMERICANA": SOUTH_AMERICA_POOLS}
 FEED_JOB = "live_feed"
 FEED_LEAGUES: dict[str, League] = {**LEAGUES, **LIVE_ONLY_LEAGUES}
 CODE_BY_API_ID = {api_id: code for code, api_id in api_football.FEED_LEAGUE_IDS.items()}
@@ -119,9 +134,14 @@ def enabled(db: Session, now: datetime) -> bool | None:
 # --- Agenda --------------------------------------------------------------------------------------------------------
 
 
-def season_label(league: League, state: api_football.FixtureState) -> str:
-    year = state.season or state.kickoff_utc.year
+def season_name(league: League, api_year: int) -> str:
+    """Temporada no banco a partir da temporada da API-Football."""
+    year = api_year - API_SEASON_SHIFT.get(league.id, 0)
     return europe_season_label(year) if league.calendar == "europe" else str(year)
+
+
+def season_label(league: League, state: api_football.FixtureState) -> str:
+    return season_name(league, state.season or state.kickoff_utc.year)
 
 
 def match_status(code: str) -> str:
@@ -149,16 +169,27 @@ def resolve_team(db: Session, league: League, name: str, api_id: int = 0) -> int
     if api_id:
         by_code = db.scalars(select(Team).where(Team.api_football_id == api_id)).first()
         if by_code is not None:
+            if by_code.country == "World" and league.country != "World":  # visto antes só em copa: ganha o país
+                same = db.scalar(select(Team.id).where(Team.country == league.country, Team.name == by_code.name))
+                if same is None:
+                    by_code.country = league.country
             return by_code.id
     aliases = list(db.scalars(select(TeamAlias).where(TeamAlias.source == SOURCE, TeamAlias.alias == name)))
+    if api_id:  # apelido de um clube que tem outro código na fonte não vale
+        codes = {a.id: db.scalar(select(Team.api_football_id).where(Team.id == a.team_id)) for a in aliases}
+        aliases = [a for a in aliases if codes[a.id] in (None, api_id)]
     if aliases:
         same_country = [a for a in aliases if a.country == league.country]
         return (same_country or aliases)[0].team_id
-    countries = DOMESTIC_POOLS if league.country == "World" else (league.country,)
+    countries = CUP_POOLS.get(league.id, EUROPE_POOLS) if league.country == "World" else (league.country,)
     # Cada time concorre com o nome do banco e com os apelidos de todas as fontes (o football-data.org usa o nome
     # oficial, "Manchester United FC", que se parece mais com o da API-Football do que o "Man United" dos CSVs).
     labels: dict[int, set[str]] = {}
     for known in db.scalars(select(Team).where(Team.country.in_(countries))):
+        # Outro código na mesma fonte = outro clube, por mais parecido que seja o nome (Gimnasia de La Plata e de
+        # Mendoza; erro visto na importação de 15/12/2026).
+        if api_id and known.api_football_id is not None and known.api_football_id != api_id:
+            continue
         labels.setdefault(known.id, set()).add(known.name)
     for alias in db.scalars(select(TeamAlias).where(TeamAlias.team_id.in_(list(labels)))):
         labels[alias.team_id].add(alias.alias)
@@ -173,6 +204,9 @@ def resolve_team(db: Session, league: League, name: str, api_id: int = 0) -> int
             return scored[0][1]
     country = "World" if league.country == "World" else league.country
     team = db.scalar(select(Team).where(Team.country == country, Team.name == name))
+    if team is not None and api_id and team.api_football_id not in (None, api_id):  # homônimo: o código distingue
+        name = f"{name[:88]} ({api_id})"
+        team = None
     if team is None:
         team = Team(country=country, name=name[:100], api_football_id=api_id or None)
         db.add(team)
@@ -199,7 +233,7 @@ def _link_calendar(db: Session, code: str, state: api_football.FixtureState) -> 
     return True
 
 
-def _create_live_only(db: Session, code: str, state: api_football.FixtureState) -> Match:
+def create_live_only(db: Session, code: str, state: api_football.FixtureState) -> Match:
     league = LIVE_ONLY_LEAGUES[code]
     home_id = resolve_team(db, league, state.home, state.home_id)
     away_id = resolve_team(db, league, state.away, state.away_id)
@@ -252,7 +286,10 @@ def upsert_fixture(db: Session, code: str, state: api_football.FixtureState) -> 
 
 # Copas com final em jogo único, em campo neutro (Libertadores desde 2019; Champions e Liga Europa). A Copa do Brasil
 # decide em dois jogos, cada um no campo de um time.
-SINGLE_MATCH_FINALS = {"LIBERTADORES", "UCL", "UEL"}
+SINGLE_MATCH_FINALS = {
+    "LIBERTADORES", "UCL", "UEL", "UECL", "SUDAMERICANA", "LEAGUE_CUP", "FA_CUP", "COPPA_ITALIA", "COPA_DEL_REY",
+    "DFB_POKAL", "TACA_PORTUGAL",
+}  # fmt: skip
 
 
 def is_neutral(code: str, round_name: str) -> bool:
@@ -269,7 +306,7 @@ def _upsert_fixture(db: Session, code: str, state: api_football.FixtureState) ->
         return "known"
     if code in LEAGUES:
         return "linked" if _link_calendar(db, code, state) else "unlinked"
-    _create_live_only(db, code, state)
+    create_live_only(db, code, state)
     return "created"
 
 
@@ -510,6 +547,15 @@ def _odds_due(db: Session, match: Match, now: datetime) -> bool:
     )
 
 
+def early_refresh(match: Match, now: datetime) -> timedelta:
+    """De quanto em quanto tempo renovar a foto antecipada. Nas competições dos estudos, sempre 3 h; nas novas, menos
+    vezes enquanto o jogo está longe (economia de cota) e as mesmas 3 h nas últimas 8 h."""
+    left = as_utc(match.kickoff_utc) - now
+    if match.league in STUDY_LEAGUES or left <= timedelta(hours=8):
+        return EARLY_REFRESH
+    return timedelta(hours=12) if left > timedelta(hours=24) else timedelta(hours=6)
+
+
 def run_early_odds(
     db: Session,
     settings: Settings,
@@ -537,9 +583,9 @@ def run_early_odds(
     due = []
     for match in candidates:
         row = db.get(PrematchOdds, (match.id, EARLY_SOURCE))
-        if row is None or as_utc(row.captured_at) <= now - EARLY_REFRESH + timedelta(minutes=10):
+        if row is None or as_utc(row.captured_at) <= now - early_refresh(match, now) + timedelta(minutes=10):
             due.append(match)
-    due = due[:EARLY_MAX_PER_RUN]
+    due = due[: EARLY_MAX_WHILE_LIVE if window_matches(db, now) else EARLY_MAX_PER_RUN]
     asked = priced = 0
     for match in due:
         left = api_football.quota_left(db, now)
@@ -597,6 +643,8 @@ def parse_starting_xi(item: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _has_player_props(db: Session, match: Match) -> bool:
+    if match.league not in STUDY_LEAGUES:  # só o estudo dos chutes do jogador usa, e ele fica nas 11 competições
+        return False
     row = db.get(PrematchOdds, (match.id, EARLY_SOURCE))
     return bool(((row.prices or {}).get("player_shots_books") or {}).get("bet365")) if row is not None else False
 
@@ -882,6 +930,12 @@ def missing_finals(db: Session, now: datetime) -> list[Match]:
                 Match.status.not_in(("postponed", "cancelled")),
                 Match.kickoff_utc >= now - RECOVER_LOOKBACK,
                 Match.kickoff_utc < now - WINDOW_AFTER,
+                # jogos criados pelo histórico já vêm com as estatísticas finais: não precisam de foto
+                or_(
+                    Match.league.in_(STUDY_LEAGUES),
+                    Match.league.not_in(API_STATS_LEAGUES),
+                    Match.home_corners.is_(None),
+                ),
             )
             .order_by(Match.kickoff_utc, Match.id)
         )

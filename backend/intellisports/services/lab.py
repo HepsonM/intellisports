@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from intellisports.evaluation import stats
 from intellisports.models import AlertRule, LabCycle, LiveOdds, Match, as_utc
 from intellisports.services import alerts, notifications, replay
+from intellisports.services.leagues import STUDY_LEAGUES
 
 PROTOCOL: dict[str, Any] = {
     "version": 1,
@@ -96,6 +97,7 @@ def games_with_live_odds(db: Session, until: datetime) -> int:
             db.scalars(
                 select(Match.id).where(
                     Match.id.in_(with_odds),
+                    Match.league.in_(STUDY_LEAGUES),
                     Match.status == "finished",
                     Match.kickoff_utc >= LAB_DATA_START,
                     Match.kickoff_utc < until,
@@ -150,7 +152,7 @@ def start_cycle(db: Session, user_id: uuid.UUID, now: datetime) -> LabCycle | No
     for _, config in configs:
         if replay.config_hash(config) not in registered and replay.record_exploration(db, user_id, config, now):
             new_trials += 1
-    results = replay.replay_many(db, [c for _, c in configs], LAB_DATA_START, now)
+    results = replay.replay_many(db, [c for _, c in configs], LAB_DATA_START, now, list(STUDY_LEAGUES))
     ranked: list[dict[str, Any]] = []
     for (rule, config), result in zip(configs, results, strict=True):
         if result.settled < PROTOCOL["min_training_entries"]:
@@ -203,7 +205,7 @@ def validate_cycle(db: Session, cycle: LabCycle, now: datetime) -> dict[str, Any
     """Mede os candidatos congelados só nos jogos depois do início do ciclo; decide quando acaba a validação."""
     start = as_utc(cycle.created_at)
     configs = [alerts.RuleConfig.model_validate(c["config"]) for c in cycle.candidates]
-    results = replay.replay_many(db, configs, start, now)
+    results = replay.replay_many(db, configs, start, now, list(STUDY_LEAGUES))
     alpha = float(cycle.protocol["alpha"]) / max(1, len(configs))
     deadline = start + timedelta(weeks=int(cycle.protocol["validation_weeks"]))
     target = int(cycle.protocol["validation_entries"])

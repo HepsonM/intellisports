@@ -32,7 +32,8 @@ from sqlalchemy.orm import Session
 
 from intellisports.forecasting import live_goals
 from intellisports.models import LiveEvent, LiveSnapshot, ProtocolRegistration, User, as_utc
-from intellisports.services import api_football, live, live_model, notifications, pressure, replay
+from intellisports.services import live, live_model, notifications, pressure, replay
+from intellisports.services.leagues import STUDY_LEAGUES
 from intellisports.services.observation import ObservationError, protocol_hash
 
 PROTOCOL_KEY = "goal_signal_next10_v1"  # gitleaks:allow (identificador do protocolo, não é segredo)
@@ -83,7 +84,7 @@ def protocol() -> dict[str, Any]:
         "stop_rule": f"Resultado só com {TEST_GAMES} jogos de teste. Sem isso até {DEADLINE.date().isoformat()}, "
         "inconclusivo.",
         "pressure_weights": pressure.PRESSURE_WEIGHTS,
-        "competitions": sorted(api_football.FEED_LEAGUE_IDS),
+        "competitions": sorted(STUDY_LEAGUES),
         "deadline": DEADLINE.date().isoformat(),
         "note": "Mesmo índice de pressão e mesmos jogos da pressão v2: não são provas independentes.",
     }

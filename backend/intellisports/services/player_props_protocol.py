@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from intellisports.forecasting.player_props import pair_substitutions
 from intellisports.models import Match, PlayerMatchStat, PrematchOdds, ProtocolRegistration, User, as_utc
 from intellisports.services import notifications
+from intellisports.services.leagues import STUDY_LEAGUES
 from intellisports.services.line_value_protocol import evaluate
 from intellisports.services.observation import ObservationError, protocol_hash
 
@@ -263,6 +264,7 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
             PrematchOdds.source == DECISION_SOURCE,
             PrematchOdds.captured_at >= reg.registered_at,
             Match.status == "scheduled",
+            Match.league.in_(STUDY_LEAGUES),
             Match.kickoff_utc > now,
         )
     ).all()

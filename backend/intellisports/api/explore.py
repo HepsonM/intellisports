@@ -469,7 +469,7 @@ def _check_code(code: str) -> None:
 
 @router.get("/leagues")
 def leagues_overview(db: DbDep, _: UserDep) -> list[dict[str, Any]]:
-    """As 11 competições, com jogos no banco, ao vivo, próximo jogo e se estão ativas (ou o motivo de não estarem)."""
+    """Competições acompanhadas: jogos no banco, ao vivo, próximo jogo e se estão ativas (ou por que não)."""
     from intellisports.services import league_board
 
     return league_board.overview(db, explore.now_utc())

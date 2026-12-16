@@ -1055,3 +1055,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   `live_feed.recover_finals` busca, ao ligar e a cada 15 min, a ficha final dos jogos dos últimos 7 dias sem foto final
   (1 requisição para até 20 jogos). Com a coleta parada, "não saiu mais nada" não liquida, e os estudos que processam o
   jogo uma vez só esperam a foto final. Regras dos estudos inalteradas. 683 testes no backend.
+- **16/12/2026, de 11 para 45 competições** (`docs/fase-9-observacao.md`, seção 58; pedido do usuário): 26 ligas e 8 copas
+  novas no ao vivo, no método do usuário, no diário, nas múltiplas e nas regras ao vivo. Os estudos registrados, o
+  laboratório e o treino dos modelos seguem nas competições de origem (`leagues.STUDY_LEAGUES`, `lines.TRAIN_LEAGUES`).
+  Histórico criado pela API-Football (`scripts/import_new_leagues.py`). Código diferente na fonte = outro clube. **N de
+  tentativas: 111** (inalterado). 689 testes no backend.

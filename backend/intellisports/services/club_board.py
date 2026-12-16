@@ -20,9 +20,10 @@ from intellisports.models import Match, PlayerMatchStat, Team, as_utc
 from intellisports.services import league_board
 from intellisports.services.explore import COMPETITIONS, ORDER, db_season, recent_games
 from intellisports.services.games import COUNTRY_PT
+from intellisports.services.leagues import CUPS as LEAGUE_CUPS
 
-DOMESTIC = ("EPL", "LA_LIGA", "SERIE_A", "BUNDESLIGA", "BRASILEIRAO", "CHAMPIONSHIP", "BRASILEIRAO_B")
-CUPS = tuple(c for c in ORDER if c not in DOMESTIC)
+DOMESTIC = tuple(c for c in ORDER if c not in LEAGUE_CUPS)
+CUPS = tuple(c for c in ORDER if c in LEAGUE_CUPS)
 SEASON_WINDOW = timedelta(days=330)
 
 

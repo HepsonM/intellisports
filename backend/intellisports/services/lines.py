@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session, aliased
 from intellisports.forecasting import counts, team_counts
 from intellisports.models import LineProjection, Match, OddsQuote, PrematchOdds, Team, as_utc
 from intellisports.services import odds_math
-from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES
+from intellisports.services.leagues import ALL_LEAGUES, LIVE_ONLY_LEAGUES, STUDY_LEAGUES
 
 HORIZON = timedelta(days=7)
 VALUE_EDGE = 0.05  # a mesma folga mínima dos sinais (regra 6): abaixo disso, "sem valor"
@@ -289,6 +289,11 @@ def load_games(db: Session, market: Market, matches: list[Any] | None = None) ->
     return out
 
 
+# Os pesos dos modelos saem só das ligas de antes da ampliação de 15/12/2026: os estudos registrados usam estes
+# modelos. As ligas novas ganham projeção com a média e os times delas, mas não mudam os pesos.
+TRAIN_LEAGUES = frozenset(ALL_LEAGUES) | frozenset(STUDY_LEAGUES)
+
+
 def dispersion(y: np.ndarray, mu: np.ndarray) -> float:
     """α da binomial negativa pelo método dos momentos (variância = μ + α μ²); 0 = Poisson."""
     return max(0.0, float(np.mean((y - mu) ** 2 - mu) / np.mean(mu**2)))
@@ -328,7 +333,7 @@ def project(db: Session, now: datetime) -> str:
             for m in upcoming
         ]
         rows = counts.build_rows([*load_games(db, market, history), *pending], market.aux, market.referee)
-        train = [r for r in rows if not r.game.pending]
+        train = [r for r in rows if not r.game.pending and r.game.league in TRAIN_LEAGUES]
         if len(train) < 10:
             parts.append(f"{market.unit}: 0 (histórico insuficiente)")
             continue
@@ -438,6 +443,8 @@ def _project_teams(
         for row in team_counts.iter_rows([*load_games(db, base, history), *pending], feats, uses_referee):
             if row.game.pending:
                 future.append(row)
+                continue
+            if row.game.league not in TRAIN_LEAGUES:
                 continue
             train_x[row.side].extend(row.x[f] for f in names)
             train_y[row.side].append(row.target)

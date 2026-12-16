@@ -18,9 +18,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from intellisports.models import Match, PlayerMatchStat, as_utc
+from intellisports.services.leagues import API_STATS_LEAGUES
 
 RAW_DIR = Path(__file__).resolve().parents[2] / "data" / "raw" / "api_football"
 RECENT_DAYS = 3
+STATS_DAYS = 7  # ligas sem CSV: o prazo da recuperação das fotos finais
 IDS_PER_CALL = 20
 
 # campo da tabela → (bloco, chave) no registro da fonte
@@ -143,8 +145,26 @@ def missing_recent(db: Session, now: datetime, days: int = RECENT_DAYS) -> list[
     )
 
 
+def missing_stats(db: Session, now: datetime, days: int = STATS_DAYS) -> list[Match]:
+    """Jogos das ligas sem CSV ainda sem escanteios no banco: as estatísticas vêm na mesma consulta dos jogadores."""
+    return list(
+        db.scalars(
+            select(Match).where(
+                Match.league.in_(API_STATS_LEAGUES),
+                Match.status == "finished",
+                Match.api_football_id.is_not(None),
+                Match.home_corners.is_(None),
+                Match.kickoff_utc >= now - timedelta(days=days),
+                Match.kickoff_utc <= now - timedelta(hours=3),
+            )
+        )
+    )
+
+
 def fetch(db: Session, api: Any, matches: list[Match]) -> tuple[int, int]:
     """Busca na API (20 jogos por requisição, pelo cache) os jogos sem números de jogador: (jogos, jogadores)."""
+    from intellisports.services import api_football_history as history  # tardia: como em `run`
+
     by_fixture = {m.api_football_id: m for m in matches if m.api_football_id}
     ids = sorted(by_fixture)
     games = players = 0
@@ -152,6 +172,8 @@ def fetch(db: Session, api: Any, matches: list[Match]) -> tuple[int, int]:
         for item in api.get(f"/fixtures?ids={'-'.join(str(i) for i in ids[start : start + IDS_PER_CALL])}"):
             match = by_fixture.get(int((item.get("fixture") or {}).get("id") or 0))
             if match is not None:
+                if match.league in API_STATS_LEAGUES:
+                    history.fill_result(match, item)
                 n = save_item(db, match, item)
                 games, players = games + (1 if n else 0), players + n
         db.commit()
@@ -164,7 +186,7 @@ def run(db: Session, settings: Any, now: datetime) -> str:
     from intellisports.services.connections import API_FOOTBALL
     from intellisports.services.credentials import load_secret
 
-    todo = missing_recent(db, now)
+    todo = list({m.id: m for m in [*missing_recent(db, now), *missing_stats(db, now)]}.values())
     if not todo:
         return "nada a buscar"
     api = history.CachedApi(db, load_secret(db, settings, API_FOOTBALL), RAW_DIR)

@@ -58,6 +58,7 @@ from intellisports.services import (
 from intellisports.services import pressure as pressure_index
 from intellisports.services.connections import API_FOOTBALL
 from intellisports.services.credentials import MissingCredentialError, load_secret
+from intellisports.services.leagues import STUDY_LEAGUES
 
 MIN_DAYS = 91  # 3 meses, como o plano pede
 PRESSURE_DEADLINE = datetime(2027, 5, 31, tzinfo=UTC)  # fim das temporadas europeias
@@ -137,7 +138,7 @@ PRESSURE_V2: dict[str, Any] = {
         "Quando um time tem 10+ pontos de pressão a mais que o outro (fotos até 2 min antes do gol), ele marca o "
         "próximo gol mais vezes do que o modelo ao vivo (força pelas odds pré-jogo e expulsões) previa."
     ),
-    "competitions": sorted(api_football.FEED_LEAGUE_IDS),
+    "competitions": sorted(STUDY_LEAGUES),
     "sample": (
         "Gols de todos os jogos encerrados coletados pela API-Football Pro nas 11 competições, com apito a partir do "
         "registro e odds pré-jogo (Pinnacle ou média das casas) para a força dos times; jogos sem odds ficam de fora "

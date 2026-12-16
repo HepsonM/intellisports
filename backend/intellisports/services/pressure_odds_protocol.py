@@ -25,7 +25,8 @@ from sqlalchemy.orm import Session
 
 from intellisports.evaluation import stats
 from intellisports.models import ProtocolRegistration, User, as_utc
-from intellisports.services import alerts, api_football, notifications, pressure, replay
+from intellisports.services import alerts, notifications, pressure, replay
+from intellisports.services.leagues import STUDY_LEAGUES
 from intellisports.services.observation import ObservationError, protocol_hash
 
 PROTOCOL_KEY = "pressure_vs_live_odds_v1"  # gitleaks:allow (identificador do protocolo, não é segredo)
@@ -57,7 +58,7 @@ PROTOCOL: dict[str, Any] = {
         "Próximo gol do time que pressiona, à odd ao vivo do minuto (API-Football; provavelmente a bet365). Sem preço "
         "(travada ou foto velha), a regra não dispara e espera o minuto seguinte."
     ),
-    "competitions": sorted(api_football.FEED_LEAGUE_IDS),
+    "competitions": sorted(STUDY_LEAGUES),
     "sample": (
         f"As primeiras {TARGET_ENTRIES} entradas com odd e resultado, em ordem de horário do apito, nos jogos "
         "encerrados das 11 competições com apito depois do registro; uma entrada por jogo, no máximo."

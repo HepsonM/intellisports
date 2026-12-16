@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from intellisports.evaluation import settlement, stats
 from intellisports.models import LineProjection, LiveSnapshot, Match, PrematchOdds, ProtocolRegistration, User, as_utc
 from intellisports.services import alerts, lines, notifications
+from intellisports.services.leagues import STUDY_LEAGUES
 from intellisports.services.observation import ObservationError, protocol_hash
 
 PROTOCOL_KEY = "line_value_cards_v1"  # gitleaks:allow (identificador do protocolo, não é segredo)
@@ -271,6 +272,7 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
     soon = db.scalars(
         select(Match).where(
             Match.status == "scheduled",
+            Match.league.in_(STUDY_LEAGUES),
             Match.kickoff_utc > max(now, as_utc(reg.registered_at)),
             Match.kickoff_utc <= now + FREEZE_BEFORE,
         )

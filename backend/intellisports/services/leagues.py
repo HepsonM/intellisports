@@ -59,8 +59,49 @@ LIVE_ONLY_LEAGUES: dict[str, League] = {
         League("COPA_DO_BRASIL", "Copa do Brasil", "Brazil", "", "", "", "year"),
         League("LIBERTADORES", "Libertadores", "World", "", "", "", "year"),
         League("BRASILEIRAO_B", "Série B", "Brazil", "", "", "", "year"),
+        # Ampliação de 15/12/2026 (pedido do usuário): as ligas de pesquisa entram no ao vivo com o mesmo código...
+        *(league for league in RESEARCH_LEAGUES.values() if league.id != "CHAMPIONSHIP"),
+        # ...mais ligas sem histórico no football-data (importadas da API-Football)...
+        League("SCOTLAND_PREM", "Premiership (Escócia)", "Scotland", "", "", "", "europe"),
+        League("BELGIUM_PRO", "Pro League (Bélgica)", "Belgium", "", "", "", "europe"),
+        League("GREECE_SL", "Super League (Grécia)", "Greece", "", "", "", "europe"),
+        League("AUSTRIA_BL", "Bundesliga (Áustria)", "Austria", "", "", "", "europe"),
+        League("SWISS_SL", "Super League (Suíça)", "Switzerland", "", "", "", "europe"),
+        League("DENMARK_SL", "Superliga (Dinamarca)", "Denmark", "", "", "", "europe"),
+        League("POLAND_EKS", "Ekstraklasa (Polônia)", "Poland", "", "", "", "europe"),
+        League("SAUDI_PL", "Pro League (Arábia Saudita)", "Saudi-Arabia", "", "", "", "europe"),
+        League("JAPAN_J1", "J1 League (Japão)", "Japan", "", "", "", "europe"),
+        League("AUSTRALIA_AL", "A-League (Austrália)", "Australia", "", "", "", "europe"),
+        League("LIGA_MX", "Liga MX (México)", "Mexico", "", "", "", "europe"),
+        League("MLS", "MLS (Estados Unidos)", "USA", "", "", "", "year"),
+        League("ARGENTINA_LP", "Liga Profesional (Argentina)", "Argentina", "", "", "", "year"),
+        League("COLOMBIA_A", "Primera A (Colômbia)", "Colombia", "", "", "", "year"),
+        League("PERU_L1", "Liga 1 (Peru)", "Peru", "", "", "", "year"),
+        League("CHILE_PD", "Primera División (Chile)", "Chile", "", "", "", "year"),
+        # ...e copas.
+        League("LEAGUE_CUP", "Copa da Liga Inglesa", "England", "", "", "", "europe"),
+        League("FA_CUP", "Copa da Inglaterra", "England", "", "", "", "europe"),
+        League("COPPA_ITALIA", "Copa da Itália", "Italy", "", "", "", "europe"),
+        League("COPA_DEL_REY", "Copa do Rei", "Spain", "", "", "", "europe"),
+        League("DFB_POKAL", "Copa da Alemanha", "Germany", "", "", "", "europe"),
+        League("TACA_PORTUGAL", "Taça de Portugal", "Portugal", "", "", "", "europe"),
+        League("UECL", "Liga Conferência", "World", "", "", "", "europe"),
+        League("SUDAMERICANA", "Copa Sul-Americana", "World", "", "", "", "year"),
     )
 }
+CUPS = {
+    "UCL", "UEL", "UECL", "LIBERTADORES", "SUDAMERICANA", "COPA_DO_BRASIL", "LEAGUE_CUP", "FA_CUP", "COPPA_ITALIA",
+    "COPA_DEL_REY", "DFB_POKAL", "TACA_PORTUGAL",
+}  # fmt: skip
+# Ligas cujas estatísticas por jogo vêm da API-Football (os CSVs da coleta automática só cobrem as 5 ligas).
+API_STATS_LEAGUES = {code for code in LIVE_ONLY_LEAGUES if code not in CUPS}
+# As 11 competições dos estudos registrados até 15/12/2026. Congelada: as novas não entram neles (nem no laboratório).
+STUDY_LEAGUES = (
+    "BRASILEIRAO", "BRASILEIRAO_B", "BUNDESLIGA", "CHAMPIONSHIP", "COPA_DO_BRASIL", "EPL", "LA_LIGA", "LIBERTADORES",
+    "SERIE_A", "UCL", "UEL",
+)  # fmt: skip
+# A API-Football chama de "2027" a temporada japonesa de ago/2026 a jun/2027 (a liga mudou do ano civil em 2026).
+API_SEASON_SHIFT = {"JAPAN_J1": 1}
 
 # ~10 temporadas, como pedido no plano. A Europa começa em 2016/17; o arquivo do Brasil começa em 2012.
 FIRST_EUROPE_SEASON = 2016

@@ -48,7 +48,7 @@ CLOSING_EVERY = timedelta(hours=20)  # uma vez por dia, com folga para não esco
 CLOSING_NOT_BEFORE_HOUR_UTC = 6  # madrugada no Brasil e na Europa: nenhum jogo ao vivo para atrasar
 CSV_EVERY = timedelta(hours=84)
 CSV_DELAY_SECONDS = 4.0
-LIVE_SCHEDULE_EVERY = timedelta(hours=6)  # 2 requisições da API-Football (hoje e amanhã)
+LIVE_SCHEDULE_EVERY = timedelta(hours=6)  # 3 requisições da API-Football (3 dias)
 LAB_EVERY = timedelta(hours=20)
 PLAN_STATUS_EVERY = timedelta(hours=20)  # `/status` não gasta cota
 LINE_PROJECTIONS_EVERY = timedelta(hours=6)  # sem requisição: só o banco (árbitro anunciado entra na rodada seguinte)
@@ -56,7 +56,7 @@ LINE_VALUE_EVERY = timedelta(minutes=15)  # sem requisição: congela as decisõ
 JOURNAL_EVERY = timedelta(minutes=5)  # sem requisição: decide e liquida o diário pré-live (resultado em ~15–20 min)
 STRATEGY_REVIEW_EVERY = timedelta(hours=20)  # corte diário; a revisão com o Claude só uma vez por semana
 CALIBRATION_EVERY = timedelta(hours=24)  # sem requisição: só as previsões já liquidadas
-EARLY_ODDS_EVERY = timedelta(hours=3)  # ~1 requisição por jogo das próximas 48 h; para no piso do ao vivo
+EARLY_ODDS_EVERY = timedelta(minutes=15)  # só os jogos com foto vencida (3 a 12 h, `live_feed.early_refresh`)
 PLAYER_PROJECTIONS_EVERY = timedelta(hours=3)  # sem requisição: projeção dos jogadores dos jogos das próximas 72 h
 INJURIES_EVERY = timedelta(hours=6)  # ~3 requisições: 20 jogos por consulta
 PLAYER_STATS_EVERY = timedelta(hours=6)  # 1 requisição a cada 20 jogos encerrados (números por jogador)
@@ -78,7 +78,7 @@ JOBS = (
     Job("calendar", "Calendário, placares e liquidação", CALENDAR_EVERY),
     Job("closing", "Fechamento da Pinnacle (OddsPapi)", CLOSING_EVERY),
     Job("csv", "CSVs da temporada atual (football-data.co.uk)", CSV_EVERY),
-    Job("live_schedule", "Agenda do ao vivo, 11 competições (API-Football Pro)", LIVE_SCHEDULE_EVERY),
+    Job("live_schedule", "Agenda do ao vivo, todas as competições (API-Football Pro)", LIVE_SCHEDULE_EVERY),
     Job("lab", "Laboratório das regras de alerta (treino e validação)", LAB_EVERY),
     Job("team_history", "Jogos recentes dos times de copa (API-Football Pro)", TEAM_HISTORY_EVERY),
     Job("plan_status", "Plano e vencimento da API-Football (aviso antes de vencer)", PLAN_STATUS_EVERY),

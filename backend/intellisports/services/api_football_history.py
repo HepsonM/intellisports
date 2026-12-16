@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from intellisports.models import Match, MatchEventHistory, Team, as_utc
@@ -54,6 +55,7 @@ SPACING_SECONDS = 1.5
 QUOTA_FLOOR = 2500  # o ao vivo gastou ~650 num dia de Champions; um sábado cheio deve chegar a ~1.500
 LINK_WINDOW = timedelta(hours=30)  # temporadas antigas do football-data.co.uk só têm a data (meia-noite de Londres)
 SOURCE = "api_football"
+PLAYED = {"FT", "AET", "PEN"}
 STAT_COLUMNS = {
     "corners": ("home_corners", "away_corners"),
     "fouls": ("home_fouls", "away_fouls"),
@@ -216,9 +218,10 @@ class CachedApi:
         self.requests = 0
         raw_dir.mkdir(parents=True, exist_ok=True)
 
-    def get(self, path: str) -> list[dict[str, Any]]:
+    def get(self, path: str, fresh: bool = False) -> list[dict[str, Any]]:
+        """`fresh`: ignora a cópia em disco (lista de uma temporada em andamento)."""
         file = self.raw_dir / (re.sub(r"[^A-Za-z0-9]+", "_", path).strip("_") + ".json.gz")
-        if file.exists():
+        if file.exists() and not fresh:
             data: list[dict[str, Any]] = json.loads(gzip.decompress(file.read_bytes()).decode("utf-8"))
             return data
         now = datetime.now(UTC)
@@ -271,6 +274,71 @@ def import_season(db: Session, api: CachedApi, league_id: str, season: str) -> L
                     report.stats_games += 1
             db.commit()
     return report
+
+
+# --- ligas criadas pela API-Football (15/12/2026) --------------------------------------------------------------------
+
+
+def fill_result(match: Match, item: dict[str, Any]) -> int:
+    """Estatísticas, placar do intervalo e árbitro nas colunas vazias."""
+    values = stats_from_item(item)
+    half = (item.get("score") or {}).get("halftime") or {}
+    if half.get("home") is not None and half.get("away") is not None:
+        values["home_goals_ht"], values["away_goals_ht"] = int(half["home"]), int(half["away"])
+    if match.referee is None:
+        match.referee = api_football.clean_referee((item.get("fixture") or {}).get("referee"))
+    return fill_empty(match, values)
+
+
+def create_season(db: Session, api: CachedApi, code: str, year: int, fresh: bool) -> tuple[int, int, int]:
+    """Cria os jogos encerrados que faltam de uma temporada (`year` = temporada na API) e preenche as estatísticas.
+
+    Devolve (jogos criados ou ligados, jogos com estatísticas, recusados). O placar é o dos 90 minutos.
+    """
+    from intellisports.services import live_feed, team_history  # tardia: o ao vivo importa muitos serviços
+
+    league_id = api_football.FEED_LEAGUE_IDS[code]
+    known = set(db.scalars(select(Match.api_football_id).where(Match.league == code)))
+    created = refused = filled = 0
+    for item in api.get(f"/fixtures?league={league_id}&season={year}", fresh):
+        state = api_football.parse_fixture(item)
+        if state.status not in PLAYED or state.fixture_id in known:
+            continue
+        full = (item.get("score") or {}).get("fulltime") or {}
+        if full.get("home") is None or full.get("away") is None:
+            continue
+        try:
+            with db.begin_nested():
+                match = live_feed.create_live_only(db, code, state)
+                team_history.learn_ids(db, state)
+                match.status = "finished"
+                match.home_goals, match.away_goals = int(full["home"]), int(full["away"])
+                fill_result(match, item)  # intervalo e árbitro já vêm na lista
+            created += 1
+        except (IntegrityError, ValueError):
+            refused += 1
+    db.commit()
+    pending = {
+        m.api_football_id: m
+        for m in db.scalars(
+            select(Match).where(
+                Match.league == code,
+                Match.season.like(f"{live_feed.season_name(live_feed.FEED_LEAGUES[code], year)}%"),
+                Match.status == "finished",
+                Match.home_corners.is_(None),
+                Match.api_football_id.is_not(None),
+            )
+        )
+        if m.api_football_id is not None
+    }
+    ids = sorted(pending)
+    for start in range(0, len(ids), IDS_PER_CALL):
+        for item in api.get(f"/fixtures?ids={'-'.join(str(i) for i in ids[start : start + IDS_PER_CALL])}"):
+            found = pending.get(int((item.get("fixture") or {}).get("id") or 0))
+            if found is not None and fill_result(found, item):
+                filled += 1
+        db.commit()
+    return created, filled, refused
 
 
 # --- eventos históricos ----------------------------------------------------------------------------------------------

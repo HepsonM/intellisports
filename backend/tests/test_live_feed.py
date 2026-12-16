@@ -23,25 +23,28 @@ from intellisports.services import api_football, live, live_feed, live_model
 from intellisports.services.http import HttpResponse
 
 KICKOFF = datetime(2026, 11, 25, 20, 0, tzinfo=UTC)
+CLUB_CODES = {"Arsenal": 42, "Arsenal FC": 42, "Flamengo": 127, "River Plate": 435}
 
 
 def fx(fid, league, home, away, status="NS", minute=None, kickoff=KICKOFF, season=2026, goals=(None, None)):
+    # O código do clube sai do nome: na fonte, o mesmo clube tem o mesmo código em qualquer jogo.
+    home_id, away_id = (CLUB_CODES.get(home, fid * 10), CLUB_CODES.get(away, fid * 10 + 1))
     return {
         "fixture": {"id": fid, "timestamp": int(kickoff.timestamp()), "status": {"short": status, "elapsed": minute}},
         "league": {"id": league, "season": season},
-        "teams": {"home": {"id": fid * 10, "name": home}, "away": {"id": fid * 10 + 1, "name": away}},
+        "teams": {"home": {"id": home_id, "name": home}, "away": {"id": away_id, "name": away}},
         "goals": {"home": goals[0], "away": goals[1]},
         "events": [],
         "statistics": [
             {
-                "team": {"id": fid * 10},
+                "team": {"id": home_id},
                 "statistics": [
                     {"type": "Shots on Goal", "value": 2},
                     {"type": "Shots insidebox", "value": 3},
                     {"type": "expected_goals", "value": "0.61"},
                 ],
             },
-            {"team": {"id": fid * 10 + 1}, "statistics": [{"type": "Shots on Goal", "value": 0}]},
+            {"team": {"id": away_id}, "statistics": [{"type": "Shots on Goal", "value": 0}]},
         ]
         if status not in ("NS", "TBD")
         else [],
@@ -129,7 +132,7 @@ def test_schedule_links_calendar_and_creates_cup_games(world):
     api.routes["/fixtures?date="] = [
         fx(901, 2, "Arsenal FC", "Sabah FA", kickoff=KICKOFF + timedelta(hours=1)),  # Champions
         fx(900, 39, "Arsenal", "Chelsea"),  # Premier League: pareia com o calendário
-        fx(902, 61, "PSG", "Lyon"),  # Ligue 1: fora das competições
+        fx(902, 270, "PSG", "Lyon"),  # liga 270: fora das competições
     ]
     with factory() as db:
         detail = live_feed.run_schedule(db, settings, KICKOFF - timedelta(hours=5), api)
@@ -687,8 +690,9 @@ def lineup_fx(fid, n_home=11, n_away=11):
     def xi(base, n):
         return [{"player": {"id": base + i, "name": f"{'H' if base == 100 else 'A'}{i}"}} for i in range(n)]
 
-    item["lineups"] = [{"team": {"id": fid * 10}, "startXI": xi(100, n_home)},
-                       {"team": {"id": fid * 10 + 1}, "startXI": xi(200, n_away)}]  # fmt: skip
+    home_id, away_id = item["teams"]["home"]["id"], item["teams"]["away"]["id"]
+    item["lineups"] = [{"team": {"id": home_id}, "startXI": xi(100, n_home)},
+                       {"team": {"id": away_id}, "startXI": xi(200, n_away)}]  # fmt: skip
     return item
 
 

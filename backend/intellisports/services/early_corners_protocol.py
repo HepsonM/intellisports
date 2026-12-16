@@ -27,7 +27,8 @@ from sqlalchemy.orm import Session
 
 from intellisports.evaluation import stats
 from intellisports.models import LiveSnapshot, Match, PrematchOdds, ProtocolRegistration, User, as_utc
-from intellisports.services import api_football, early_corners, live, notifications
+from intellisports.services import early_corners, live, notifications
+from intellisports.services.leagues import STUDY_LEAGUES
 from intellisports.services.observation import ObservationError, protocol_hash
 
 PROTOCOL_KEY = "early_corners_10m_v1"  # gitleaks:allow (identificador do protocolo, não é segredo)
@@ -49,7 +50,7 @@ PROTOCOL: dict[str, Any] = {
         "duas discordam por 5 pontos ou mais dá lucro depois da margem."
     ),
     "market": "Corners. total between 0 and 10m (mais/menos 0,5), odd média das casas gravada ~1 h antes do apito",
-    "competitions": sorted(api_football.FEED_LEAGUE_IDS),
+    "competitions": sorted(STUDY_LEAGUES),
     "sample": (
         "Jogos encerrados das 11 competições, com apito depois do registro, com a odd do mercado, a linha de "
         "escanteios do jogo da Pinnacle e o resultado definido pelas fotos minuto a minuto; em ordem de horário."

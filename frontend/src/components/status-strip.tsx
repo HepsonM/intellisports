@@ -66,7 +66,7 @@ export function StatusStrip() {
         hint={
           live.data?.quota_remaining != null
             ? `${live.data.quota_remaining} requisições da API hoje`
-            : "Jogos das 11 competições acompanhadas"
+            : "Jogos das competições acompanhadas"
         }
       />
       <MetricCard

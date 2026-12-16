@@ -37,7 +37,10 @@ COUNTRY_PT = {
     "England": "Inglaterra", "Italy": "Itália", "Spain": "Espanha", "Germany": "Alemanha", "Brazil": "Brasil",
     "France": "França", "Portugal": "Portugal", "Netherlands": "Holanda", "World": "Internacional",
     "Europe": "Europa", "South America": "América do Sul", "Scotland": "Escócia", "Turkey": "Turquia",
-    "Belgium": "Bélgica", "Greece": "Grécia",
+    "Belgium": "Bélgica", "Greece": "Grécia", "Austria": "Áustria",
+    "Switzerland": "Suíça", "Denmark": "Dinamarca", "Poland": "Polônia",
+    "Saudi-Arabia": "Arábia Saudita", "Japan": "Japão", "Australia": "Austrália", "Mexico": "México",
+    "USA": "Estados Unidos", "Argentina": "Argentina", "Colombia": "Colômbia", "Peru": "Peru", "Chile": "Chile",
 }  # fmt: skip
 # Ordem de exibição dos grupos: as 5 ligas do estudo, depois as copas e o resto (ordem alfabética).
 LEAGUE_ORDER = {

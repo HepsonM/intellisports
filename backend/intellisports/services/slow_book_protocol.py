@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from intellisports.evaluation import stats
 from intellisports.models import LiveSnapshot, Match, PrematchOdds, ProtocolRegistration, User, as_utc
 from intellisports.services import calibration, notifications, odds_math
+from intellisports.services.leagues import STUDY_LEAGUES
 from intellisports.services.observation import ObservationError, protocol_hash
 
 KEY = "slow_book_pinnacle_v1"
@@ -186,6 +187,7 @@ def freeze(db: Session, reg: ProtocolRegistration, now: datetime) -> int:
     games = db.scalars(
         select(Match).where(
             Match.status == "scheduled",
+            Match.league.in_(STUDY_LEAGUES),
             Match.kickoff_utc > max(now, as_utc(reg.registered_at)),
             Match.kickoff_utc <= now + HORIZON,
         )

@@ -16,10 +16,12 @@ import { Chips } from "@/components/patterns/chips";
 import { PageHeader } from "@/components/patterns/page-header";
 import { ErrorState, LoadingState } from "@/components/states";
 import { api } from "@/lib/api";
+import { LIVE_LEAGUE_ORDER } from "@/lib/football";
 import { leagueLogo } from "@/lib/explore";
 
 type Competition = {
   code: string;
+  api_id: number;
   name: string;
   country: string;
   season: string;
@@ -39,11 +41,8 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]["value"];
 
-// Código da competição na API-Football (para o logo), igual ao do backend.
-const API_IDS: Record<string, number> = {
-  EPL: 39, LA_LIGA: 140, SERIE_A: 135, BUNDESLIGA: 78, BRASILEIRAO: 71, UCL: 2, UEL: 3, LIBERTADORES: 13,
-  COPA_DO_BRASIL: 73, BRASILEIRAO_B: 72, CHAMPIONSHIP: 40,
-}; // prettier-ignore
+// Em destaque nas opções; as outras ficam no seletor ao lado (45 competições não cabem em botões).
+const FEATURED = LIVE_LEAGUE_ORDER;
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
@@ -79,8 +78,8 @@ function CompetitionsContent() {
     if (c !== "todas" && v) q.set("ver", v);
     router.replace(`/competicoes${q.size ? `?${q}` : ""}`, { scroll: false });
   };
-  const active = list.filter((c) => c.active);
-  const inactive = list.filter((c) => !c.active);
+  const active = list.filter((c) => c.active && FEATURED.includes(c.code));
+  const others = list.filter((c) => !active.includes(c));
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -120,17 +119,18 @@ function CompetitionsContent() {
                 })),
               ]}
             />
-            {inactive.length > 0 && (
+            {others.length > 0 && (
               <select
-                value={inactive.some((c) => c.code === code) ? code : ""}
+                value={others.some((c) => c.code === code) ? code : ""}
                 onChange={(e) => e.target.value && go(e.target.value)}
                 className="bg-background text-foreground h-8 rounded-lg border px-2 text-xs"
                 aria-label="Outras competições"
               >
-                <option value="">+ mais ({inactive.length})</option>
-                {inactive.map((c) => (
+                <option value="">+ mais ({others.length})</option>
+                {others.map((c) => (
                   <option key={c.code} value={c.code}>
                     {c.name}
+                    {c.live > 0 ? ` ● ${c.live} ao vivo` : c.active ? "" : " (sem jogos)"}
                   </option>
                 ))}
               </select>
@@ -143,7 +143,7 @@ function CompetitionsContent() {
         <>
           <header className="flex flex-wrap items-center gap-3">
             <img
-              src={leagueLogo(API_IDS[chosen.code] ?? 0)}
+              src={leagueLogo(chosen.api_id)}
               alt=""
               width={36}
               height={36}

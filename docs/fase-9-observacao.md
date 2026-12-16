@@ -1483,3 +1483,30 @@ dos 7 dias anteriores estavam sem a foto final, e as entradas deles esperavam o 
   registrada sem o fim do jogo visto. Conferidos com a foto final em 14/12, com autorização do usuário
   (`scripts/fix_pressure_odds_stalled.py`): nenhuma das 3 entradas mudou. A conferência ficou anotada no estudo.
 - **Primeira execução:** 6 jogos em uma requisição. 683 testes no backend.
+
+## 58. De 11 para 45 competições (15–16/12/2026)
+
+Pedido do usuário, que preferiu incluir já ("pode colocar para validar junto") em vez de esperar as 100 entradas do
+método dele.
+
+- **34 novas:** 10 ligas que já tinham ~10 temporadas no banco (França, Holanda, Portugal, Turquia e as divisões
+  inferiores de Inglaterra, Itália, Espanha, Alemanha e França); 16 ligas novas (Escócia, Bélgica, Grécia, Áustria,
+  Suíça, Dinamarca, Polônia, Arábia Saudita, Japão, Austrália, México, MLS, Argentina, Colômbia, Peru e Chile); 8 copas
+  (Liga Inglesa, Inglaterra, Itália, Rei, Alemanha, Portugal, Conferência e Sul-Americana).
+- **Quem usa:** o método do usuário, o diário do sistema, as múltiplas e as regras ao vivo. A regra do método não
+  limita competições; a ampliação está anotada no registro dele e no das múltiplas "Time marca" (98 de 100 entradas
+  liquidadas no momento da mudança).
+- **Quem não usa:** os estudos registrados (pressão v2, pressão contra a odd, sinal de gol, escanteio 10', valor das
+  linhas, casa lenta, chutes do jogador) e o laboratório seguem nas 11 competições de origem (`leagues.STUDY_LEAGUES`,
+  congelada). Os pesos dos modelos de contagem também só são treinados nas ligas de antes (`lines.TRAIN_LEAGUES`).
+- **Histórico** (`scripts/import_new_leagues.py`, ~650 requisições): as 3 últimas temporadas das ligas novas (2 nas de
+  ano civil), com placar dos 90 minutos, intervalo, árbitro e estatísticas; nas 10 ligas do football-data, os jogos que
+  faltavam desde novembro. Daqui para frente, a tarefa `player_stats` preenche as estatísticas na mesma consulta.
+- **Cota e ritmo:** odds antecipadas a cada 15 min em pequenos lotes (no máximo 15 jogos com bola rolando, para não
+  abrir buraco nas fotos); nas ligas novas, a foto é renovada a cada 12 h, 6 h e 3 h conforme o jogo se aproxima. As 11
+  de origem seguem com 3 h.
+- **Erro achado e corrigido:** com nomes parecidos, 5 clubes novos caíram no cadastro de outro (Melbourne City, Gimnasia
+  de Mendoza, Al-Okhdood, FC Cajamarca e Sant Andreu). Agora, código diferente na fonte é sempre outro clube; 198 jogos
+  foram reatribuídos e conferidos contra a fonte, antes de qualquer decisão. O Erzurumspor (dois cadastros) ficou só com o atual.
+- **Cuidado na leitura:** com tantas ligas, alguma vai parecer ótima por sorte. O julgamento é do conjunto; escolher uma
+  liga depois de ver o resultado é um teste novo (soma no N). **N de tentativas: 111** (inalterado).

@@ -14,6 +14,7 @@ import { Chips } from "@/components/patterns/chips";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { api } from "@/lib/api";
+import { CUP_CODES, LEAGUE_NAMES, MORE_LEAGUES } from "@/lib/football";
 import { cn } from "@/lib/utils";
 
 const LEAGUES = [
@@ -25,12 +26,9 @@ const LEAGUES = [
   { value: "CHAMPIONSHIP", label: "Championship" },
   { value: "BRASILEIRAO_B", label: "Série B" },
 ];
-const CUPS = [
-  { value: "UCL", label: "Champions League" },
-  { value: "UEL", label: "Liga Europa" },
-  { value: "LIBERTADORES", label: "Libertadores" },
-  { value: "COPA_DO_BRASIL", label: "Copa do Brasil" },
-];
+const named = (codes: string[]) => codes.map((c) => ({ value: c, label: LEAGUE_NAMES[c] ?? c }));
+const MORE = named(MORE_LEAGUES);
+const CUPS = named(CUP_CODES);
 
 type IndexRow = {
   id: number;
@@ -108,7 +106,7 @@ function ClubSearch() {
 function ClubIndex() {
   const params = useSearchParams();
   const router = useRouter();
-  const code = [...LEAGUES, ...CUPS].some((l) => l.value === params.get("c")) ? params.get("c")! : "EPL";
+  const code = [...LEAGUES, ...MORE, ...CUPS].some((l) => l.value === params.get("c")) ? params.get("c")! : "EPL";
   const query = useQuery({
     queryKey: ["clubs", "index", code],
     queryFn: () => api<Index>(`/api/explore/club-board/index?code=${code}`),
@@ -136,17 +134,26 @@ function ClubIndex() {
         <div className="flex flex-wrap items-center gap-2">
           <Chips label="Liga" size="sm" value={code} onChange={go} options={LEAGUES} />
           <select
-            value={CUPS.some((c) => c.value === code) ? code : ""}
+            value={[...MORE, ...CUPS].some((c) => c.value === code) ? code : ""}
             onChange={(e) => e.target.value && go(e.target.value)}
             className="bg-background text-foreground h-8 rounded-lg border px-2 text-xs"
-            aria-label="Copas"
+            aria-label="Outras ligas e copas"
           >
-            <option value="">+ copas</option>
-            {CUPS.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
+            <option value="">+ mais ({MORE.length + CUPS.length})</option>
+            <optgroup label="Outras ligas">
+              {MORE.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Copas">
+              {CUPS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </div>
       </Step>

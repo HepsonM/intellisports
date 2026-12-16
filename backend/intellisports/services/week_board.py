@@ -20,6 +20,7 @@ from intellisports.models import LineProjection, Match, PrematchOdds, Team, Team
 from intellisports.services import league_board, live_model, odds_math
 from intellisports.services.explore import COMPETITIONS, db_season
 from intellisports.services.games import BRASILIA, football_day
+from intellisports.services.leagues import CUPS
 from intellisports.services.player_board import league_info
 
 DAYS = 7
@@ -32,7 +33,7 @@ FREQ_GAMES = 10
 def _referee_lookup(db: Session, code: str, now: datetime) -> Callable[[str | None], dict[str, Any] | None]:
     """Cartões por jogo de cada árbitro na liga (histórico de 3 temporadas), pelo nome unificado; nome completo
     anunciado ("Paul Tierney") casa com o abreviado do histórico ("P Tierney")."""
-    if code not in COMPETITIONS or code in league_board.CUPS:
+    if code not in COMPETITIONS or code in CUPS:
         return lambda name: None
     view = league_board.referees(db, code, now)
     names = RefereeNames()

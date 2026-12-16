@@ -12,15 +12,15 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from intellisports.forecasting.counts import RefereeNames
 from intellisports.models import Match, Team, as_utc
 from intellisports.services.explore import COMPETITIONS, ORDER, db_season
 from intellisports.services.games import BRASILIA, COUNTRY_PT
+from intellisports.services.leagues import CUPS, STUDY_LEAGUES
 
-CUPS = {"UCL", "UEL", "LIBERTADORES", "COPA_DO_BRASIL"}
 HISTORY_SEASONS = 3  # referência histórica: as 3 temporadas anteriores da mesma liga
 MIN_SAMPLE = 5
 REFEREE_MIN_GAMES = 3
@@ -58,7 +58,8 @@ def _finished(db: Session, code: str, seasons: list[str]) -> list[Match]:
             select(Match)
             .where(
                 Match.league == code,
-                Match.season.in_(seasons),
+                # "2026/27#2" = mesmo confronto repetido na temporada (Escócia, playoffs, copas)
+                or_(Match.season.in_(seasons), *(Match.season.like(f"{s}#%") for s in seasons)),
                 Match.status == "finished",
                 Match.home_goals.is_not(None),
                 Match.away_goals.is_not(None),
@@ -119,10 +120,19 @@ def _status(code: str, played: int, upcoming: datetime | None, now: datetime) ->
 
 def overview(db: Session, now: datetime) -> list[dict[str, Any]]:
     out = []
+    from intellisports.services import api_football
+
     for code in ORDER:
         league = COMPETITIONS[code]
         season = db_season(league)
-        games = _finished(db, code, [season])
+        games = int(
+            db.scalar(
+                select(func.count())
+                .select_from(Match)
+                .where(Match.league == code, Match.season.like(f"{season}%"), Match.status == "finished")
+            )
+            or 0
+        )
         live = db.scalars(select(Match.id).where(Match.league == code, Match.status == "live")).all()
         upcoming = db.scalar(
             select(Match.kickoff_utc)
@@ -130,10 +140,11 @@ def overview(db: Session, now: datetime) -> list[dict[str, Any]]:
             .order_by(Match.kickoff_utc)
             .limit(1)
         )
-        active, reason = _status(code, len(games), as_utc(upcoming) if upcoming else None, now)
+        active, reason = _status(code, games, as_utc(upcoming) if upcoming else None, now)
         out.append({
             "code": code, "name": league.name, "country": COUNTRY_PT.get(league.country, league.country),
-            "season": season, "cup": code in CUPS, "games": len(games), "live": len(live),
+            "season": season, "cup": code in CUPS, "games": games, "live": len(live),
+            "api_id": api_football.FEED_LEAGUE_IDS[code],
             "next_kickoff": as_utc(upcoming).isoformat() if upcoming else None, "active": active, "reason": reason,
         })  # fmt: skip
     return out
@@ -295,7 +306,7 @@ def referees(db: Session, code: str, now: datetime) -> dict[str, Any]:
     for k, ms in groups.items():
         if len(ms) < REFEREE_MIN_GAMES:
             continue
-        this = [m for m in ms if m.season == season]
+        this = [m for m in ms if m.season.split("#")[0] == season]
         avg = cards(ms)
         rows.append({
             "name": shown[k], "games": len(ms), "cards": avg, "fouls": fouls(ms),
@@ -349,7 +360,8 @@ def stakes(code: str, table: dict[int, tuple[int, int]]) -> dict[int, dict[str, 
     from intellisports.forecasting.table_context import possible_positions
 
     n = len(table)
-    if n < 4 or code in CUPS:
+    # Faixas conhecidas só nas ligas acompanhadas antes de 15/12/2026; as novas têm playoffs e grupos próprios.
+    if n < 4 or code in CUPS or code not in STUDY_LEAGUES:
         return {}
     games = 2 * (n - 1)
     zones = _zones(code, n)
