@@ -295,6 +295,7 @@ def settle(db: Session, now: datetime) -> int:
             continue
         if snap is not None and snap.status in ("AET", "PEN"):
             entry.void, entry.settled_at = "prorrogação: a casa liquida nos 90 minutos", now
+            entry.profit = None  # o que tinha sido decidido ao vivo também é devolvido
             changed += 1
             continue
         ready = (
@@ -338,7 +339,7 @@ def run(db: Session, now: datetime) -> str:
 
 
 def _summary(rows: list[PreliveJournalEntry]) -> dict[str, Any]:
-    done = [r for r in rows if r.profit is not None]
+    done = [r for r in rows if r.profit is not None and not r.void]
     profits = np.array([r.profit for r in done], dtype=float)
     wins = sum(1 for r in done if (r.profit or 0) > 0)
     losses = sum(1 for r in done if (r.profit or 0) < 0)

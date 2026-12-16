@@ -269,7 +269,7 @@ def _journal_entries(db: Session) -> list[dict[str, Any]]:
                 "clv5": e.clv5,
                 "status": status,
                 "result_hidden": False,
-                "profit": e.profit,
+                "profit": None if e.void else e.profit,  # decidida ao vivo e depois devolvida (prorrogação)
                 "result_text": text,
             }
         )
