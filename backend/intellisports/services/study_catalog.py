@@ -65,6 +65,11 @@ STUDY_TEXT: dict[str, dict[str, str]] = {
         "why": "Os chutes foram o prop mais forte no histórico (o modelo erra 8% a 21% menos que a média da posição).",
         "judged_by": "Em 300 entradas, lucro médio positivo e difícil de ser sorte, e preço melhor que o fechamento.",
     },
+    "user_method": {
+        "question": "O histórico dos últimos 10 jogos acha linhas em que a casa erra?",
+        "why": "O primeiro teste deu lucro em 100 entradas, mas pouco para descartar sorte. Este repete com 400.",
+        "judged_by": "Em 400 entradas novas, acertar mais do que a casa previa e ter lucro difícil de ser sorte.",
+    },
     "observation": {
         "question": "As apostas no papel e os seus palpites batem o fechamento?",
         "why": "É a observação de 91 dias combinada no início da Fase 9.",

@@ -650,8 +650,15 @@ def report(db: Session, obs: Observation, now: datetime, final: bool = False) ->
         "clv_early": _clv_early_section(db, obs.user_id, now),
         "slow_book": _slow_book_section(db, obs.user_id, now),
         "player_shots": _player_shots_section(db, obs.user_id, now),
+        "user_method": _user_method_section(db, obs.user_id),
         "alerts": alerts_section(db, obs),
     }
+
+
+def _user_method_section(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
+    from intellisports.services import user_method  # tardia: o método usa este módulo
+
+    return user_method.section_v2(db, user_id)
 
 
 def _player_shots_section(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
@@ -829,4 +836,11 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
         detail = f"{shots.get('games', 0)} jogos decididos" + (f", {pending} aguardando resultado" if pending else "")
         add("player_shots", "Valor dos chutes do jogador contra a Bet365", int(shots.get("collected") or 0),
             int(shots.get("target") or 300), "entradas", "linhas", shots, detail)  # fmt: skip
+    method = rep.get("user_method") or {}
+    if method.get("registered"):
+        pending = int(method.get("pending") or 0)
+        detail = f"{method.get('games', 0)} jogos decididos" + (f", {pending} aguardando resultado" if pending else "")
+        add("user_method", "Seu método (últimos 10 jogos), 400 entradas", int(method.get("collected") or 0),
+            int(method.get("target") or 400), "entradas", "linhas", method, detail)  # fmt: skip
+        out[-1]["href"] = "/diario-pre"
     return out

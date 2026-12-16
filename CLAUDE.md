@@ -1064,3 +1064,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   acertos contra 49,8 previstos pela casa sem margem, +8,54 u, lucro médio +8,5% por entrada, p = 0,19 (exigido < 0,05).
   Positivo, mas compatível com sorte. Resultado congelado nas 100 primeiras liquidadas (98 das 11 competições de origem,
   2 da Grécia); o método segue no Diário só como descrição. **N de tentativas: 111** (inalterado).
+- **16/12/2026, método do usuário v2 registrado pelo usuário às 18:00 de Brasília** (`user_method_l10_v2`, código
+  `a74d4e3c`; `docs/fase-9-observacao.md`, seção 60): mesma regra do v1 em 400 entradas novas (decididas depois do
+  registro, nas 45 competições), uma avaliação só; aprovação: lucro médio > 0 com p < 0,05 calculado por jogo e acerto
+  acima da casa; prazo 31/05/2027. Andamento em Estudos; resultado de cada entrada à mostra no Diário. **N de
+  tentativas: 112.** 691 testes no backend.

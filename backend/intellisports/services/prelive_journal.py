@@ -330,8 +330,9 @@ def run(db: Session, now: datetime) -> str:
     mine = user_method.freeze(db, now)
     settled = settle(db, now)
     predictions = calibration.settle(db, now)
+    second = user_method.run_v2(db, now)
     return (
-        f"{frozen} entradas decididas (+{mine} do método do usuário), {settled} liquidadas; "
+        f"{frozen} entradas decididas (+{mine} do método do usuário, {second}), {settled} liquidadas; "
         f"{predictions} previsões liquidadas (calibração)"
     )
 

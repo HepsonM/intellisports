@@ -1527,3 +1527,18 @@ jogo não são independentes. O lucro veio de um dia (13/12: +10,29 u); sem ele,
 
 Por mercado (descritivo): cartões +4,04 u, gols +3,73 u, escanteios +0,82 u, chutes no gol −0,05 u. Escolher agora só os
 mercados no verde seria escolher depois de ver o resultado: exige pré-registro novo e soma no N.
+
+## 60. Método do usuário v2: 400 entradas novas (registrado em 16/12/2026, 18:00)
+
+Código `a74d4e3c` (`services/user_method.py`, `PROTOCOL_V2`), pedido pelo usuário depois de o v1 não ser aprovado.
+
+- **Regra:** a mesma do v1, 1 unidade por entrada.
+- **Amostra:** só entradas decididas depois do registro; as 100 do v1 e as já decididas em 16/12 ficam de fora. Valem as
+  400 primeiras liquidadas; devolvidas não contam.
+- **Aprovação:** lucro médio > 0 com p unilateral < 0,05, com o erro agrupado por jogo, e acerto acima da casa sem
+  margem.
+- **Parada:** uma avaliação só, automática, ao fechar 400; sem isso até 31/05/2027, inconclusivo.
+- **Alcance:** com 400 entradas, uma vantagem real do tamanho da vista no v1 (+8,5%) passaria só em cerca de metade das
+  vezes. Reprovar não prova que o método não tem vantagem; prova que ela não apareceu com clareza.
+
+Soma 1 no N (112).

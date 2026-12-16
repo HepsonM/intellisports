@@ -148,8 +148,9 @@ function Content() {
           <b>Se reprovar:</b> fica registrado como mais uma ideia testada, com a lição do porquê. Nada é apagado.
         </p>
         <p className="text-muted-foreground text-xs">
-          O resultado de cada anotação deste estudo também fica lacrado até a resposta: ver o placar parcial convida a
-          parar cedo ou a mudar a regra no meio.
+          {d.key === "user_method"
+            ? "O resultado de cada entrada aparece no Diário. O placar parcial não muda a regra, o tamanho nem o critério."
+            : "O resultado de cada anotação deste estudo também fica lacrado até a resposta: ver o placar parcial convida a parar cedo ou a mudar a regra no meio."}
         </p>
       </section>
     </div>

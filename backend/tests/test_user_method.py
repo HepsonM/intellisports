@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+import numpy as np
 import pytest
 
 from intellisports.models import (
@@ -94,3 +95,48 @@ def test_entry_needs_registration_and_five_points_over_the_book_then_settles(ses
         assert (entry.home_n, entry.away_n) == (4, 3)
         assert entry.profit == pytest.approx(0.57)  # 7 escanteios: o "menos de 10,5" ganhou
         assert entry.clv == pytest.approx(1.57 / 1.50 - 1, abs=1e-4)
+
+
+def _entries(db, count, start, profit=lambda i: 0.9 if i % 10 < 7 else -1.0):
+    """Uma entrada por jogo, já liquidada."""
+    home, away = (Team(country="England", name=f"{n}{count}") for n in "AB")
+    db.add_all([home, away])
+    db.flush()
+    for i in range(count):
+        at = start + timedelta(hours=i)
+        match = Match(league="EPL", season=f"s{i}", kickoff_utc=at, home_team_id=home.id, away_team_id=away.id,
+                      status="finished", source="football_data_org")  # fmt: skip
+        db.add(match)
+        db.flush()
+        db.add(PreliveJournalEntry(match_id=match.id, market="corners", method="user_l10", line=9.5, side="under",
+                                   selection_label="x", odd=1.9, book="pinnacle", model=0.6, market_prob=0.5, edge=0.1,
+                                   kickoff=at, decided_at=at - timedelta(hours=1), price_at=at, profit=profit(i),
+                                   settled_at=at + timedelta(hours=2)))  # fmt: skip
+    db.commit()
+
+
+def test_v2_counts_only_entries_decided_after_registration_and_evaluates_once(session_factory):
+    with session_factory() as db:
+        assert user_method.run_v2(db, NOW) == "v2 não registrado"
+        user = User(email="u@x.com", password_hash="x", adult_confirmed_at=NOW)
+        db.add(user)
+        db.flush()
+        assert user_method.register_v2(db, user.id, NOW)
+        assert not user_method.register_v2(db, user.id, NOW)
+        # 5 decididas antes do registro (até NOW + 4 h − 1 h − 4 h) ficam de fora; 399 válidas ainda não avaliam.
+        _entries(db, 5 + 399, NOW - timedelta(hours=4) + timedelta(minutes=1))
+        later = NOW + timedelta(days=30)
+        assert user_method.run_v2(db, later) == "v2 com 399 de 400"
+        assert not user_method.section_v2(db, user.id)["ready"]
+        _entries(db, 5, NOW + timedelta(days=20))
+        assert user_method.run_v2(db, later) == "v2 avaliado: approved"
+        section = user_method.section_v2(db, user.id)
+        assert section["ready"] and section["final"]["entries"] == 400 and section["collected"] == 400
+        assert user_method.run_v2(db, later) == "v2 encerrado"  # uma avaliação só
+
+
+def test_clustered_p_is_larger_when_entries_share_the_game():
+    profits = np.array([0.9, 0.9, 0.9, -1.0, -1.0, -1.0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9])
+    alone = user_method.clustered_p(profits, np.arange(12))
+    grouped = user_method.clustered_p(profits, np.repeat(np.arange(4), 3))
+    assert alone is not None and grouped is not None and grouped > alone

@@ -17,11 +17,18 @@ Regra (fixa):
   diferença; uma por mercado por jogo; 1 unidade; fora da banca e do Agente de Risco.
 - **Critério:** com 100 entradas liquidadas, lucro médio > 0 (teste t unilateral, p < 0,05) e acerto acima da chance
   da casa sem margem; prazo 31/05/2027. Resultado de cada entrada à mostra (o Diário não é lacrado).
+
+**Versão 2 (16/12/2026):** o v1 fechou as 100 entradas sem aprovação (57 acertos contra 49,8; p = 0,19). O v2 repete a
+mesma regra em 400 entradas novas, com uma avaliação só, no fim, e o p calculado por jogo: entradas do mesmo jogo não
+são independentes.
 """
 
-from datetime import datetime, timedelta
+import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import numpy as np
+from scipy import stats as scipy_stats
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -102,6 +109,37 @@ EXPLORATION_RESULT = {
 }
 
 
+KEY_V2 = "user_method_l10_v2"
+TARGET_V2 = 400
+ALPHA = 0.05
+DEADLINE_V2 = datetime(2027, 5, 31, 23, 59, tzinfo=UTC)
+PROTOCOL_V2: dict[str, Any] = {
+    "key": KEY_V2,
+    "version": 2,
+    "counts_in_n": True,
+    "name": "Método do usuário: histórico jogo a jogo (últimos 10 jogos), 400 entradas",
+    "hypothesis": PROTOCOL["hypothesis"],
+    "rule": PROTOCOL["rule"],
+    "sample": (
+        "Só entradas decididas depois deste registro, nas 45 competições acompanhadas em 16/12/2026. As 100 do v1 e as "
+        "entradas já decididas antes do registro ficam de fora. Contam as 400 primeiras liquidadas (ordem de "
+        "liquidação, apito e número da entrada); devolvidas não contam."
+    ),
+    "stake": PROTOCOL["stake"],
+    "criterion": (
+        f"Com {TARGET_V2} entradas liquidadas: lucro médio > 0 com p unilateral < 0,05, calculado por jogo (erro "
+        "agrupado: entradas do mesmo jogo não são independentes), e acerto acima da chance da casa sem margem."
+    ),
+    "stop_rule": (
+        f"Uma avaliação só, com {TARGET_V2} entradas liquidadas; sem isso até 31/05/2027, inconclusivo. Olhar o saldo "
+        "parcial não muda a regra, o tamanho nem o critério."
+    ),
+    "visibility": "Resultado de cada entrada à mostra no Diário (descritivo).",
+    "note": "Repetição do v1, que não foi aprovado (57 acertos em 100, contra 49,8 previstos; p = 0,19).",
+    "deadline": DEADLINE,
+}
+
+
 def registered_at(db: Session) -> datetime | None:
     row = db.scalar(select(ProtocolRegistration).where(ProtocolRegistration.key == KEY))
     return as_utc(row.registered_at) if row is not None else None
@@ -136,6 +174,122 @@ def register(db: Session, user_id: Any, now: datetime) -> bool:
     )
     db.commit()
     return True
+
+
+def _registration_v2(db: Session, user_id: uuid.UUID | None = None) -> ProtocolRegistration | None:
+    query = select(ProtocolRegistration).where(ProtocolRegistration.key == KEY_V2)
+    if user_id is not None:
+        query = query.where(ProtocolRegistration.user_id == user_id)
+    return db.scalar(query)
+
+
+def register_v2(db: Session, user_id: uuid.UUID, now: datetime) -> bool:
+    """Registra o v2 (soma 1 no N). False se já registrado."""
+    from intellisports.services.observation import protocol_hash  # tardia: a observação importa muitos serviços
+
+    if _registration_v2(db) is not None:
+        return False
+    db.add(
+        ProtocolRegistration(
+            user_id=user_id,
+            key=KEY_V2,
+            registered_at=now,
+            protocol=PROTOCOL_V2,
+            protocol_hash=protocol_hash(PROTOCOL_V2),
+            result={},
+        )  # fmt: skip
+    )
+    db.commit()
+    return True
+
+
+def _entries_v2(db: Session, reg: ProtocolRegistration) -> list[PreliveJournalEntry]:
+    """As entradas do v2, na ordem de liquidação (abertas e devolvidas no fim ou fora, conforme quem chama)."""
+    start = as_utc(reg.registered_at)
+    rows = db.scalars(
+        select(PreliveJournalEntry)
+        .where(
+            PreliveJournalEntry.method == METHOD,
+            PreliveJournalEntry.decided_at > start,
+            PreliveJournalEntry.kickoff > start,
+        )
+        .order_by(PreliveJournalEntry.settled_at, PreliveJournalEntry.kickoff, PreliveJournalEntry.id)
+    )
+    return list(rows)
+
+
+def _settled(rows: list[PreliveJournalEntry]) -> list[PreliveJournalEntry]:
+    return [r for r in rows if r.settled_at is not None and not r.void and r.profit is not None]
+
+
+def clustered_p(profits: np.ndarray, games: np.ndarray) -> float | None:
+    """p unilateral para lucro médio > 0 com o erro agrupado por jogo (t com jogos − 1 graus de liberdade)."""
+    labels = np.unique(games)
+    n, g = len(profits), len(labels)
+    if g < 3:
+        return None
+    mean = float(profits.mean())
+    sums = np.array([float((profits[games == k] - mean).sum()) for k in labels])
+    error = float(np.sqrt((sums**2).sum() * g / (g - 1))) / n
+    return float(scipy_stats.t.sf(mean / error, g - 1)) if error > 0 else None
+
+
+def evaluate_v2(rows: list[PreliveJournalEntry], complete: bool) -> dict[str, Any]:
+    profits = np.array([r.profit for r in rows], dtype=float)
+    p_value = clustered_p(profits, np.array([r.match_id for r in rows])) if rows else None
+    wins, expected = int((profits > 0).sum()), float(sum(r.market_prob for r in rows))
+    verdict = "inconclusive"
+    if complete:
+        good = p_value is not None and p_value < ALPHA and profits.mean() > 0 and wins > expected
+        verdict = "approved" if good else "rejected"
+    return {
+        "entries": len(rows),
+        "games": len({r.match_id for r in rows}),
+        "wins": wins,
+        "expected_wins": round(expected, 1),
+        "profit": round(float(profits.sum()), 2),
+        "mean_profit": round(float(profits.mean()), 4) if rows else None,
+        "p_value": round(p_value, 4) if p_value is not None else None,
+        "verdict": verdict,
+    }
+
+
+def run_v2(db: Session, now: datetime) -> str:
+    """Avalia uma vez só, com 400 entradas liquidadas (ou no prazo), e congela o resultado."""
+    reg = _registration_v2(db)
+    if reg is None:
+        return "v2 não registrado"
+    if reg.finished_at is not None:
+        return "v2 encerrado"
+    done = _settled(_entries_v2(db, reg))
+    complete = len(done) >= TARGET_V2
+    if complete or now > DEADLINE_V2:
+        final = evaluate_v2(done[:TARGET_V2], complete)
+        reg.result, reg.finished_at = {**(reg.result or {}), "final": final}, now
+        db.commit()
+        return f"v2 avaliado: {final['verdict']}"
+    return f"v2 com {len(done)} de {TARGET_V2}"
+
+
+def section_v2(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
+    reg = _registration_v2(db, user_id)
+    if reg is None:
+        return {"registered": False, "protocol": PROTOCOL_V2}
+    rows = _entries_v2(db, reg)
+    out: dict[str, Any] = {
+        "registered": True,
+        "registered_at": as_utc(reg.registered_at).isoformat(),
+        "protocol": reg.protocol,
+        "protocol_hash": reg.protocol_hash,
+        "games": len({r.match_id for r in rows}),
+        "collected": min(len(_settled(rows)), TARGET_V2),
+        "pending": sum(1 for r in rows if r.settled_at is None and not r.void),
+        "target": TARGET_V2,
+        "ready": reg.finished_at is not None,
+    }
+    if reg.finished_at is not None:
+        out["final"] = (reg.result or {}).get("final")
+    return out
 
 
 def _venue(db: Session, team_id: int, home: bool, before: datetime, market: lines.Market) -> list[tuple[int, int]]:
