@@ -700,6 +700,8 @@ export type AlertRuleConfig = {
   min_appm_total?: number;
   min_appm_10?: number;
   min_cg_total?: number;
+  no_goal_from?: number | null;
+  no_goal_to?: number | null;
   // Regras pré-live (avaliadas antes do apito) usam a mesma tabela: `kind` as separa.
   kind?: "prelive";
   cooldown_minutes: number;

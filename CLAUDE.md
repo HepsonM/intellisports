@@ -1069,3 +1069,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   registro, nas 45 competições), uma avaliação só; aprovação: lucro médio > 0 com p < 0,05 calculado por jogo e acerto
   acima da casa; prazo 31/05/2027. Andamento em Estudos; resultado de cada entrada à mostra no Diário. **N de
   tentativas: 112.** 691 testes no backend.
+- **17/12/2026, funil combado (Hack)** (`docs/fase-9-observacao.md`, seção 61; pedido do usuário): 10 regras ao vivo
+  (45 a 54) nos tempos do método: 1º tempo Over 22–35', Limite 36–39', Asiático e Zoião gol (escanteio e gol) 39–41';
+  fim Over 60–65', Limite 85–87', Asiático 86–88', Zoião gol 87–89'. Gol entre 22–35' (ou 60–65') aborta as entradas
+  daquele tempo (campos `no_goal_from`/`no_goal_to`). Empate ou favorito perdendo por 1, APPM próprio 0,33+, CG mínima
+  pelo minuto (4, 7, 12, 18), odd 1,70+, 100 entradas cada, prazo 31/05/2027. Regras 43 e 44 desligadas. **N de
+  tentativas: 122.** 694 testes no backend.

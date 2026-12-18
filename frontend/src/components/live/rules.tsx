@@ -262,6 +262,8 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.min_appm_10) parts.push(`e APPM próprio ${c.min_appm_10.toLocaleString("pt-BR")}+ nos últimos 10 min`);
   if (c.min_appm_total) parts.push(`e APPM próprio ${c.min_appm_total.toLocaleString("pt-BR")}+ no jogo`);
   if (c.min_cg_total) parts.push(`e CG ${c.min_cg_total}+ no jogo`);
+  if (c.no_goal_from != null)
+    parts.push(`e sem gol entre ${c.no_goal_from}' e ${c.no_goal_to ?? 90}' (se sair, aborta)`);
   if (c.scenarios?.length)
     parts.push(
       `num destes placares: ${c.scenarios

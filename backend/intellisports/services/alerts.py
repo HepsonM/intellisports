@@ -118,6 +118,9 @@ class RuleConfig(BaseModel):
     min_total_corners: int = Field(default=0, ge=0, le=30)
     max_total_corners: int | None = Field(default=None, ge=0, le=30)
     max_goal_diff: int | None = Field(default=None, ge=0, le=10)
+    # Aborto do funil combado (pedido do usuário, 17/12/2026): gol entre esses minutos cancela a entrada.
+    no_goal_from: int | None = Field(default=None, ge=0, le=120)
+    no_goal_to: int | None = Field(default=None, ge=0, le=125)
     cooldown_minutes: int = Field(default=15, ge=1, le=120)
     # Odd mínima do mercado-alvo (pedido do usuário, 08/12/2026): abaixo dela a regra não entra e espera, dentro da
     # janela, o minuto em que a odd chega lá (no "limite", a odd sobe enquanto o evento não sai).
@@ -658,6 +661,17 @@ def _scenario(name: str, hg: int, ag: int, favorite: str | None, events: list[Li
     return False
 
 
+def goal_between(snapshots: list[LiveSnapshot], minute_from: int, minute_to: int) -> bool:
+    """Saiu gol entre os minutos (inclusive), pelas fotos até agora: placar da última foto antes da faixa contra o da
+    última foto dentro dela. Sem foto antes da faixa, o ponto de partida é 0 × 0."""
+    before = [s for s in snapshots if s.minute < minute_from]
+    inside = [s for s in snapshots if minute_from <= s.minute <= minute_to]
+    if not inside:
+        return False
+    start = (before[-1].home_goals + before[-1].away_goals) if before else 0
+    return max(s.home_goals + s.away_goals for s in inside) > start
+
+
 def favorite_of(db: Session, match: Match) -> str | None:
     """O favorito pela média das casas no pré-jogo (foto de 1 h antes; sem ela, a antecipada). None se não houver."""
     for source in ("api_football", "api_football_early"):
@@ -698,6 +712,10 @@ def check(
         return Check(False, None, "diferença de gols grande demais")
     if config.scenarios and not any(_scenario(s, hg, ag, favorite, events or []) for s in config.scenarios):
         return Check(False, None, "nenhum cenário de placar pedido")
+    if config.no_goal_from is not None and goal_between(
+        snapshots, config.no_goal_from, config.no_goal_to if config.no_goal_to is not None else 125
+    ):
+        return Check(False, None, "saiu gol na faixa de aborto")
     corners_now = _count(last, ("corners",))
     if corners_now < config.min_total_corners or (
         config.max_total_corners is not None and corners_now > config.max_total_corners

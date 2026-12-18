@@ -26,6 +26,7 @@ from intellisports.services import alerts, api_football, live_insights, pressure
 SOURCE = "api_football"
 ADDED_2026_12_06 = (
     "scenarios", "min_shots_on_total", "min_possession_total", "min_appm_total", "min_appm_10", "min_cg_total",
+    "no_goal_from", "no_goal_to",
 )  # fmt: skip
 
 

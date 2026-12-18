@@ -1542,3 +1542,26 @@ Código `a74d4e3c` (`services/user_method.py`, `PROTOCOL_V2`), pedido pelo usuá
   vezes. Reprovar não prova que o método não tem vantagem; prova que ela não apareceu com clareza.
 
 Soma 1 no N (112).
+
+## 61. Funil combado (Hack): 10 regras fiéis aos tempos do método (17/12/2026, pedido do usuário)
+
+O usuário passou os tempos e mercados do "Hack" (funil de combos do Ruy Rizzo). A regra 43 só cobria o escanteio
+limite numa janela larga (75–88'): o primeiro disparo dela, Ajax × Getafe aos 87', perdeu no escanteio, e o gol saiu.
+O método vale para gol e/ou escanteio, e "bomba atômica" é sair os dois.
+
+- **1º tempo:** Over (mais um gol até o intervalo) 22–35'; se não sair gol, Limite (total + 0,5 escanteios) 36–39',
+  Asiático (total + 1, devolve no exato) 39–41' e Zoião gol (escanteio limite e gol limite juntos, "na alta") 39–41'.
+- **Fim:** Over 60–65'; Limite 85–87'; Asiático 86–88'; Zoião gol 87–89'.
+- **Aborto:** gol entre 22' e 35' cancela as entradas do 1º tempo; gol entre 60' e 65' cancela as do fim (campos
+  `no_goal_from`/`no_goal_to` das regras ao vivo, também no replay).
+- **Comum:** empate ou favorito perdendo por 1; APPM próprio 0,33+ e CG mínima do mesmo time; odd mínima 1,70; uma
+  entrada por jogo em cada regra. CG escolhida sem olhar resultado, pelo valor que ~70% dos times melhores atingem no
+  início da janela (~290 jogos gravados): 4 aos 22', 7 aos 36–39', 12 aos 60', 18 aos 85–87'.
+- **Zoião gol** são duas regras (lado do escanteio e lado do gol), medidas separadas; a "bomba" é as duas ganharem.
+  A versão "na baixa" (32'+) e o Zoião canto (+2 escanteios com proteção no exato) ficaram de fora.
+- **Regras 45 a 54**, critério de cada uma: 100 entradas, lucro médio > 0 com p < 0,05, prazo 31/05/2027. As regras 43 e
+  44 (versão provisória) foram desligadas e seguem no N.
+- **Fontes públicas** (blogs e vídeos de quem vende o método): zoião = +2 escanteios com proteção no exato; nenhum dado
+  verificável dos 93–99% de acerto anunciados.
+
+Soma 10 no N (122).
