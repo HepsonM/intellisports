@@ -1604,3 +1604,7 @@ resultado. Registrar soma 10 no N.
   critério (100 entradas, lucro médio > 0 com p < 0,05, prazo 31/05/2027). As 45 a 54 seguem ativas para comparar.
   Os alertas do Hack colados pelo usuário mostram só APPM e Equação de CG; a posse é uma hipótese do usuário.
   **N de tentativas: 132.**
+- **Hack + posse + chutes no gol** (pedido do usuário no mesmo dia; `scripts/register_hack_shots_on.py`): depois de
+  comparar as duas entradas do Hack Over HT (Sydney: 74% de posse e 1 chute no gol, perdeu; Frosinone: 45% e 4, ganhou),
+  regras 65 a 74 ("Hack+PC ..."): as 45 a 54 com posse de 55%+ e 3+ chutes no gol no 1º tempo ou 5+ no fim, do mesmo
+  time, mesmo critério. Hack, Hack+P e Hack+PC seguem ativos para comparar. **N de tentativas: 142.**

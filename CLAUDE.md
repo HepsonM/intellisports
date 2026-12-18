@@ -1081,4 +1081,5 @@ Wizard com barra de progresso, progresso salvo por usuário:
   pronta e não registrada (`scripts/register_funnel_v2.py`), à espera de ~5 jogos a mais. 695 testes no backend.
 - **18/12/2026, Hack + posse e apelidos** (`docs/fase-9-observacao.md`, seção 63): regras ativas com nomes curtos (Hack,
   Solto, Canto Relâmpago; só o nome muda). Regras 55 a 64 ("Hack+P"): as 45 a 54 com posse de 55%+ do time em foco,
-  mesmo critério; as 45 a 54 seguem ativas. **N de tentativas: 132.**
+  mesmo critério; as 45 a 54 seguem ativas. Regras 65 a 74 ("Hack+PC"): posse de 55%+ e 3+ chutes no gol no 1º tempo
+  ou 5+ no fim. **N de tentativas: 142.**
