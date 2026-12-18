@@ -113,6 +113,8 @@ class RuleConfig(BaseModel):
     min_appm_10: float = Field(default=0.0, ge=0, le=5)
     # "Equação de CG" do método funil (13/12/2026): chutes + escanteios não sequenciais do time em foco, no jogo.
     min_cg_total: int = Field(default=0, ge=0, le=80)
+    # APPM v2 (comparação com o CornerPro, 18/12/2026): (todos os chutes + chutes no gol) do time em foco por minuto.
+    min_shot_rate_total: float = Field(default=0.0, ge=0, le=5)
     race_n: int = Field(default=5, ge=2, le=15)  # corrida: a quantos escanteios
     # Jogo todo: escanteios já batidos (somando os dois times) e diferença máxima de gols no placar.
     min_total_corners: int = Field(default=0, ge=0, le=30)
@@ -661,6 +663,15 @@ def _scenario(name: str, hg: int, ag: int, favorite: str | None, events: list[Li
     return False
 
 
+def shot_rate(snap: LiveSnapshot, side: str) -> float:
+    """APPM v2: (todos os chutes + chutes no gol) do time por minuto. Na comparação com o índice de pressão do
+    CornerPro (3 jogos, 18/12/2026) foi a combinação dos nossos dados que mais se aproximou (correlação 0,53 contra
+    0,45 do APPM próprio)."""
+    team = snap.stats.get(side, {})
+    total = float(team.get("shots", 0) or 0) + float(team.get("shots_on", 0) or 0)
+    return total / max(1, snap.minute)
+
+
 def goal_between(snapshots: list[LiveSnapshot], minute_from: int, minute_to: int) -> bool:
     """Saiu gol entre os minutos (inclusive), pelas fotos até agora: placar da última foto antes da faixa contra o da
     última foto dentro dela. Sem foto antes da faixa, o ponto de partida é 0 × 0."""
@@ -773,6 +784,8 @@ def check(
             if recent / WINDOW < config.min_appm_10:
                 continue
         if config.min_cg_total and live_insights.chance_equation(snapshots, side) < config.min_cg_total:
+            continue
+        if config.min_shot_rate_total > 0 and shot_rate(last, side) < config.min_shot_rate_total:
             continue
         if _window_sum(snapshots, side, "corners", minute) < config.min_corners_10:
             continue

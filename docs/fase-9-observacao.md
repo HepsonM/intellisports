@@ -1565,3 +1565,31 @@ O método vale para gol e/ou escanteio, e "bomba atômica" é sair os dois.
   verificável dos 93–99% de acerto anunciados.
 
 Soma 10 no N (122).
+
+## 62. APPM próprio contra o CornerPro (18/12/2026, pedido do usuário)
+
+O usuário consultou o CornerPro no navegador e colou, de 3 jogos gravados pelo coletor, os ataques perigosos e a
+tabela "Índice de pressão minuto a minuto" (arquivos em `backend/data/cornerpro/`, fora do Git; nada foi baixado do
+site). `scripts/compare_cornerpro.py` compara com os nossos dados. Sofascore descartado de novo: API interna e termos
+que proíbem extração (estudo de 23/11).
+
+| Jogo | Mesmo time por cima (minutos) | Correlação da pressão | CornerPro ÷ nosso (ataques do dominante) |
+|---|---|---|---|
+| Ajax 1 × 2 Getafe | 74% | 0,36 | 2,6 |
+| Santos 4 × 0 Botafogo | 59% | 0,29 | 2,8 (0,8 no Santos) |
+| Flamengo 0 × 0 Chapecoense | 82% | 0,18 | 3,5 |
+
+- **Quem domina o jogo**, os dois costumam apontar igual; a exceção é o time que ronda a área sem chutar (Botafogo:
+  71% de presença na área de ataque, 61 ataques perigosos, levou 4).
+- **O minuto não bate:** o índice do CornerPro reage à bola perto da área; o nosso, a chute, xG e escanteio.
+- **Sem fator fixo** de conversão (0,8 a 3,5): "APPM 1+" não se traduz num número nosso por regra de três.
+- **Corte no jogo todo:** o APPM próprio separou os times com APPM 1+ no CornerPro dos demais (menor dos 1+: 0,38;
+  maior dos demais: 0,36). Com 0,33, deu a mesma resposta em 5 de 6 times.
+- **Fórmulas, minuto a minuto (janela de 5 min):** APPM próprio 0,45; chutes + escanteios 0,48; todos os chutes 0,51;
+  todos os chutes + no gol 0,53. A melhor por minuto (APPM v2) não separa os times no jogo todo (Flamengo 0,31 contra
+  Getafe 0,42).
+- **Leitura:** as regras 45 a 54 são o funil com a nossa régua, não uma cópia do Hack. Seguem como estão.
+
+**Versão 2 pronta, não registrada** (`scripts/register_funnel_v2.py`): as regras 45 a 54 com a fórmula (`own` ou
+`shots`, campo novo `min_shot_rate_total`) e o corte escolhidos depois de ~5 jogos a mais na comparação, sem olhar
+resultado. Registrar soma 10 no N.

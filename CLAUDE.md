@@ -1075,3 +1075,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   daquele tempo (campos `no_goal_from`/`no_goal_to`). Empate ou favorito perdendo por 1, APPM próprio 0,33+, CG mínima
   pelo minuto (4, 7, 12, 18), odd 1,70+, 100 entradas cada, prazo 31/05/2027. Regras 43 e 44 desligadas. **N de
   tentativas: 122.** 694 testes no backend.
+- **18/12/2026, APPM próprio contra o CornerPro** (`docs/fase-9-observacao.md`, seção 62): 3 jogos colados pelo
+  usuário (`scripts/compare_cornerpro.py`). Quem domina, os dois apontam igual; o minuto não bate (correlação 0,18 a
+  0,36) e não há fator fixo. O APPM próprio separou os times com APPM 1+ no CornerPro (corte ~0,37). Versão 2 do funil
+  pronta e não registrada (`scripts/register_funnel_v2.py`), à espera de ~5 jogos a mais. 695 testes no backend.
