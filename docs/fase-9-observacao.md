@@ -1593,3 +1593,14 @@ que proíbem extração (estudo de 23/11).
 **Versão 2 pronta, não registrada** (`scripts/register_funnel_v2.py`): as regras 45 a 54 com a fórmula (`own` ou
 `shots`, campo novo `min_shot_rate_total`) e o corte escolhidos depois de ~5 jogos a mais na comparação, sem olhar
 resultado. Registrar soma 10 no N.
+
+## 63. Hack + posse e apelidos das regras (18/12/2026)
+
+- **Apelidos** (pedido do usuário): as 16 regras ativas ganharam nomes curtos, só no campo `name` (fora do hash da
+  configuração; critério e N inalterados): Hack Over/Limite/Asiático/Zoião HT e FT (45 a 54), Solto Gol HT, Canto HT,
+  Asiático HT, Asiático FT e Gol FT (38 a 42) e Canto Relâmpago (37). As desligadas mantêm o nome original.
+- **Hack + posse** (pedido do usuário; `scripts/register_hack_possession.py`): as regras 45 a 54 com posse de 55%+ no
+  jogo do mesmo time do APPM e da CG (`min_possession_total`), registradas como regras 55 a 64 ("Hack+P ..."), mesmo
+  critério (100 entradas, lucro médio > 0 com p < 0,05, prazo 31/05/2027). As 45 a 54 seguem ativas para comparar.
+  Os alertas do Hack colados pelo usuário mostram só APPM e Equação de CG; a posse é uma hipótese do usuário.
+  **N de tentativas: 132.**

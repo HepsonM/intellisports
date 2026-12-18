@@ -1079,3 +1079,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   usuário (`scripts/compare_cornerpro.py`). Quem domina, os dois apontam igual; o minuto não bate (correlação 0,18 a
   0,36) e não há fator fixo. O APPM próprio separou os times com APPM 1+ no CornerPro (corte ~0,37). Versão 2 do funil
   pronta e não registrada (`scripts/register_funnel_v2.py`), à espera de ~5 jogos a mais. 695 testes no backend.
+- **18/12/2026, Hack + posse e apelidos** (`docs/fase-9-observacao.md`, seção 63): regras ativas com nomes curtos (Hack,
+  Solto, Canto Relâmpago; só o nome muda). Regras 55 a 64 ("Hack+P"): as 45 a 54 com posse de 55%+ do time em foco,
+  mesmo critério; as 45 a 54 seguem ativas. **N de tentativas: 132.**
