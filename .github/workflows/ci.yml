@@ -39,8 +39,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx prettier --check .
-      - run: npx tsc --noEmit
+      # O build gera os tipos globais do Next (LayoutProps, PageProps) em .next/types; o tsc depois dele os encontra.
       - run: npm run build
+      - run: npx tsc --noEmit
 
   secrets:
     runs-on: ubuntu-latest
