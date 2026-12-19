@@ -119,6 +119,11 @@ class RuleConfig(BaseModel):
     min_cg_total: int = Field(default=0, ge=0, le=80)
     # APPM v2 (comparação com o CornerPro, 18/12/2026): (todos os chutes + chutes no gol) do time em foco por minuto.
     min_shot_rate_total: float = Field(default=0.0, ge=0, le=5)
+    # Hack v2 (pedido do usuário, 19/12/2026): placar visto do time em foco (empate ou ele perdendo por 1) e atividade
+    # recente com "ou": N+ chutes no gol OU APPM próprio X+ nos últimos 10 min (basta um dos dois).
+    focus_score: Literal["level_or_behind_1"] | None = None
+    recent_shots_on_or: int = Field(default=0, ge=0, le=20)
+    recent_appm_or: float = Field(default=0.0, ge=0, le=5)
     race_n: int = Field(default=5, ge=2, le=15)  # corrida: a quantos escanteios
     # Jogo todo: escanteios já batidos (somando os dois times) e diferença máxima de gols no placar.
     min_total_corners: int = Field(default=0, ge=0, le=30)
@@ -213,6 +218,15 @@ def explain(c: RuleConfig) -> list[str]:
         (c.min_possession_5, "posse {}%+ nos últimos 5 min"),
     ]
     parts = [text.format(_num(value)) for value, text in team if value]
+    if c.focus_score == "level_or_behind_1":
+        parts.insert(0, "empatando ou perdendo por 1 (nunca ganhando nem perdendo por 2+)")
+    recent = []
+    if c.recent_shots_on_or:
+        recent.append(f"{c.recent_shots_on_or}+ chutes no gol")
+    if c.recent_appm_or:
+        recent.append(f"APPM próprio {_num(c.recent_appm_or)}+")
+    if recent:
+        parts.append(" ou ".join(recent) + " nos últimos 10 min")
     if parts:
         out.append("Do time em foco: " + "; ".join(parts) + ".")
     if c.require_strong_pressure:
@@ -882,6 +896,22 @@ def check(
             continue
         if config.min_shot_rate_total > 0 and shot_rate(last, side) < config.min_shot_rate_total:
             continue
+        if config.focus_score == "level_or_behind_1":
+            mine, theirs = (hg, ag) if side == "home" else (ag, hg)
+            if not (mine == theirs or theirs - mine == 1):
+                continue
+        if config.recent_shots_on_or or config.recent_appm_or:
+            shots_ok = bool(config.recent_shots_on_or) and (
+                _window_sum(snapshots, side, "shots_on", minute) >= config.recent_shots_on_or
+            )
+            appm_ok = (
+                bool(config.recent_appm_or)
+                and live_insights.has_danger(snapshots)
+                and sum(_window_sum(snapshots, side, k, minute) for k in live_insights.DANGER_KEYS) / WINDOW
+                >= config.recent_appm_or
+            )
+            if not (shots_ok or appm_ok):
+                continue
         if _window_sum(snapshots, side, "corners", minute) < config.min_corners_10:
             continue
         if _window_sum(snapshots, side, "shots", minute) < config.min_shots_10:
@@ -1247,12 +1277,16 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
         snaps = _corner_snapshots(db, alert.match_id)
         # O "mais" já ganho numa foto do 1º tempo não volta atrás: não precisa esperar a foto do intervalo, que
         # falta quando a coleta para (19/12/2026, Osasuna × Villarreal: 3º gol aos 31', coleta parada no intervalo).
+        # Vale a foto mais recente do 1º tempo, não a primeira que passou da linha: gol anulado pelo VAR some da foto
+        # seguinte, e o resultado volta a ficar em aberto (pedido do usuário, 19/12/2026).
         in_first = [s for s in snaps if s.status == "1H" and as_utc(s.captured_at) > as_utc(alert.at)]
-        if alert.market == "goals_limit_ht":
-            if any(s.home_goals + s.away_goals > alert.line for s in in_first):
+        if in_first and halftime_snapshot(snaps) is None:  # com a foto do intervalo, vale ela (abaixo)
+            latest = in_first[-1]
+            if alert.market == "goals_limit_ht":
+                if latest.home_goals + latest.away_goals > alert.line:
+                    return alert.odd - 1.0
+            elif _count(latest, ("corners",)) > alert.line:
                 return alert.odd - 1.0
-        elif any(_count(s, ("corners",)) > alert.line for s in in_first):
-            return alert.odd - 1.0
         if alert.market == "corners_limit_ht":
             half = halftime_snapshot(snaps)
             return None if half is None else _ladder_over_profit(alert.line, alert.odd, _count(half, ("corners",)))
@@ -1458,11 +1492,18 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
         return Resolution(90, end_at, "Fim do jogo sem mais escanteios (devolvida).") if finished else None
     if alert.market in HT_TARGETS and alert.line is not None:
         label = "gol" if alert.market == "goals_limit_ht" else "escanteio"
-        for snap in snaps:
-            if as_utc(snap.captured_at) <= as_utc(alert.at) or snap.status != "1H":
-                continue
-            count = snap.home_goals + snap.away_goals if label == "gol" else _count(snap, ("corners",))
-            if count > alert.line:
+
+        def counted(s: LiveSnapshot) -> int:
+            return s.home_goals + s.away_goals if label == "gol" else _count(s, ("corners",))
+
+        # O lance só vale se ainda aparece na foto mais recente (intervalo ou último minuto do 1º tempo): gol anulado
+        # pelo VAR tira o resultado da entrada (pedido do usuário, 19/12/2026).
+        first_half = [s for s in snaps if s.status == "1H" and as_utc(s.captured_at) > as_utc(alert.at)]
+        reference = halftime_snapshot(snaps) or (first_half[-1] if first_half else None)
+        for snap in first_half:
+            if reference is None or counted(reference) <= alert.line:
+                break
+            if counted(snap) > alert.line:
                 return Resolution(
                     snap.minute, as_utc(snap.captured_at), f"Saiu o {label} aos {snap.minute}': ganhou no 1º tempo."
                 )

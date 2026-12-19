@@ -700,6 +700,9 @@ export type AlertRuleConfig = {
   min_appm_total?: number;
   min_appm_10?: number;
   min_cg_total?: number;
+  focus_score?: "level_or_behind_1" | null;
+  recent_shots_on_or?: number;
+  recent_appm_or?: number;
   no_goal_from?: number | null;
   no_goal_to?: number | null;
   min_shot_rate_total?: number;

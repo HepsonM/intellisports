@@ -276,6 +276,16 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.min_appm_10) parts.push(`e APPM próprio ${c.min_appm_10.toLocaleString("pt-BR")}+ nos últimos 10 min`);
   if (c.min_appm_total) parts.push(`e APPM próprio ${c.min_appm_total.toLocaleString("pt-BR")}+ no jogo`);
   if (c.min_cg_total) parts.push(`e CG ${c.min_cg_total}+ no jogo`);
+  if (c.focus_score === "level_or_behind_1") parts.push("e time em foco empatando ou perdendo por 1");
+  if (c.recent_shots_on_or || c.recent_appm_or)
+    parts.push(
+      `e ${[
+        c.recent_shots_on_or ? `${c.recent_shots_on_or}+ chutes no gol` : "",
+        c.recent_appm_or ? `APPM próprio ${c.recent_appm_or.toLocaleString("pt-BR")}+` : "",
+      ]
+        .filter(Boolean)
+        .join(" ou ")} nos últimos 10 min`,
+    );
   if (c.min_shot_rate_total)
     parts.push(`e APPM v2 (chutes + chutes no gol) ${c.min_shot_rate_total.toLocaleString("pt-BR")}+ no jogo`);
   if (c.no_goal_from != null)

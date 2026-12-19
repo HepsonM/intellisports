@@ -468,6 +468,23 @@ def test_ht_limit_settles_on_the_first_half_goal_without_the_halftime_photo(game
             )
         db.commit()
         assert alerts.settle(db, alert) == pytest.approx(0.73)
+        # Gol anulado pelo VAR: a foto seguinte volta a 1 × 1 e a entrada fica sem resultado de novo.
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match_id,
+                captured_at=KICKOFF + timedelta(minutes=42),
+                status="1H",
+                minute=42,
+                extra=None,
+                home_goals=1,
+                away_goals=1,
+                stats={},
+            )  # fmt: skip
+        )
+        db.commit()
+        assert alerts.settle(db, alert) is None
+        assert alerts.resolution(db, alert) is None
 
 
 def test_card_defaults_are_registered_too(game):

@@ -583,7 +583,15 @@ function JournalContent() {
     placeholderData: keepPreviousData,
   });
   const data = query.data;
-  const byRule = (data?.entries ?? []).filter((e) => (ruleId === null || e.rule_id === ruleId) && inPeriod(e.at));
+  // Escopo (pedido do usuário, 19/12/2026): a conta começa do zero com as regras ativas; as desligadas ficam no
+  // arquivo, consultáveis à parte. Nada é apagado.
+  const [scope, setScope] = useState<"active" | "archive" | "all">("active");
+  const activeIds = new Set((data?.rules ?? []).filter((r) => r.active).map((r) => r.id));
+  const inScope = (id: number) => scope === "all" || (scope === "active") === activeIds.has(id);
+  const scopedRules = (data?.rules ?? []).filter((r) => inScope(r.id));
+  const byRule = (data?.entries ?? []).filter(
+    (e) => (ruleId === null ? inScope(e.rule_id) : e.rule_id === ruleId) && inPeriod(e.at),
+  );
   const rows = byRule.filter((e) => status === "all" || e.status === status);
   const decided = byRule.filter((e) => e.profit !== null);
   const wins = decided.filter((e) => (e.profit ?? 0) > 0).length;
@@ -620,6 +628,34 @@ function JournalContent() {
       {query.isError && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
       {data && (
         <>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {(
+              [
+                ["active", "Regras ativas"],
+                ["archive", "Arquivo (desligadas)"],
+                ["all", "Todas"],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                variant={scope === value ? "default" : "outline"}
+                className="h-8"
+                onClick={() => {
+                  setScope(value);
+                  setRuleId(null);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+            <span className="text-muted-foreground">
+              {scope === "active"
+                ? "A conta começa do zero com as regras ligadas hoje."
+                : scope === "archive"
+                  ? "Regras desligadas: o histórico delas fica guardado aqui."
+                  : "Todas as regras, ligadas e desligadas."}
+            </span>
+          </div>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             <MetricCard label={selectedRule ? "Entradas da regra" : "Entradas"} value={String(byRule.length)} />
             <MetricCard label="Decididas" value={String(decided.length)}>
@@ -667,7 +703,7 @@ function JournalContent() {
                   aria-label="Regra"
                 >
                   <option value="all">Todas as regras</option>
-                  {data.rules.map((r) => (
+                  {scopedRules.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.name}
                     </option>
@@ -832,7 +868,7 @@ function JournalContent() {
               )}
             </TabsPanel>
             <TabsPanel value="regras" className="flex flex-col gap-4">
-              <RuleSummary rules={data.rules} selected={ruleId} onSelect={setRuleId} />
+              <RuleSummary rules={scopedRules} selected={ruleId} onSelect={setRuleId} />
               <CumulativeChart data={data} selected={ruleId} />
             </TabsPanel>
             <TabsPanel value="laboratorio" className="flex flex-col gap-4">

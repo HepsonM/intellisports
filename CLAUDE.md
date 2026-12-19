@@ -1083,3 +1083,11 @@ Wizard com barra de progresso, progresso salvo por usuário:
   Solto, Canto Relâmpago; só o nome muda). Regras 55 a 64 ("Hack+P"): as 45 a 54 com posse de 55%+ do time em foco,
   mesmo critério; as 45 a 54 seguem ativas. Regras 65 a 74 ("Hack+PC"): posse de 55%+ e 3+ chutes no gol no 1º tempo
   ou 5+ no fim. **N de tentativas: 142.**
+- **19/12/2026, Hack v2** (pedido do usuário: menos alertas, mais filtro; `scripts/register_hack_v2.py`): as 36 regras
+  ao vivo ativas (Hack, Hack+P, Hack+PC, Solto, Canto Relâmpago) foram desligadas e ficam no Arquivo do Diário; no lugar,
+  4 regras (Over HT, Limite HT, Over FT, Limite FT) com time em foco empatando ou perdendo por 1 (`focus_score`), pressão
+  50+ por 3 min, 1+ chute no gol OU APPM próprio 0,50+ nos últimos 10 min (`recent_shots_on_or`, `recent_appm_or`),
+  posse 55%+ e sem um a menos (`red_card: focus_not_down`); mesmo critério de 100 entradas. **N de tentativas: 146.**
+  Diário abre em "Regras ativas" (conta do zero); "Arquivo" mostra as desligadas. "Mais" do 1º tempo liquida pela
+  foto mais recente do 1º tempo quando falta a do intervalo; gol anulado pelo VAR tira o resultado. Testes do backend
+  com o painel ligado estouram a memória do `api-dev`: rodar com `docker compose run --rm --no-deps api-dev pytest`.

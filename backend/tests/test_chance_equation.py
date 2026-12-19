@@ -41,3 +41,35 @@ def test_new_field_at_default_keeps_old_hashes():
     dump = old.model_dump()
     assert dump["min_cg_total"] == 0
     assert replay.config_hash(old) == replay.config_hash(alerts.RuleConfig.model_validate(dump))
+
+
+def _game(home_goals: int, away_goals: int, recent_shots_on: int):
+    """Mandante com 15 chutes aos 79'; chutes no gol só nos últimos 10 minutos (`recent_shots_on`)."""
+    out = []
+    for m in range(1, 80):
+        s = _snap(m, m // 5, 0, 1, 0)
+        s.stats["home"]["shots_on"] = recent_shots_on if m >= 75 else 0
+        s.home_goals, s.away_goals = home_goals, away_goals
+        out.append(s)
+    return out
+
+
+def test_hack_v2_score_seen_from_the_team_in_focus_and_recent_activity():
+    """Hack v2 (19/12/2026): só empatando ou perdendo por 1; 1+ chute no gol OU APPM recente nos últimos 10 min."""
+    base = {
+        "minute_from": 75, "minute_to": 88, "pressure_side": "either", "pressure_min": 0, "pressure_minutes": 1,
+        "min_cg_total": 15, "focus_score": "level_or_behind_1", "recent_shots_on_or": 1,
+    }  # fmt: skip
+    config = alerts.RuleConfig.model_validate(base)
+
+    def run(hg: int, ag: int, recent: int) -> bool:
+        snaps = _game(hg, ag, recent)
+        return alerts.check(config, snaps, pressure.series(pressure.snapshot_points(snaps))).ok
+
+    assert run(0, 0, 1) and run(0, 1, 1)
+    assert not run(0, 2, 1)  # perdendo por 2
+    assert not run(1, 0, 1)  # o mandante ganhando (o visitante não cumpre a CG)
+    assert not run(3, 0, 1)
+    assert not run(0, 0, 0)  # sem chute no gol recente e sem APPM (a fonte de teste não tem chutes de dentro da área)
+    text = " ".join(alerts.explain(config))
+    assert "empatando ou perdendo por 1" in text and "1+ chutes no gol nos últimos 10 min" in text
