@@ -1509,6 +1509,10 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
             if reference is None or counted(reference) <= alert.line:
                 break
             if counted(snap) > alert.line:
+                goals = _goals_after(db, alert) if label == "gol" else []
+                if goals and goals[0].minute <= snap.minute:  # o minuto do gol, não o da foto que o mostrou
+                    g = goals[0]
+                    return Resolution(g.minute, as_utc(g.seen_at), f"Saiu o gol aos {g.minute}': ganhou no 1º tempo.")
                 return Resolution(
                     snap.minute, as_utc(snap.captured_at), f"Saiu o {label} aos {snap.minute}': ganhou no 1º tempo."
                 )
