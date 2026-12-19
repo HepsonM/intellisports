@@ -120,6 +120,44 @@ def test_settle_next_goal_and_over_line(game):
         assert stats.settled == 1 and stats.wins == 0.5 and stats.avg_odd == 1.9
 
 
+def test_decided_outcome_is_kept_until_the_game_changes(game, monkeypatch):
+    """O resultado de uma entrada decidida fica guardado (a tela do Diário liquida centenas de entradas por vez), mas
+    qualquer mudança no jogo (gol anulado na ressincronização dos eventos, placar corrigido) obriga a recalcular."""
+    factory, user_id, match_id = game
+    with factory() as db:
+        match = db.get(Match, match_id)
+        r = rule(db, user_id, pressure_side="home", pressure_min=30)
+        event = {e.rule_id: e for e in alerts.evaluate(db, user_id, match, KICKOFF + timedelta(minutes=70))}[r.id]
+        goal = LiveEvent(
+            source="api_football",
+            match_id=match_id,
+            minute=78,
+            extra=0,
+            side="home",
+            type="Goal",
+            detail="Normal Goal",
+            player="X",
+            seen_at=KICKOFF + timedelta(minutes=79),
+        )
+        db.add(goal)
+        match.status, match.home_goals, match.away_goals = "finished", 1, 0
+        db.commit()
+        calls = []
+        real = alerts.settle
+        monkeypatch.setattr(alerts, "settle", lambda s, a: calls.append(a.id) or real(s, a))
+        with alerts.snapshot_cache():
+            assert alerts.outcome(db, event)[0] == pytest.approx(1.0)
+        with alerts.snapshot_cache():
+            assert alerts.outcome(db, event)[0] == pytest.approx(1.0)
+        assert len(calls) == 1  # a segunda leitura veio da memória
+        db.delete(goal)  # a fonte retirou o gol
+        match.home_goals = 0
+        db.commit()
+        with alerts.snapshot_cache():
+            assert alerts.outcome(db, event)[0] is None  # sem gol e sem a foto final: ainda não dá para saber
+        assert len(calls) == 2
+
+
 def test_alert_without_price_does_not_fire(game):
     """Sem preço do mercado-alvo (casa travou, foto velha, mercado inexistente) a regra não dispara: entrada sem odd
     não mede nada. Com o preço de volta, a regra pode disparar."""

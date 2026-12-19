@@ -19,6 +19,9 @@ import logging
 import re
 import unicodedata
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -999,14 +1002,37 @@ def _corners_at(snapshots: list[LiveSnapshot], side: str) -> list[tuple[datetime
     return [(as_utc(s.captured_at), int(s.stats.get(side, {}).get("corners", 0) or 0)) for s in snapshots]
 
 
+_SNAPSHOT_CACHE: ContextVar[dict[int, list[LiveSnapshot]] | None] = ContextVar("_snapshot_cache", default=None)
+
+
+@contextmanager
+def snapshot_cache() -> Iterator[None]:
+    """Lê as fotos de cada jogo uma vez só dentro do bloco (telas que liquidam centenas de entradas de uma vez).
+
+    Só para leitura: dentro do bloco, fotos novas gravadas depois da primeira leitura não aparecem."""
+    token = _SNAPSHOT_CACHE.set({})
+    prints = _FINGERPRINTS.set({})
+    try:
+        yield
+    finally:
+        _FINGERPRINTS.reset(prints)
+        _SNAPSHOT_CACHE.reset(token)
+
+
 def _corner_snapshots(db: Session, match_id: int) -> list[LiveSnapshot]:
-    return list(
+    cache = _SNAPSHOT_CACHE.get()
+    if cache is not None and match_id in cache:
+        return cache[match_id]
+    snaps = list(
         db.scalars(
             select(LiveSnapshot)
             .where(LiveSnapshot.match_id == match_id, LiveSnapshot.source == "api_football")
             .order_by(LiveSnapshot.captured_at)
         )
     )
+    if cache is not None:
+        cache[match_id] = snaps
+    return snaps
 
 
 def next_corner_side(snapshots: list[LiveSnapshot], at: datetime) -> str | None:
@@ -1221,7 +1247,7 @@ def rule_stats(db: Session, rule_id: int) -> RuleStats:
     odds: list[float] = []
     probs: list[float] = []
     for e in events:
-        result = settle(db, e)
+        result, _ = outcome(db, e, with_resolution=False)
         if e.odd is not None and result is not None:
             settled += 1
             profit += result
@@ -1439,3 +1465,58 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
         if finished and snaps:
             return Resolution(90, end_at, f"Fim do jogo: {_count(snaps[-1], keys)} {label}, linha {_br(alert.line)}.")
     return None
+
+
+# --- Resultado guardado das entradas já decididas (telas com centenas de entradas) ---------------------------------
+
+_DECIDED: dict[int, tuple[tuple[Any, ...], float, Resolution | None]] = {}
+_FINGERPRINTS: ContextVar[dict[int, tuple[Any, ...]] | None] = ContextVar("_fingerprints", default=None)
+
+
+def _match_fingerprint(db: Session, match_id: int) -> tuple[Any, ...]:
+    """Tudo o que pode mudar o resultado de uma entrada do jogo: o jogo, as fotos, os eventos e o elenco gravados.
+    Qualquer correção (foto final recuperada, eventos ressincronizados, placar do CSV) muda a impressão digital."""
+    memo = _FINGERPRINTS.get()
+    if memo is not None and match_id in memo:
+        return memo[match_id]
+    match = db.get(Match, match_id)
+    snaps = db.execute(
+        select(func.count(LiveSnapshot.id), func.max(LiveSnapshot.id)).where(LiveSnapshot.match_id == match_id)
+    ).one()
+    events = db.execute(
+        select(func.count(LiveEvent.id), func.max(LiveEvent.id)).where(LiveEvent.match_id == match_id)
+    ).one()
+    players = db.execute(
+        select(func.count(), func.max(LivePlayer.updated_at)).where(LivePlayer.match_id == match_id)
+    ).one()
+    fp = (
+        None if match is None else (match.status, match.updated_at),
+        tuple(snaps),
+        tuple(events),
+        tuple(players),
+    )
+    if memo is not None:
+        memo[match_id] = fp
+    return fp
+
+
+def outcome(db: Session, alert: AlertEvent, with_resolution: bool = True) -> tuple[float | None, Resolution | None]:
+    """Resultado (settle) e, se pedido, como foi decidida (resolution). Entrada decidida fica guardada em memória
+    enquanto nada do jogo mudar; entrada pendente é sempre recalculada. Mesmo resultado de settle e resolution."""
+    key = (
+        _match_fingerprint(db, alert.match_id),
+        alert.market,
+        alert.line,
+        alert.side,
+        alert.odd,
+        alert.minute,
+        alert.at,
+    )
+    hit = _DECIDED.get(alert.id)
+    if hit is not None and hit[0] == key and (hit[2] is not None or not with_resolution):
+        return hit[1], hit[2]
+    result = settle(db, alert)
+    how = resolution(db, alert) if with_resolution and (result is not None or alert.odd is None) else None
+    if result is not None:
+        _DECIDED[alert.id] = (key, result, how)
+    return result, how

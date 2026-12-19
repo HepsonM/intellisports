@@ -69,8 +69,7 @@ def entries(db: Session, user_id: uuid.UUID, rule_id: int | None = None, limit: 
         query = query.where(AlertEvent.rule_id == rule_id)
     out = []
     for event, rule_name, match, home_name, away_name in db.execute(query):
-        result = alerts.settle(db, event)
-        how = alerts.resolution(db, event) if result is not None or event.odd is None else None
+        result, how = alerts.outcome(db, event)
         out.append(
             Entry(
                 id=event.id,

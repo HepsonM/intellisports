@@ -884,11 +884,13 @@ def list_rules(user: UserDep, db: DbDep) -> RulesView:
         db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.created_at.desc()))
     )
     names = {r.name for r in rules}
+    with alerts.snapshot_cache():
+        views = [_rule_view(db, r) for r in rules]
     return RulesView(
         defaults_missing=sum(
             1 for item in [*alerts.DEFAULT_RULES, *prelive.PRELIVE_DEFAULT_RULES] if item["name"] not in names
         ),
-        rules=[_rule_view(db, r) for r in rules],
+        rules=views,
         trials_in_n=trial_count(db, user.id),
         defaults=alerts.RuleConfig().model_dump(),
     )
@@ -1012,13 +1014,14 @@ class JournalView(BaseModel):
 
 @router.get("/journal")
 def journal_view(user: UserDep, db: DbDep, rule_id: int | None = None) -> JournalView:
-    rows = journal.entries(db, user.id, rule_id)
-    rules = db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.created_at))
-    return JournalView(
-        entries=[EntryView(**row.__dict__) for row in rows],
-        cumulative=journal.cumulative(rows),
-        rules=[_rule_view(db, r) for r in rules],
-    )
+    with alerts.snapshot_cache():
+        rows = journal.entries(db, user.id, rule_id)
+        rules = db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.created_at))
+        return JournalView(
+            entries=[EntryView(**row.__dict__) for row in rows],
+            cumulative=journal.cumulative(rows),
+            rules=[_rule_view(db, r) for r in rules],
+        )
 
 
 class ReplayBody(BaseModel):
