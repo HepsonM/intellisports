@@ -1245,6 +1245,14 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
         return 0.0 if finished and not _stalled(snaps) else None  # sem mais escanteios: a casa devolve a aposta
     if alert.market in ("goals_limit_ht", "corners_limit_ht") and alert.line is not None:
         snaps = _corner_snapshots(db, alert.match_id)
+        # O "mais" já ganho numa foto do 1º tempo não volta atrás: não precisa esperar a foto do intervalo, que
+        # falta quando a coleta para (19/12/2026, Osasuna × Villarreal: 3º gol aos 31', coleta parada no intervalo).
+        in_first = [s for s in snaps if s.status == "1H" and as_utc(s.captured_at) > as_utc(alert.at)]
+        if alert.market == "goals_limit_ht":
+            if any(s.home_goals + s.away_goals > alert.line for s in in_first):
+                return alert.odd - 1.0
+        elif any(_count(s, ("corners",)) > alert.line for s in in_first):
+            return alert.odd - 1.0
         if alert.market == "corners_limit_ht":
             half = halftime_snapshot(snaps)
             return None if half is None else _ladder_over_profit(alert.line, alert.odd, _count(half, ("corners",)))

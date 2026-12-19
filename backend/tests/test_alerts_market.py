@@ -440,6 +440,36 @@ def test_ht_limit_won_when_the_first_photo_after_the_goal_is_halftime(game):
         assert how is not None and how.minute == 36 and "Saiu o gol aos 36'" in how.text
 
 
+def test_ht_limit_settles_on_the_first_half_goal_without_the_halftime_photo(game):
+    """Coleta parada no intervalo (19/12/2026, Osasuna × Villarreal): o gol do 1º tempo já decide o "mais"."""
+    from intellisports.models import AlertEvent
+
+    factory, user_id, match_id = game
+    with factory() as db:
+        r = rule(db, user_id, pressure_side="none", target="goals_limit_ht")
+        alert = AlertEvent(
+            rule_id=r.id, match_id=match_id, at=KICKOFF + timedelta(minutes=22), minute=22, home_goals=1,
+            away_goals=1, message="x", side=None, market="goals_limit_ht", line=2.5, odd=1.73, fair=0.54,
+        )  # fmt: skip
+        db.add(alert)
+        for minute, away in ((30, 1), (40, 2)):
+            db.add(
+                LiveSnapshot(
+                    source="api_football",
+                    match_id=match_id,
+                    captured_at=KICKOFF + timedelta(minutes=minute),
+                    status="1H",
+                    minute=minute,
+                    extra=None,
+                    home_goals=1,
+                    away_goals=away,
+                    stats={},
+                )  # fmt: skip
+            )
+        db.commit()
+        assert alerts.settle(db, alert) == pytest.approx(0.73)
+
+
 def test_card_defaults_are_registered_too(game):
     factory, user_id, _ = game
     with factory() as db:
