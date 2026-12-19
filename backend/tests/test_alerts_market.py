@@ -120,6 +120,32 @@ def test_settle_next_goal_and_over_line(game):
         assert stats.settled == 1 and stats.wins == 0.5 and stats.avg_odd == 1.9
 
 
+def test_focus_not_down_blocks_only_the_team_with_fewer_players(game):
+    """ "Time em foco sem um a menos" (19/12/2026, Empoli × Sampdoria): sem expulsão dispara; com o time em foco
+    expulso não dispara; com o adversário expulso (o time em foco tem um a mais) dispara."""
+    factory, user_id, match_id = game
+    with factory() as db:
+        match = db.get(Match, match_id)
+        r = rule(db, user_id, pressure_side="home", pressure_min=30, red_card="focus_not_down")
+        red = LiveEvent(
+            source="api_football",
+            match_id=match_id,
+            minute=50,
+            extra=0,
+            side="home",
+            type="Card",
+            detail="Red Card",
+            player="Y",
+            seen_at=KICKOFF + timedelta(minutes=50),
+        )
+        db.add(red)
+        db.commit()
+        assert r.id not in [e.rule_id for e in alerts.evaluate(db, user_id, match, KICKOFF + timedelta(minutes=70))]
+        red.side = "away"  # quem tem um a menos é o adversário
+        db.commit()
+        assert r.id in [e.rule_id for e in alerts.evaluate(db, user_id, match, KICKOFF + timedelta(minutes=70))]
+
+
 def test_decided_outcome_is_kept_until_the_game_changes(game, monkeypatch):
     """O resultado de uma entrada decidida fica guardado (a tela do Diário liquida centenas de entradas por vez), mas
     qualquer mudança no jogo (gol anulado na ressincronização dos eventos, placar corrigido) obriga a recalcular."""
@@ -521,3 +547,65 @@ def test_cards_without_events_count_zero_only_when_final_shows_none(game, away, 
         db.commit()
         assert grid_lines.actual_counts(db, match, "cards") == expected
         assert line_value_protocol._total(db, match, "cards") == (None if expected is None else 0)
+
+
+def test_explain_lists_every_condition_in_portuguese():
+    config = alerts.RuleConfig(
+        minute_from=22,
+        minute_to=35,
+        scenarios=["level", "favorite_behind_by_1"],
+        max_total_goals=2,
+        no_goal_from=22,
+        no_goal_to=35,
+        pressure_side="either",
+        pressure_min=0,
+        min_possession_total=55,
+        min_shots_on_total=3,
+        min_cg_total=4,
+        min_appm_total=0.33,
+        red_card="focus_not_down",
+        target="goals_limit_ht",
+        min_odd=1.7,
+        cooldown_minutes=120,
+    )
+    text = " ".join(alerts.explain(config))
+    for piece in (
+        "do minuto 22 ao 35",
+        "empate ou favorito",
+        "No máximo 2 gol(s)",
+        "Aborta se sair gol entre 22' e 35'",
+        "posse no jogo 55%+",
+        "3+ chutes no gol no jogo",
+        "CG (chutes + escanteios não seguidos) 4+",
+        "APPM próprio 0,33+ no jogo",
+        "não está com um a menos",
+        "odd 1,7 ou mais",
+    ):
+        assert piece in text
+
+
+def test_strength_uses_only_what_was_known_at_the_trigger(game):
+    factory, user_id, match_id = game
+    with factory() as db:
+        match = db.get(Match, match_id)
+        r = rule(db, user_id, pressure_side="home", pressure_min=30)
+        event = {e.rule_id: e for e in alerts.evaluate(db, user_id, match, KICKOFF + timedelta(minutes=70))}[r.id]
+        power = alerts.strength(db, event)
+        assert power is not None and power.side == "home"
+        assert power.pressure > 0 and power.shots_on_10 == 5  # 1 chute no gol a cada 2 minutos, nos últimos 10
+        # Uma foto depois do disparo, com muito mais chutes, não muda a força no disparo.
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match_id,
+                captured_at=KICKOFF + timedelta(minutes=75),
+                status="2H",
+                minute=75,
+                extra=None,
+                home_goals=0,
+                away_goals=0,
+                stats={"home": {"shots_on": 99, "shots": 99}, "away": {}},
+            )
+        )
+        db.commit()
+        assert alerts.strength(db, event) == power

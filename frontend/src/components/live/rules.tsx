@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -11,7 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Term } from "@/components/term";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, formatPct } from "@/lib/api";
+import { api, formatDateTime, formatPct } from "@/lib/api";
 import type { AlertRuleConfig, AlertRules, PreliveRuleConfig } from "@/lib/types";
 
 const fmt = (v: number | null, digits = 1) =>
@@ -209,10 +210,23 @@ function PreliveRuleForm({ onDone }: { onDone: () => void }) {
     </form>
   );
 }
+const FAMILIES = ["Todas", "Hack", "Hack+P", "Hack+PC", "Solto", "Canto Relâmpago", "Outras"] as const;
+
+/** Família da regra pelo nome (os apelidos de 18/12/2026). */
+function familyOf(name: string): (typeof FAMILIES)[number] {
+  if (name.startsWith("Hack+PC ")) return "Hack+PC";
+  if (name.startsWith("Hack+P ")) return "Hack+P";
+  if (name.startsWith("Hack ")) return "Hack";
+  if (name.startsWith("Solto ")) return "Solto";
+  if (name.startsWith("Canto Relâmpago")) return "Canto Relâmpago";
+  return "Outras";
+}
+
 const RED_CARDS: Record<AlertRuleConfig["red_card"], string> = {
   any: "Tanto faz",
   opponent_down: "Adversário com um a menos",
   no_red: "Ninguém expulso",
+  focus_not_down: "Time em foco sem um a menos",
 };
 
 function NumberField({
@@ -610,6 +624,7 @@ function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () 
 
 export function RulesCard() {
   const client = useQueryClient();
+  const [family, setFamily] = useState<(typeof FAMILIES)[number]>("Todas");
   const [creating, setCreating] = useState<"live" | "prelive" | null>(null);
   const query = useQuery({ queryKey: ["alert-rules"], queryFn: () => api<AlertRules>("/api/live/rules") });
   const toggle = useMutation({
@@ -642,63 +657,109 @@ export function RulesCard() {
           </EmptyState>
         ) : (
           <ul className="flex flex-col gap-2">
-            {d.rules.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border p-3 text-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">
-                    {r.name} {!r.active && <span className="text-muted-foreground">(desligada)</span>}
-                  </p>
-                  <p className="text-muted-foreground text-xs">
-                    {r.config.kind === "prelive"
-                      ? preliveSummary(r.config as unknown as Partial<PreliveRuleConfig>)
-                      : `${r.config.minute_from}'–${r.config.minute_to}' · ${SCORE_STATES[r.config.score_state]} · ${
-                          r.config.pressure_side === "none"
-                            ? "sem pressão"
-                            : `pressão de ${PRESSURE_SIDES[r.config.pressure_side].toLowerCase()} ≥ ${r.config.pressure_min} por ${r.config.pressure_minutes} min`
-                        }`}
-                  </p>
-                  <p className="text-muted-foreground text-xs">
-                    {r.alerts} alerta(s).{" "}
-                    {r.config.kind === "prelive"
-                      ? ""
-                      : r.evaluated > 0
-                        ? `Gol nos ${d.follow_up_minutes} min seguintes em ${r.goal_after} de ${r.evaluated} (${formatPct(r.goal_after / r.evaluated, 0)}).`
-                        : "Sem jogos encerrados com alerta ainda."}
-                  </p>
-                  <p className="text-xs">
-                    <span className="text-muted-foreground">Mercado: {TARGETS[r.target]}.</span>{" "}
-                    <SampleBadge n={r.settled} min={100} className="mr-1 align-middle" />
-                    {r.settled > 0 ? (
-                      <>
-                        Acertou {fmt(r.wins, 1)} de {r.settled} ({formatPct(r.wins / r.settled, 0)}
-                        {r.market_prob !== null && `; o mercado dava ${formatPct(r.market_prob, 0)}`}) · odd média{" "}
-                        {r.avg_odd?.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ·{" "}
-                        <strong className={r.profit >= 0 ? "text-up" : "text-down"}>
-                          ROI {formatPct(r.profit / r.settled, 1)}
-                        </strong>{" "}
-                        <span className="text-muted-foreground">
-                          (1 unidade por alerta, à odd do disparo). Com menos de 100 alertas, é ruído.
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        {r.with_odds > 0
-                          ? `${r.with_odds} alerta(s) com odd gravada, esperando o resultado.`
-                          : "Nenhum alerta com odd ao vivo ainda."}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  className="h-11"
-                  onClick={() => toggle.mutate(r.id)}
-                  disabled={toggle.isPending}
+            <li className="flex flex-wrap gap-2" aria-label="Filtrar por família">
+              {FAMILIES.map((f) => {
+                const n = d.rules.filter((r) => f === "Todas" || familyOf(r.name) === f).length;
+                return n === 0 ? null : (
+                  <Button
+                    key={f}
+                    variant={family === f ? "default" : "outline"}
+                    className="h-9"
+                    onClick={() => setFamily(f)}
+                  >
+                    {f} ({n})
+                  </Button>
+                );
+              })}
+            </li>
+            {d.rules
+              .filter((r) => family === "Todas" || familyOf(r.name) === family)
+              .map((r) => (
+                <li
+                  key={r.id}
+                  className="flex flex-wrap items-start justify-between gap-2 rounded-xl border p-3 text-sm"
                 >
-                  {r.active ? "Desligar" : "Ligar"}
-                </Button>
-              </li>
-            ))}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">
+                      {r.name} {!r.active && <span className="text-muted-foreground">(desligada)</span>}
+                    </p>
+                    <p className="text-muted-foreground text-xs">
+                      {r.config.kind === "prelive"
+                        ? preliveSummary(r.config as unknown as Partial<PreliveRuleConfig>)
+                        : `${r.config.minute_from}'–${r.config.minute_to}' · ${SCORE_STATES[r.config.score_state]} · ${
+                            r.config.pressure_side === "none"
+                              ? "sem pressão"
+                              : `pressão de ${PRESSURE_SIDES[r.config.pressure_side].toLowerCase()} ≥ ${r.config.pressure_min} por ${r.config.pressure_minutes} min`
+                          }`}
+                    </p>
+                    <p className="text-muted-foreground text-xs">
+                      {r.alerts} alerta(s).{" "}
+                      {r.config.kind === "prelive"
+                        ? ""
+                        : r.evaluated > 0
+                          ? `Gol nos ${d.follow_up_minutes} min seguintes em ${r.goal_after} de ${r.evaluated} (${formatPct(r.goal_after / r.evaluated, 0)}).`
+                          : "Sem jogos encerrados com alerta ainda."}
+                    </p>
+                    <p className="text-xs">
+                      <span className="text-muted-foreground">Mercado: {TARGETS[r.target]}.</span>{" "}
+                      <SampleBadge n={r.settled} min={100} className="mr-1 align-middle" />
+                      {r.settled > 0 ? (
+                        <>
+                          Acertou {fmt(r.wins, 1)} de {r.settled} ({formatPct(r.wins / r.settled, 0)}
+                          {r.market_prob !== null && `; o mercado dava ${formatPct(r.market_prob, 0)}`}) · odd média{" "}
+                          {r.avg_odd?.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ·{" "}
+                          <strong className={r.profit >= 0 ? "text-up" : "text-down"}>
+                            ROI {formatPct(r.profit / r.settled, 1)}
+                          </strong>{" "}
+                          <span className="text-muted-foreground">
+                            (1 unidade por alerta, à odd do disparo). Com menos de 100 alertas, é ruído.
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {r.with_odds > 0
+                            ? `${r.with_odds} alerta(s) com odd gravada, esperando o resultado.`
+                            : "Nenhum alerta com odd ao vivo ainda."}
+                        </span>
+                      )}
+                    </p>
+                    <details className="mt-1">
+                      <summary className="text-primary cursor-pointer text-xs font-medium">Ver detalhes</summary>
+                      <div className="bg-muted/40 mt-2 flex flex-col gap-2 rounded-lg p-3 text-xs">
+                        {r.conditions.length > 0 && (
+                          <div>
+                            <p className="font-medium">Como funciona</p>
+                            <ul className="text-muted-foreground mt-1 list-disc pl-4">
+                              {r.conditions.map((c) => (
+                                <li key={c}>{c}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        <div>
+                          <p className="font-medium">Hipótese registrada</p>
+                          <p className="text-muted-foreground mt-1 whitespace-pre-line">{r.hypothesis}</p>
+                        </div>
+                        <p className="text-muted-foreground">
+                          Registrada em {formatDateTime(r.created_at)}. Não pode ser editada: mudar uma condição é
+                          registrar uma regra nova (soma 1 no N).{" "}
+                          <Link href={`/diario?aba=entradas&regra=${r.id}`} className="text-primary underline">
+                            Ver as entradas desta regra
+                          </Link>
+                        </p>
+                      </div>
+                    </details>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => toggle.mutate(r.id)}
+                    disabled={toggle.isPending}
+                  >
+                    {r.active ? "Desligar" : "Ligar"}
+                  </Button>
+                </li>
+              ))}
           </ul>
         )}
         {d.defaults_missing > 0 && (

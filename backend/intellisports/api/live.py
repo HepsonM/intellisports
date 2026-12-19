@@ -840,6 +840,7 @@ class RuleView(BaseModel):
     profit: float
     avg_odd: float | None
     market_prob: float | None
+    conditions: list[str] = []  # todas as condições em português (tela de regras, "Ver detalhes")
 
 
 class RulesView(BaseModel):
@@ -873,6 +874,9 @@ def _rule_view(db: Any, rule: AlertRule) -> RuleView:
         profit=round(s.profit, 3),
         avg_odd=s.avg_odd,
         market_prob=s.market_prob,
+        conditions=[]
+        if alerts.is_prelive(rule.config)
+        else alerts.explain(alerts.RuleConfig.model_validate(rule.config)),
     )
 
 
@@ -1004,6 +1008,11 @@ class EntryView(BaseModel):
     decided_minute: int | None = None
     decided_at: datetime | None = None
     decided_text: str | None = None
+    focus_side: str | None = None
+    focus_pressure: float | None = None
+    focus_appm_10: float | None = None
+    focus_shots_on_10: int | None = None
+    focus_xg_10: float | None = None
 
 
 class JournalView(BaseModel):

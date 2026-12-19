@@ -7,6 +7,7 @@ import { Suspense, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { AlertsNow } from "@/components/live/alerts-now";
 import { LiveBoard } from "@/components/live/live-board";
 import { MatchPanel } from "@/components/live/match-panel";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -90,6 +91,7 @@ function LivePageContent() {
           Nada aqui é recomendação: a tela descreve o jogo. A maioria dos apostadores perde por causa da margem.
         </span>
       </p>
+      <AlertsNow compact />
       <div className="grid gap-4 xl:grid-cols-[minmax(400px,34%)_minmax(0,1fr)] xl:items-start">
         <Card className="xl:sticky xl:top-[6.5rem] xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
           <CardHeader>

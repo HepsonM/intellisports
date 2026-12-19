@@ -39,6 +39,12 @@ class Entry:
     decided_minute: int | None = None  # minuto do jogo em que a entrada ficou decidida
     decided_at: datetime | None = None
     decided_text: str | None = None  # como foi decidida, com os nomes dos times
+    # Força do time em foco no disparo (rank dos alertas ao vivo; descritivo, não provou que acerta mais).
+    focus_side: str | None = None
+    focus_pressure: float | None = None
+    focus_appm_10: float | None = None
+    focus_shots_on_10: int | None = None
+    focus_xg_10: float | None = None
 
 
 def status_of(result: float | None, odd: float | None) -> str:
@@ -70,6 +76,7 @@ def entries(db: Session, user_id: uuid.UUID, rule_id: int | None = None, limit: 
     out = []
     for event, rule_name, match, home_name, away_name in db.execute(query):
         result, how = alerts.outcome(db, event)
+        power = alerts.strength(db, event) if result is None and event.odd is not None else None
         out.append(
             Entry(
                 id=event.id,
@@ -92,6 +99,11 @@ def entries(db: Session, user_id: uuid.UUID, rule_id: int | None = None, limit: 
                 decided_minute=how.minute if how else None,
                 decided_at=how.at if how else None,
                 decided_text=how.text.format(home=home_name, away=away_name) if how else None,
+                focus_side=power.side if power else None,
+                focus_pressure=power.pressure if power else None,
+                focus_appm_10=power.appm_10 if power else None,
+                focus_shots_on_10=power.shots_on_10 if power else None,
+                focus_xg_10=power.xg_10 if power else None,
             )
         )
     return out

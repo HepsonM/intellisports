@@ -87,7 +87,8 @@ class RuleConfig(BaseModel):
     min_shots_10: int = Field(default=0, ge=0, le=30)
     min_xg_10: float = Field(default=0.0, ge=0, le=5)
     min_possession_5: float = Field(default=0.0, ge=0, le=100)  # posse do time em foco nos últimos 5 minutos, %
-    red_card: Literal["any", "opponent_down", "no_red"] = "any"
+    # focus_not_down: não dispara quando o time em foco tem mais expulsões que o adversário (19/12/2026).
+    red_card: Literal["any", "opponent_down", "no_red", "focus_not_down"] = "any"
     require_strong_pressure: bool = False
     # Jogo todo (os dois times): faltas nos últimos 10 minutos e cartões já mostrados (amarelos + vermelhos).
     min_fouls_10: int = Field(default=0, ge=0, le=40)
@@ -148,6 +149,97 @@ class RuleConfig(BaseModel):
         if self.target in HT_TARGETS and self.minute_from > 45:
             raise ValueError("Mercado do 1º tempo: a janela precisa começar antes dos 45 minutos.")
         return self
+
+
+_SCORE_TEXT = {
+    "level": "jogo empatado",
+    "home_ahead": "mandante na frente",
+    "away_ahead": "visitante na frente",
+    "not_level": "alguém na frente",
+}
+_SCENARIO_TEXT = {
+    "level": "empate",
+    "favorite_behind_by_1": "favorito (pelas odds pré-jogo) perdendo por 1",
+    "leader_down_by_1": "quem ganha por 1 está com um a menos",
+}
+_FOCUS_TEXT = {
+    "home": "o mandante",
+    "away": "o visitante",
+    "either": "o time que cumprir as condições",
+    "losing": "o time que está perdendo",
+}
+_RED_TEXT = {
+    "opponent_down": "o adversário do time em foco está com um a menos",
+    "no_red": "ninguém foi expulso",
+    "focus_not_down": "o time em foco não está com um a menos (sem expulsão, ou expulsão só do adversário)",
+}
+
+
+def _num(value: float) -> str:
+    return f"{value:g}".replace(".", ",")
+
+
+def explain(c: RuleConfig) -> list[str]:
+    """Todas as condições da regra em português, na ordem em que o motor confere (tela de regras, "Ver detalhes")."""
+    out = [f"Janela: do minuto {c.minute_from} ao {c.minute_to}."]
+    if c.score_state != "any":
+        out.append(f"Placar: {_SCORE_TEXT[c.score_state]}.")
+    if c.scenarios:
+        out.append("Placar: " + " ou ".join(_SCENARIO_TEXT[s] for s in c.scenarios) + ".")
+    if c.max_total_goals is not None:
+        out.append(f"No máximo {c.max_total_goals} gol(s) no placar.")
+    if c.max_goal_diff is not None:
+        out.append(f"Diferença de no máximo {c.max_goal_diff} gol(s).")
+    if c.no_goal_from is not None and c.no_goal_to is not None:
+        out.append(f"Aborta se sair gol entre {c.no_goal_from}' e {c.no_goal_to}'.")
+    if c.pressure_side == "none":
+        out.append("Sem time em foco: olha o jogo todo.")
+    else:
+        focus = f"Time em foco: {_FOCUS_TEXT[c.pressure_side]}"
+        if c.pressure_min > 0:
+            focus += f", com pressão {_num(c.pressure_min)}+ por {c.pressure_minutes} min"
+        out.append(focus + ".")
+    team = [
+        (c.min_possession_total, "posse no jogo {}%+"),
+        (c.min_shots_on_total, "{}+ chutes no gol no jogo"),
+        (c.min_cg_total, "CG (chutes + escanteios não seguidos) {}+ no jogo"),
+        (c.min_appm_total, "APPM próprio {}+ no jogo"),
+        (c.min_appm_10, "APPM próprio {}+ nos últimos 10 min"),
+        (c.min_shot_rate_total, "chutes por minuto {}+ no jogo"),
+        (c.min_shots_on_10, "{}+ chutes no gol nos últimos 10 min"),
+        (c.min_shots_10, "{}+ chutes nos últimos 10 min"),
+        (c.min_corners_10, "{}+ escanteios nos últimos 10 min"),
+        (c.min_xg_10, "xG {}+ nos últimos 10 min"),
+        (c.min_possession_5, "posse {}%+ nos últimos 5 min"),
+    ]
+    parts = [text.format(_num(value)) for value, text in team if value]
+    if parts:
+        out.append("Do time em foco: " + "; ".join(parts) + ".")
+    if c.require_strong_pressure:
+        out.append("Com o selo Forte Pressão.")
+    if c.red_card != "any":
+        out.append(f"Expulsão: {_RED_TEXT[c.red_card]}.")
+    game = []
+    if c.min_fouls_10:
+        game.append(f"{c.min_fouls_10}+ faltas nos últimos 10 min")
+    if c.min_cards:
+        game.append(f"{c.min_cards}+ cartões")
+    if c.max_cards is not None:
+        game.append(f"no máximo {c.max_cards} cartões")
+    if c.min_total_corners:
+        game.append(f"{c.min_total_corners}+ escanteios")
+    if c.max_total_corners is not None:
+        game.append(f"no máximo {c.max_total_corners} escanteios")
+    if game:
+        out.append("No jogo (os dois times): " + "; ".join(game) + ".")
+    market = f"Entrada: {TARGETS[c.target]}"
+    if c.target == "corner_race":
+        market += f" (a {c.race_n} escanteios)"
+    if c.min_odd is not None:
+        market += f", com odd {_num(c.min_odd)} ou mais (abaixo disso espera, dentro da janela)"
+    out.append(market + ". Uma entrada de 1 unidade, à odd do minuto.")
+    out.append(f"Depois de disparar, espera {c.cooldown_minutes} min para disparar de novo no mesmo jogo.")
+    return out
 
 
 # Regras-modelo, pedidas pelo usuário em 25/11/2026, a partir de leituras comuns de analistas de ao vivo. **Nenhuma
@@ -808,6 +900,8 @@ def check(
                 continue
             if config.red_card == "no_red" and (_reds(cards, "home") or _reds(cards, "away")):
                 continue
+            if config.red_card == "focus_not_down" and _reds(cards, side) > _reds(cards, other):
+                continue
         if config.require_strong_pressure and strong != side:
             continue
         return Check(True, side, "pressão sustentada")
@@ -1465,6 +1559,44 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
         if finished and snaps:
             return Resolution(90, end_at, f"Fim do jogo: {_count(snaps[-1], keys)} {label}, linha {_br(alert.line)}.")
     return None
+
+
+# --- Força do time em foco no minuto do disparo (rank dos alertas, 19/12/2026) -------------------------------------
+
+
+@dataclass(frozen=True)
+class Strength:
+    """Como o time em foco estava no disparo, só com as fotos até ali. Descritivo: não provou que acerta mais."""
+
+    side: str | None  # sem time em foco: o lado mais forte no momento
+    pressure: float  # índice de pressão 0–100 no minuto
+    appm_10: float  # APPM próprio nos últimos 10 minutos
+    shots_on_10: int
+    xg_10: float
+
+
+def strength(db: Session, alert: AlertEvent) -> Strength | None:
+    snaps = [s for s in _corner_snapshots(db, alert.match_id) if as_utc(s.captured_at) <= as_utc(alert.at)]
+    if not snaps:
+        return None
+    points = pressure.series(pressure.snapshot_points(snaps))
+    last = snaps[-1]
+    before = [s for s in snaps if s.minute <= last.minute - WINDOW]
+    base = before[-1] if before else None
+
+    def one(side: str) -> Strength:
+        recent = live_insights.danger(last, side) - (live_insights.danger(base, side) if base is not None else 0.0)
+        return Strength(
+            side=side,
+            pressure=round(getattr(points[-1], side), 1) if points else 0.0,
+            appm_10=round(recent / WINDOW, 2),
+            shots_on_10=int(_window_sum(snaps, side, "shots_on", last.minute)),
+            xg_10=round(_window_sum(snaps, side, "xg", last.minute), 2),
+        )
+
+    if alert.side in ("home", "away"):
+        return one(alert.side)
+    return max((one("home"), one("away")), key=lambda s: (s.pressure, s.appm_10))
 
 
 # --- Resultado guardado das entradas já decididas (telas com centenas de entradas) ---------------------------------

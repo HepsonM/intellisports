@@ -61,6 +61,8 @@ def describe(c: alerts.RuleConfig) -> list[str]:
         out.append("adversário com um a menos")
     elif c.red_card == "no_red":
         out.append("sem expulsão")
+    elif c.red_card == "focus_not_down":
+        out.append("time em foco sem um a menos")
     if c.require_strong_pressure:
         out.append("selo Forte Pressão")
     return out

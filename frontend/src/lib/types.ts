@@ -668,7 +668,7 @@ export type AlertRuleConfig = {
   min_shots_10: number;
   min_xg_10: number;
   min_possession_5: number;
-  red_card: "any" | "opponent_down" | "no_red";
+  red_card: "any" | "opponent_down" | "no_red" | "focus_not_down";
   require_strong_pressure: boolean;
   min_fouls_10: number;
   min_cards: number;
@@ -742,6 +742,7 @@ export type AlertRuleView = {
   profit: number;
   avg_odd: number | null;
   market_prob: number | null;
+  conditions: string[];
 };
 
 export type AlertRules = {

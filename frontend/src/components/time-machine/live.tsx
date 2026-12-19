@@ -181,6 +181,7 @@ function Builder({ onStarted }: { onStarted: (id: string) => void }) {
             { value: "any", label: "Tanto faz" },
             { value: "opponent_down", label: "Adversário com um a menos" },
             { value: "no_red", label: "Sem expulsão" },
+            { value: "focus_not_down", label: "Time em foco sem um a menos" },
           ]}
         />
       </div>
