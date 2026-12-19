@@ -1108,3 +1108,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
   marcou tinha mais pressão em 57,0% dos casos contra 54,8% previstos pela força dos times (z = 1,05, p = 0,15;
   exigido < 0,05). A pressão aponta na direção certa, mas não acrescenta o bastante ao mercado. Os cartões de
   Estudos agora mostram o veredito e o resumo quando o estudo chega à resposta (`observation.verdict_of`).
+- **19/12/2026, analista das regras e Hack v3** (`scripts/analyze_hack_rules.py`, `scripts/analyze_hack_round2.py`,
+  `scripts/register_hack_v3.py`): replay das Hack v2 em 427 jogos (25/11–19/12), descoberta até 11/12 e conferência
+  depois, cada condição contra a odd do minuto. Nenhuma condição passou (p < 0,05 e sobra nas duas partes); a posse
+  não acrescenta; o pico de pressão 70+ ficou ~10 pts acima da casa nas duas metades (p 0,09–0,13, entre 255
+  variações). **Escanteio limite com defeito de medição:** a escada de 3 vias da casa começa no total dela + 1, e a
+  linha "total do momento" só tem preço quando a contagem da casa está atrás da nossa (os acertos dessas regras no
+  Diário não são confiáveis). Registradas, a pedido do usuário, Hack v3 Over HT (22'–35') e Over FT (78'–82'): pico
+  70+, empate ou −1, sem um a menos, odd 1,70+, sem posse nem APPM; 100 entradas cada. Desligadas Over FT v2 e as
+  duas de escanteio limite; Over HT v2 segue. **N de tentativas: 162** (6 explorações do analista e 2 regras).
