@@ -959,6 +959,8 @@ function Last10Block({ d }: { d: MatchLive }) {
   const rows = LAST10_STATS.map((s) => ({ ...s, v: d.stats.find((x) => x.key === s.key) })).filter(
     (s) => s.v && s.v.home_last10 !== null && s.v.away_last10 !== null,
   );
+  const recentPossession = d.possession_recent.at(-1)?.[1] ?? null;
+  const totalPossession = d.stats.find((x) => x.key === "possession" && x.home_total + x.away_total > 0);
   return (
     <section className="flex flex-col gap-2" aria-label="Últimos 10 minutos">
       <h3 className="text-sm font-semibold">Últimos 10 minutos</h3>
@@ -975,7 +977,7 @@ function Last10Block({ d }: { d: MatchLive }) {
         </p>
       ) : null}
       {rows.length > 0 ? (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {rows.map((s) => (
             <div key={s.key} className="bg-card rounded-lg border px-2 py-1.5 text-center">
               <span className="text-muted-foreground block text-[11px]">
@@ -994,6 +996,28 @@ function Last10Block({ d }: { d: MatchLive }) {
               </span>
             </div>
           ))}
+          {recentPossession !== null || totalPossession ? (
+            <div
+              className="bg-card rounded-lg border px-2 py-1.5 text-center"
+              title="Posse dos últimos ~5 minutos; embaixo, a do jogo inteiro"
+            >
+              <span className="text-muted-foreground block text-[11px]">Posse recente</span>
+              {recentPossession !== null ? (
+                <span className="font-heading text-base font-semibold tabular-nums">
+                  <span className="text-home">{recentPossession.toFixed(0)}%</span>
+                  <span className="text-muted-foreground mx-1 text-xs">×</span>
+                  <span className="text-away">{(100 - recentPossession).toFixed(0)}%</span>
+                </span>
+              ) : (
+                <span className="text-muted-foreground text-base">–</span>
+              )}
+              {totalPossession ? (
+                <span className="text-muted-foreground block text-[10px] tabular-nums">
+                  no jogo {totalPossession.home_total.toFixed(0)}% × {totalPossession.away_total.toFixed(0)}%
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : (
         <p className="text-muted-foreground text-xs">
