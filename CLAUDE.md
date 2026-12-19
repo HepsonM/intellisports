@@ -1091,3 +1091,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   Diário abre em "Regras ativas" (conta do zero); "Arquivo" mostra as desligadas. "Mais" do 1º tempo liquida pela
   foto mais recente do 1º tempo quando falta a do intervalo; gol anulado pelo VAR tira o resultado. Testes do backend
   com o painel ligado estouram a memória do `api-dev`: rodar com `docker compose run --rm --no-deps api-dev pytest`.
+  No mesmo dia, a pedido do usuário ("sempre 1 gol de diferença, o time buscando a vitória ou o empate"), Over HT e
+  Limite HT registrados de novo com até 3 gols no placar (0 × 0, 1 × 0, 1 × 1, 2 × 1), sem exigir favorito;
+  as versões com até 2 gols (75 e 76) foram desligadas sem nenhum disparo. **N de tentativas: 148.**

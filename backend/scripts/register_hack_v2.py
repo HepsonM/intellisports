@@ -15,6 +15,10 @@ Cada regra registrada soma 1 no N de tentativas (regra 7). Sem `--register`, só
     docker compose exec api-dev python scripts/register_hack_v2.py --register
 
 Depois de registrar, reiniciar o coletor.
+
+`--ht-max-3` (pedido do usuário no mesmo dia): placar com até 3 gols também no 1º tempo (0 × 0, 1 × 0, 1 × 1, 2 × 1;
+sempre 1 gol de diferença no máximo, com o time em foco empatando ou perdendo). Registra só Over HT e Limite HT de novo
+e desliga as duas versões anteriores (75 e 76).
 """
 
 import argparse
@@ -46,29 +50,38 @@ UPDATE = {
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--register", action="store_true", help="grava as regras (sem isso, só mostra)")
+    parser.add_argument("--ht-max-3", action="store_true", help="1º tempo com até 3 gols (substitui 75 e 76)")
     args = parser.parse_args()
+    base_rules, turn_off, update = BASE, TURN_OFF, UPDATE
+    if args.ht_max_3:
+        base_rules = {75: "Hack v2 Over HT · até 3 gols", 76: "Hack v2 Limite HT · até 3 gols"}
+        turn_off = [75, 76]
+        update = {**UPDATE, "max_total_goals": 3}
     engine = create_engine(get_settings().database_url.get_secret_value())
     with Session(engine) as db:
         now = datetime.now(UTC)
         new = []
-        for rule_id, name in BASE.items():
+        for rule_id, name in base_rules.items():
             base = db.get(AlertRule, rule_id)
             if base is None:
                 raise SystemExit(f"Regra {rule_id} não existe.")
-            config = alerts.RuleConfig.model_validate({**base.config, **UPDATE})
+            config = alerts.RuleConfig.model_validate({**base.config, **update})
+            note = " Placar com até 3 gols também no 1º tempo (0 × 0, 1 × 0, 1 × 1, 2 × 1)." if args.ht_max_3 else ""
             hypothesis = (
                 f"Hack v2, a partir da regra {rule_id} ({base.name}), pedido do usuário em 19/12/2026 para ter menos "
                 "alertas e mais filtro: time em foco empatando ou perdendo por 1, pressão 50+ por 3 min, 1+ chute no "
                 "gol ou APPM próprio 0,50+ nos últimos 10 min, posse de 55%+ e sem um a menos; mesma janela, CG, APPM "
-                "no jogo, aborto e mercado da regra original. As 32 regras anteriores foram desligadas. "
-                "Critério registrado:" + base.hypothesis.split("Critério registrado:")[-1]
+                "no jogo, aborto e mercado da regra original. As regras anteriores foram desligadas."
+                + note
+                + " Critério registrado:"
+                + base.hypothesis.split("Critério registrado:")[-1]
             )
             print(f"{name}:")
             for line in alerts.explain(config):
                 print("  -", line)
             new.append(AlertRule(user_id=base.user_id, created_at=now, name=name, hypothesis=hypothesis,
                                  config=config.model_dump(), active=True))  # fmt: skip
-        off = list(db.scalars(select(AlertRule).where(AlertRule.id.in_(TURN_OFF), AlertRule.active.is_(True))))
+        off = list(db.scalars(select(AlertRule).where(AlertRule.id.in_(turn_off), AlertRule.active.is_(True))))
         print(f"\nDesligar {len(off)} regras: {', '.join(str(r.id) for r in off)}")
         if not args.register:
             print("\nNada gravado (falta --register).")
