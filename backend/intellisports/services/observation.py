@@ -727,6 +727,38 @@ def finish(db: Session, obs: Observation, now: datetime) -> dict[str, Any]:
     return final
 
 
+def _pct(value: Any, digits: int = 1) -> str:
+    return f"{float(value) * 100:+.{digits}f}%".replace(".", ",")
+
+
+def verdict_of(sec: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Veredito e resumo em português de um estudo que já chegou à regra de parada (None antes disso)."""
+    if not sec.get("ready"):
+        return None, None
+    raw_final, raw_result = sec.get("final"), sec.get("result")
+    final: dict[str, Any] = raw_final if isinstance(raw_final, dict) else {}
+    result: dict[str, Any] = raw_result if isinstance(raw_result, dict) else {}
+    verdict = sec.get("verdict") or final.get("verdict") or result.get("verdict")
+    summary = final.get("summary") or result.get("summary")
+    if summary is None and "observed_rate" in result:
+        observed = f"{float(result['observed_rate']) * 100:.1f}".replace(".", ",")
+        expected = f"{float(result['expected_rate']) * 100:.1f}".replace(".", ",")
+        p_value = f"{float(result['p_value']):.2f}".replace(".", ",")
+        summary = (
+            f"Em {result.get('qualified')} gols, quem marcou tinha mais pressão em {observed}% dos casos; a força "
+            f"dos times previa {expected}% (p = {p_value}; exigido < 0,05)."
+        )
+    if summary is None and "clv" in final:
+        p_clv = f"{float(final.get('p_value') or 0):.2f}".replace(".", ",")
+        summary = (
+            f"{final.get('entries')} entradas: CLV médio {_pct(final['clv'])} contra a Pinnacle sem margem "
+            f"(p = {p_clv}), ROI {_pct(final.get('roi') or 0)}."
+        )
+    if summary is None and "mean_profit" in final:
+        summary = f"{final.get('entries')} entradas: lucro médio {_pct(final['mean_profit'])} por entrada."
+    return verdict, summary
+
+
 def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
     """Andamento de cada protocolo, sem resultado: quanto falta para a regra de parada (para o Painel).
 
@@ -752,6 +784,8 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
                 "phase_started_at": phase_started_at,
                 "code": (sec.get("protocol_hash") or "")[:8] or None,
                 "ready": bool(sec.get("ready")),
+                "verdict": verdict_of(sec)[0],
+                "verdict_summary": verdict_of(sec)[1],
                 "study_key": (sec.get("protocol") or {}).get("key"),
                 "deadline": (sec.get("protocol") or {}).get("deadline"),
                 "hypothesis": (sec.get("protocol") or {}).get("hypothesis"),

@@ -7,6 +7,8 @@ export type Study = ProtocolProgress & {
   judged_by_plain: string | null;
   status: "fitting" | "calibrating" | "collecting" | "late" | "ready";
   status_label: string;
+  verdict?: "approved" | "rejected" | "inconclusive" | null;
+  verdict_summary?: string | null;
   detail_href: string;
 };
 

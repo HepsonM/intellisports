@@ -142,8 +142,26 @@ def study_detail(key: str, user: UserDep, db: DbDep) -> dict[str, Any]:
 
 @router.get("/history")
 def tested(user: UserDep, db: DbDep) -> dict[str, Any]:
-    """O que já foi testado: veredito e lição de cada teste e as regras ao vivo arquivadas."""
-    return study_catalog.history(db, user.id)
+    """O que já foi testado: veredito e lição de cada teste, os estudos que chegaram à resposta e as regras ao vivo
+    arquivadas."""
+    out = study_catalog.history(db, user.id)
+    items, _ = _studies(db, user.id, datetime.now(UTC))
+    labels = {"approved": "aprovado", "rejected": "reprovado", "inconclusive": "inconclusivo"}
+    for item in items:
+        if item.get("ready") and item.get("verdict"):
+            out["items"].append(
+                {
+                    "id": f"study:{item['key']}",
+                    "name": item["question_plain"],
+                    "kind": "study",
+                    "tested_at": item.get("registered_at") or "",
+                    "verdict": labels.get(item["verdict"], item["verdict"]),
+                    "counts_in_n": True,
+                    "lesson": item.get("verdict_summary"),
+                    "href": item["detail_href"],
+                }
+            )
+    return out
 
 
 @router.post("/start")

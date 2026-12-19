@@ -110,7 +110,12 @@ def enrich(item: dict[str, Any]) -> dict[str, Any]:
     """Acrescenta ao andamento de um estudo os textos de leigo, a fase e a situação."""
     text = STUDY_TEXT.get(item["key"], {})
     phase, phase_label = PHASES.get(item.get("unit", ""), ("collecting", "Coletando"))
-    if item.get("ready"):
+    if item.get("ready") and item.get("verdict"):
+        status = "ready"
+        status_label = {"approved": "Aprovado", "rejected": "Reprovado", "inconclusive": "Inconclusivo"}.get(
+            item["verdict"], "Resposta pronta"
+        )
+    elif item.get("ready"):
         status, status_label = "ready", "Resposta pronta"
     elif item.get("late"):
         status, status_label = "late", "Atrasado: neste ritmo passa do prazo"

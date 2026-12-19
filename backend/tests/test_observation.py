@@ -405,3 +405,20 @@ def test_progress_lists_registered_protocols_without_results():
 
 def test_api_progress(client, auth_headers):
     assert client.get("/api/observation/progress", headers=auth_headers).json() == []
+
+
+def test_verdict_of_answered_studies_in_plain_portuguese():
+    """Cartões de Estudos (19/12/2026): estudo com resposta mostra o veredito e o resumo; antes disso, nada."""
+    from intellisports.services import observation as obs
+
+    assert obs.verdict_of({"ready": False, "verdict": "rejected"}) == (None, None)
+    result = {"qualified": 500, "observed_rate": 0.57, "expected_rate": 0.5477, "p_value": 0.146}
+    pressure = {"ready": True, "verdict": "rejected", "result": result}
+    verdict, text = obs.verdict_of(pressure)
+    assert verdict == "rejected" and "57,0%" in text and "54,8%" in text and "p = 0,15" in text
+    clv = {
+        "ready": True,
+        "final": {"entries": 300, "clv": -0.0502, "p_value": 1.0, "roi": -0.207, "verdict": "rejected"},
+    }
+    verdict, text = obs.verdict_of(clv)
+    assert verdict == "rejected" and "-5,0%" in text and "-20,7%" in text
