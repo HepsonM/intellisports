@@ -181,7 +181,8 @@ export function PressureChart({ data }: { data: MatchLive }) {
             const lines = [`<b>${minute}'</b>`];
             if (p) lines.push(`Pressão: ${data.home} ${p.home.toFixed(0)} · ${data.away} ${p.away.toFixed(0)}`);
             const pos = possessionByMinute.get(minute);
-            if (pos !== undefined) lines.push(`Posse recente: ${data.home} ${pos.toFixed(0)}%`);
+            if (pos !== undefined)
+              lines.push(`Posse recente: ${data.home} ${pos.toFixed(0)}% · ${data.away} ${(100 - pos).toFixed(0)}%`);
             for (const a of data.actions.filter((x) => x.minute === minute)) {
               const team = a.side === "home" ? data.home : data.away;
               const who = a.who.length ? ` · ${a.who.join(", ")}` : "";
