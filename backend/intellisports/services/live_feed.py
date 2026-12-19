@@ -71,6 +71,11 @@ logger = logging.getLogger("intellisports.live_feed")
 
 SOURCE = live.API_FOOTBALL_SOURCE
 TICK = timedelta(seconds=60)
+# Fotos a cada 30 s (pedido do usuário, 19/12/2026) enquanto a cota do dia tiver folga; a foto do mesmo minuto
+# substitui a anterior (`live.store_state(one_per_minute=True)`). As odds ao vivo continuam 1 vez por minuto.
+TICK_FAST = timedelta(seconds=30)
+FAST_QUOTA_FLOOR = 2500
+LIVE_ODDS_EVERY = timedelta(seconds=55)
 BATCH = 20  # máximo de jogos por consulta `ids=` na API-Football
 SPACING_SECONDS = 1.0
 WINDOW_BEFORE = timedelta(minutes=1)  # começa a pedir fotos 1 minuto antes do apito marcado
@@ -114,6 +119,7 @@ class FeedState:
     backoff: timedelta | None = None
     backoff_until: datetime | None = None
     last_recover: datetime | None = None
+    last_live_odds: datetime | None = None
 
 
 _state = FeedState()
@@ -978,7 +984,7 @@ def recover_finals(
                 match = by_fixture.get(state.fixture_id)
                 if match is None or state.status not in api_football.FINISHED:
                     continue
-                live.store_state(db, match, state, now, SOURCE)
+                live.store_state(db, match, state, now, SOURCE, one_per_minute=True)
                 stored += 1
             db.commit()
     except api_football.ApiFootballError as error:
@@ -1040,8 +1046,12 @@ def poll_due(
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     """Uma volta do coletor, se venceu o minuto. Devolve quantas fotos foram gravadas."""
-    if _state.last_tick is not None and now - _state.last_tick < TICK:
+    if _state.last_tick is not None and now - _state.last_tick < TICK_FAST:
         return 0
+    if _state.last_tick is not None and now - _state.last_tick < TICK:
+        left = api_football.quota_left(db, now)
+        if left is None or left < FAST_QUOTA_FLOOR:
+            return 0
     if _state.backoff_until is not None and now < _state.backoff_until:
         return 0
     if enabled(db, now) is not True:
@@ -1074,7 +1084,7 @@ def poll_due(
                 if db.get(PrematchOdds, (match.id, LINEUP_SOURCE)) is None and (xi := parse_starting_xi(item)):
                     store_lineup(db, match, xi, now)
                 _drop_unchanged_players(match.id, state)
-                live.store_state(db, match, state, now, SOURCE)
+                live.store_state(db, match, state, now, SOURCE, one_per_minute=True)
                 for track in live.active_tracks(db, source=SOURCE):
                     if track.match_id == match.id:
                         live.track_polled(db, track, state, now)
@@ -1092,7 +1102,9 @@ def poll_due(
         first, lineups, closes = poll_props(db, key, now, props_due, fetch, sleep, first)
         in_play = {m.api_football_id: m for m in stored if m.status == "live"}
         live_odds_stored = 0
-        if in_play:  # uma requisição traz as odds ao vivo de todos os jogos do mundo
+        odds_due = _state.last_live_odds is None or now - _state.last_live_odds >= LIVE_ODDS_EVERY
+        if in_play and odds_due:  # uma requisição traz as odds ao vivo de todos os jogos do mundo
+            _state.last_live_odds = now
             if not first:
                 sleep(SPACING_SECONDS)
             for item in api_football.call(db, key, "/odds/live", now, fetch):

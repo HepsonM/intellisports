@@ -223,8 +223,8 @@ def test_poll_batches_live_games_tracks_and_finishes(world):
         assert track.polls == 1 and track.api_fixture_id == 900
         # O acompanhamento não chama a fonte de novo: o coletor de vários jogos já cobre o jogo.
         assert live.poll_due(db, settings, now + timedelta(minutes=5), api) == 0 and len(api.calls) == 2
-        # Ritmo: no máximo uma volta por minuto.
-        assert live_feed.poll_due(db, settings, now + timedelta(seconds=30), api) == 0 and len(api.calls) == 2
+        # Ritmo: no máximo uma volta a cada 30 segundos (com folga na cota).
+        assert live_feed.poll_due(db, settings, now + timedelta(seconds=20), api) == 0 and len(api.calls) == 2
         api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "FT", 90, goals=(2, 1))]
         assert live_feed.poll_due(db, settings, now + timedelta(minutes=100), api, sleep=lambda s: None) == 1
         assert track.status == "finished" and db.get(Match, epl_id).status == "finished"
@@ -234,6 +234,33 @@ def test_poll_batches_live_games_tracks_and_finishes(world):
         db.commit()
         calls = len(api.calls)
         assert live_feed.poll_due(db, settings, now + timedelta(minutes=102), api) == 0 and len(api.calls) == calls
+
+
+def test_photos_every_30_seconds_keep_one_per_minute(world):
+    """Com folga na cota (19/12/2026): volta a cada 30 s, a foto do mesmo minuto substitui a anterior e as odds ao vivo
+    continuam 1 vez por minuto. Sem folga (ou saldo desconhecido), volta ao ritmo de 1 minuto."""
+
+    factory, settings, _, epl_id = world
+    api = FakeApi()
+    with factory() as db:
+        paid(db)
+        db.get(Match, epl_id).api_football_id = 900
+        now = KICKOFF + timedelta(minutes=6)
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "1H", 6, goals=(0, 0))]
+        assert live_feed.poll_due(db, settings, now, api, sleep=lambda s: None) == 1
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "1H", 6, goals=(1, 0))]
+        later = now + timedelta(seconds=30)
+        assert live_feed.poll_due(db, settings, later, api, sleep=lambda s: None) == 1
+        snap = db.query(LiveSnapshot).one()  # mesmo minuto: a foto foi atualizada, não duplicada
+        assert snap.home_goals == 1 and snap.captured_at.replace(tzinfo=UTC) == later
+        assert [c.rsplit("/", 1)[-1] for c in api.calls].count("live") == 1  # odds ao vivo só 1 vez no minuto
+        api.routes["/fixtures?ids="] = [fx(900, 39, "Arsenal", "Chelsea", "1H", 7, goals=(1, 0))]
+        assert live_feed.poll_due(db, settings, now + timedelta(seconds=60), api, sleep=lambda s: None) == 1
+        assert db.query(LiveSnapshot).count() == 2
+        db.get(SourceQuota, "api_football").remaining = 1000  # cota apertada: 1 volta por minuto
+        db.commit()
+        calls = len(api.calls)
+        assert live_feed.poll_due(db, settings, now + timedelta(seconds=90), api) == 0 and len(api.calls) == calls
 
 
 def test_more_than_20_games_are_split_and_spaced(world):

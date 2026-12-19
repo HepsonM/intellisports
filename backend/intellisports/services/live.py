@@ -108,20 +108,37 @@ def stop(db: Session, user_id: uuid.UUID, track_id: int, now: datetime) -> None:
 
 
 def store_state(
-    db: Session, match: Match, state: api_football.FixtureState, now: datetime, source: str = API_FOOTBALL_SOURCE
+    db: Session,
+    match: Match,
+    state: api_football.FixtureState,
+    now: datetime,
+    source: str = API_FOOTBALL_SOURCE,
+    one_per_minute: bool = False,
 ) -> LiveSnapshot:
-    snapshot = LiveSnapshot(
-        source=source,
-        match_id=match.id,
-        captured_at=now,
-        status=state.status[:6],
-        minute=state.minute,
-        extra=state.extra,
-        home_goals=state.home_goals,
-        away_goals=state.away_goals,
-        stats=state.stats,
-    )
-    db.add(snapshot)
+    """`one_per_minute`: com fotos a cada 30 s (19/12/2026), a foto do mesmo minuto (mesmo período e acréscimo)
+    substitui a anterior em vez de somar outra. O banco continua com uma foto por minuto, como os índices (pressão
+    sustentada conta fotos) e os estudos registrados supõem; só chega mais cedo."""
+    status = state.status[:6]
+    snapshot: LiveSnapshot | None = None
+    if one_per_minute:
+        last = db.scalars(
+            select(LiveSnapshot)
+            .where(LiveSnapshot.match_id == match.id, LiveSnapshot.source == source)
+            .order_by(LiveSnapshot.captured_at.desc())
+            .limit(1)
+        ).first()
+        if last is not None and (last.status, last.minute, last.extra) == (status, state.minute, state.extra):
+            snapshot = last
+    if snapshot is None:
+        snapshot = LiveSnapshot(source=source, match_id=match.id)
+        db.add(snapshot)
+    snapshot.captured_at = now
+    snapshot.status = status
+    snapshot.minute = state.minute
+    snapshot.extra = state.extra
+    snapshot.home_goals = state.home_goals
+    snapshot.away_goals = state.away_goals
+    snapshot.stats = state.stats
     sync_events(db, match.id, state.events, now, source)
     match.home_goals, match.away_goals = state.home_goals, state.away_goals
     if state.status in api_football.FINISHED:

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { RuleVisual } from "@/components/live/rule-visual";
 import { Callout } from "@/components/patterns/callout";
 import { SampleBadge } from "@/components/patterns/sample-badge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -697,7 +698,7 @@ export function RulesCard() {
                     <p className="text-muted-foreground text-xs">
                       {r.config.kind === "prelive"
                         ? preliveSummary(r.config as unknown as Partial<PreliveRuleConfig>)
-                        : `${r.config.minute_from}'–${r.config.minute_to}' · ${SCORE_STATES[r.config.score_state]} · ${
+                        : `${r.config.minute_from}'–${r.config.minute_to}' · ${r.config.focus_score === "level_or_behind_1" ? "empatando ou perdendo por 1" : SCORE_STATES[r.config.score_state]} · ${
                             r.config.pressure_side === "none"
                               ? "sem pressão"
                               : `pressão de ${PRESSURE_SIDES[r.config.pressure_side].toLowerCase()} ≥ ${r.config.pressure_min} por ${r.config.pressure_minutes} min`
@@ -737,9 +738,10 @@ export function RulesCard() {
                     <details className="mt-1">
                       <summary className="text-primary cursor-pointer text-xs font-medium">Ver detalhes</summary>
                       <div className="bg-muted/40 mt-2 flex flex-col gap-2 rounded-lg p-3 text-xs">
+                        {r.config.kind !== "prelive" && <RuleVisual c={r.config} />}
                         {r.conditions.length > 0 && (
                           <div>
-                            <p className="font-medium">Como funciona</p>
+                            <p className="font-medium">Como funciona (texto completo)</p>
                             <ul className="text-muted-foreground mt-1 list-disc pl-4">
                               {r.conditions.map((c) => (
                                 <li key={c}>{c}</li>

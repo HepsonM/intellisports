@@ -1676,7 +1676,9 @@ def _match_fingerprint(db: Session, match_id: int) -> tuple[Any, ...]:
         return memo[match_id]
     match = db.get(Match, match_id)
     snaps = db.execute(
-        select(func.count(LiveSnapshot.id), func.max(LiveSnapshot.id)).where(LiveSnapshot.match_id == match_id)
+        select(func.count(LiveSnapshot.id), func.max(LiveSnapshot.id), func.max(LiveSnapshot.captured_at)).where(
+            LiveSnapshot.match_id == match_id
+        )
     ).one()
     events = db.execute(
         select(func.count(LiveEvent.id), func.max(LiveEvent.id)).where(LiveEvent.match_id == match_id)

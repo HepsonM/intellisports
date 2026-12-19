@@ -1099,3 +1099,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   (77 a 80) desligadas sem disparo. **N de tentativas: 152.**
   Regras de escanteio (Limite HT e Limite FT) registradas de novo com 1+ escanteio do time em foco nos últimos 5 min
   (`min_corners_5`, pedido do usuário); as versões sem essa condição foram desligadas. **N de tentativas: 154.**
+  **Fotos a cada 30 s** (pedido do usuário; `live_feed.TICK_FAST`): com 2.500+ requisições de folga no dia, o coletor
+  volta a cada 30 s; a foto do mesmo minuto (período, minuto e acréscimo) substitui a anterior
+  (`live.store_state(one_per_minute=True)`), então o banco segue com uma foto por minuto e a pressão sustentada e os
+  estudos não mudam. Odds ao vivo continuam 1 vez por minuto. **Quadro visual** de cada regra no "Ver detalhes"
+  (`components/live/rule-visual.tsx`: linha do tempo, faixa de aborto e checklist com emojis).
