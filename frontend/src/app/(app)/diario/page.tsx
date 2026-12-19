@@ -608,7 +608,7 @@ function JournalContent() {
     <div className="flex flex-col gap-4">
       <PageHeader
         icon={NotebookPen}
-        title="Regras ao vivo (arquivo)"
+        title="Alertas das regras"
         summary="Cada alerta disparado vira uma entrada simulada de 1 unidade, à odd do momento. Não é aposta."
         about={
           <>

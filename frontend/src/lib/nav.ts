@@ -63,8 +63,13 @@ export const SECTIONS: Section[] = [
     label: "Ao vivo",
     icon: Radio,
     badge: "live",
-    about: "Os jogos rolando: placar, pressão, chances minuto a minuto e estatísticas.",
-    pages: [{ href: "/ao-vivo", label: "Jogos ao vivo", icon: Radio }],
+    about: "Os jogos rolando, os alertas das regras (com o resultado de cada um) e as regras ligadas.",
+    // Alertas e regras viraram abas daqui (pedido do usuário, 19/12/2026): antes só abriam por link, dentro de Estudos.
+    pages: [
+      { href: "/ao-vivo", label: "Jogos ao vivo", icon: Radio },
+      { href: "/diario", label: "Alertas das regras", short: "Alertas", icon: NotebookPen },
+      { href: "/ao-vivo/regras", label: "Regras", icon: Bell },
+    ],
   },
   {
     key: "resultados",
@@ -91,7 +96,7 @@ export const SECTIONS: Section[] = [
       { href: "/estudos/historico", label: "Já testados", icon: ClipboardCheck },
       { href: "/maquina-do-tempo", label: "Explorar o passado", short: "Explorar", icon: History },
     ],
-    hidden: ["/observacao", "/avaliacao", "/diario", "/diario-pre"],
+    hidden: ["/observacao", "/avaliacao", "/diario-pre"],
   },
   {
     key: "futebol",
@@ -172,7 +177,6 @@ const HIDDEN: NavItem[] = [
   { href: "/resultados/estrategia", label: "Estratégia", icon: ListChecks },
   { href: "/observacao", label: "Regra e registro do estudo", icon: FlaskConical },
   { href: "/avaliacao", label: "Testes com todos os números", icon: ClipboardCheck },
-  { href: "/diario", label: "Regras ao vivo (arquivo)", icon: NotebookPen },
   { href: "/diario-pre", label: "Calibração do modelo", icon: Layers },
   { href: "/linhas", label: "Linhas", icon: BadgePercent },
   { href: "/odds-de-valor", label: "Odds de valor", icon: BadgePercent },
