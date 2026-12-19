@@ -165,7 +165,7 @@ def main() -> None:
             db.expunge_all()
             if i % 50 == 0:
                 print(f"{i}/{len(matches)} jogos", flush=True)
-        alerts.settle = settle  # type: ignore[assignment]
+        alerts.settle = settle
 
         report: dict[str, Any] = {"games": len(matches), "since": SINCE.isoformat(), "split": SPLIT.isoformat()}
         report["games_discovery"] = sum(1 for k in kickoff.values() if k < SPLIT)
