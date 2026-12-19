@@ -398,6 +398,48 @@ def test_cards_settle_like_the_bookmaker_counts(game):
         assert how is not None and how.minute == 60 and "4 na conta da casa" in how.text
 
 
+def test_ht_limit_won_when_the_first_photo_after_the_goal_is_halftime(game):
+    """Coleta parada durante o gol (19/12/2026, Fortuna Sittard): a foto seguinte já é o intervalo com 1 × 0."""
+    from intellisports.models import AlertEvent, LiveEvent
+
+    factory, user_id, match_id = game
+    with factory() as db:
+        r = rule(db, user_id, pressure_side="none", target="goals_limit_ht")
+        alert = AlertEvent(
+            rule_id=r.id, match_id=match_id, at=KICKOFF + timedelta(minutes=24), minute=24, home_goals=0,
+            away_goals=0, message="x", side=None, market="goals_limit_ht", line=0.5, odd=1.73, fair=0.54,
+        )  # fmt: skip
+        db.add(alert)
+        db.add(
+            LiveEvent(
+                source="api_football",
+                match_id=match_id,
+                minute=36,
+                side="home",
+                type="Goal",
+                detail="Normal Goal",
+                player="p",
+                seen_at=KICKOFF + timedelta(minutes=50),
+            )  # fmt: skip
+        )
+        db.add(
+            LiveSnapshot(
+                source="api_football",
+                match_id=match_id,
+                captured_at=KICKOFF + timedelta(minutes=50),
+                status="HT",
+                minute=45,
+                extra=None,
+                home_goals=1,
+                away_goals=0,
+                stats={},
+            )  # fmt: skip
+        )
+        db.commit()
+        how = alerts.resolution(db, alert)
+        assert how is not None and how.minute == 36 and "Saiu o gol aos 36'" in how.text
+
+
 def test_card_defaults_are_registered_too(game):
     factory, user_id, _ = game
     with factory() as db:

@@ -1460,6 +1460,15 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
                 )
         half = halftime_snapshot(snaps)
         if half is not None:
+            # Sem foto do 1º tempo depois do lance (coleta parada), o intervalo ainda mostra se saiu.
+            half_count = half.home_goals + half.away_goals if label == "gol" else _count(half, ("corners",))
+            if half_count > alert.line:
+                goals = _goals_after(db, alert) if label == "gol" else []
+                if goals and goals[0].minute <= 45:
+                    g = goals[0]
+                    return Resolution(g.minute, as_utc(g.seen_at), f"Saiu o gol aos {g.minute}': ganhou no 1º tempo.")
+                text = f"Saiu o {label} antes do intervalo: ganhou no 1º tempo."
+                return Resolution(45, as_utc(half.captured_at), text)
             if alert.market == "corners_asian_ht" and _count(half, ("corners",)) == alert.line:
                 return Resolution(
                     45, as_utc(half.captured_at), f"Intervalo com {_br(alert.line)} escanteios: devolvida."
