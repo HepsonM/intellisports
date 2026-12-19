@@ -1104,3 +1104,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
   (`live.store_state(one_per_minute=True)`), então o banco segue com uma foto por minuto e a pressão sustentada e os
   estudos não mudam. Odds ao vivo continuam 1 vez por minuto. **Quadro visual** de cada regra no "Ver detalhes"
   (`components/live/rule-visual.tsx`: linha do tempo, faixa de aborto e checklist com emojis).
+- **Pressão v2 reprovada** (resultado congelado em 14/12/2026, anotado em 19/12): em 500 gols qualificados, quem
+  marcou tinha mais pressão em 57,0% dos casos contra 54,8% previstos pela força dos times (z = 1,05, p = 0,15;
+  exigido < 0,05). A pressão aponta na direção certa, mas não acrescenta o bastante ao mercado. Os cartões de
+  Estudos agora mostram o veredito e o resumo quando o estudo chega à resposta (`observation.verdict_of`).
