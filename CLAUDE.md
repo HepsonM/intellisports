@@ -1094,3 +1094,6 @@ Wizard com barra de progresso, progresso salvo por usuário:
   No mesmo dia, a pedido do usuário ("sempre 1 gol de diferença, o time buscando a vitória ou o empate"), Over HT e
   Limite HT registrados de novo com até 3 gols no placar (0 × 0, 1 × 0, 1 × 1, 2 × 1), sem exigir favorito;
   as versões com até 2 gols (75 e 76) foram desligadas sem nenhum disparo. **N de tentativas: 148.**
+  Ainda no mesmo dia ("o placar em si não importa, só a diferença de 1 gol"): as 4 Hack v2 registradas de novo com
+  placar livre (sem limite de gols; diferença de no máximo 1, time em foco empatando ou perdendo); as anteriores
+  (77 a 80) desligadas sem disparo. **N de tentativas: 152.**

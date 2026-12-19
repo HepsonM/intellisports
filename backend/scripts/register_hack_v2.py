@@ -19,6 +19,10 @@ Depois de registrar, reiniciar o coletor.
 `--ht-max-3` (pedido do usuário no mesmo dia): placar com até 3 gols também no 1º tempo (0 × 0, 1 × 0, 1 × 1, 2 × 1;
 sempre 1 gol de diferença no máximo, com o time em foco empatando ou perdendo). Registra só Over HT e Limite HT de novo
 e desliga as duas versões anteriores (75 e 76).
+
+`--no-goal-cap` (pedido do usuário no mesmo dia): o total de gols não importa (3 × 3, 4 × 3, 4 × 4 valem); só a
+diferença de no máximo 1 gol, com o time em foco empatando ou perdendo. Registra as 4 de novo sem o limite de gols e
+desliga as Hack v2 ativas.
 """
 
 import argparse
@@ -51,22 +55,38 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--register", action="store_true", help="grava as regras (sem isso, só mostra)")
     parser.add_argument("--ht-max-3", action="store_true", help="1º tempo com até 3 gols (substitui 75 e 76)")
+    parser.add_argument("--no-goal-cap", action="store_true", help="sem limite de gols no placar")
     args = parser.parse_args()
     base_rules, turn_off, update = BASE, TURN_OFF, UPDATE
     if args.ht_max_3:
         base_rules = {75: "Hack v2 Over HT · até 3 gols", 76: "Hack v2 Limite HT · até 3 gols"}
         turn_off = [75, 76]
         update = {**UPDATE, "max_total_goals": 3}
+    if args.no_goal_cap:
+        base_rules = {77: "Hack v2 Over FT", 78: "Hack v2 Limite FT"}
+        update = {**UPDATE, "max_total_goals": None}
     engine = create_engine(get_settings().database_url.get_secret_value())
     with Session(engine) as db:
         now = datetime.now(UTC)
         new = []
+        if args.no_goal_cap:
+            active = db.scalars(
+                select(AlertRule).where(AlertRule.name.like("Hack v2 %"), AlertRule.active.is_(True))
+            ).all()
+            order = ("Over HT", "Limite HT", "Over FT", "Limite FT")
+            base_rules = {
+                r.id: "Hack v2 " + next(o for o in order if o in r.name) + " · placar livre"
+                for r in sorted(active, key=lambda r: [o in r.name for o in order].index(True))
+            }
+            turn_off = list(base_rules)
         for rule_id, name in base_rules.items():
             base = db.get(AlertRule, rule_id)
             if base is None:
                 raise SystemExit(f"Regra {rule_id} não existe.")
             config = alerts.RuleConfig.model_validate({**base.config, **update})
             note = " Placar com até 3 gols também no 1º tempo (0 × 0, 1 × 0, 1 × 1, 2 × 1)." if args.ht_max_3 else ""
+            if args.no_goal_cap:
+                note = " Placar livre: qualquer total de gols, com no máximo 1 gol de diferença."
             hypothesis = (
                 f"Hack v2, a partir da regra {rule_id} ({base.name}), pedido do usuário em 19/12/2026 para ter menos "
                 "alertas e mais filtro: time em foco empatando ou perdendo por 1, pressão 50+ por 3 min, 1+ chute no "
