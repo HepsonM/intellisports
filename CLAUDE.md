@@ -1097,3 +1097,5 @@ Wizard com barra de progresso, progresso salvo por usuário:
   Ainda no mesmo dia ("o placar em si não importa, só a diferença de 1 gol"): as 4 Hack v2 registradas de novo com
   placar livre (sem limite de gols; diferença de no máximo 1, time em foco empatando ou perdendo); as anteriores
   (77 a 80) desligadas sem disparo. **N de tentativas: 152.**
+  Regras de escanteio (Limite HT e Limite FT) registradas de novo com 1+ escanteio do time em foco nos últimos 5 min
+  (`min_corners_5`, pedido do usuário); as versões sem essa condição foram desligadas. **N de tentativas: 154.**

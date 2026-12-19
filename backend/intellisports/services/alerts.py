@@ -124,6 +124,8 @@ class RuleConfig(BaseModel):
     focus_score: Literal["level_or_behind_1"] | None = None
     recent_shots_on_or: int = Field(default=0, ge=0, le=20)
     recent_appm_or: float = Field(default=0.0, ge=0, le=5)
+    # Escanteios do time em foco nos últimos 5 minutos (regras de escanteio do Hack v2, pedido do usuário, 19/12/2026).
+    min_corners_5: int = Field(default=0, ge=0, le=10)
     race_n: int = Field(default=5, ge=2, le=15)  # corrida: a quantos escanteios
     # Jogo todo: escanteios já batidos (somando os dois times) e diferença máxima de gols no placar.
     min_total_corners: int = Field(default=0, ge=0, le=30)
@@ -214,6 +216,7 @@ def explain(c: RuleConfig) -> list[str]:
         (c.min_shots_on_10, "{}+ chutes no gol nos últimos 10 min"),
         (c.min_shots_10, "{}+ chutes nos últimos 10 min"),
         (c.min_corners_10, "{}+ escanteios nos últimos 10 min"),
+        (c.min_corners_5, "{}+ escanteios nos últimos 5 min"),
         (c.min_xg_10, "xG {}+ nos últimos 10 min"),
         (c.min_possession_5, "posse {}%+ nos últimos 5 min"),
     ]
@@ -631,10 +634,10 @@ def count_rules(db: Session, user_id: uuid.UUID) -> int:
     return int(db.scalar(select(func.count()).select_from(AlertRule).where(AlertRule.user_id == user_id)) or 0)
 
 
-def _window_sum(snapshots: list[LiveSnapshot], side: str, key: str, minute: int) -> float:
-    """Quanto o time acumulou numa estatística nos últimos 10 minutos (pela diferença entre fotos)."""
+def _window_sum(snapshots: list[LiveSnapshot], side: str, key: str, minute: int, window: int = WINDOW) -> float:
+    """Quanto o time acumulou numa estatística nos últimos `window` minutos (pela diferença entre fotos)."""
     current = snapshots[-1].stats.get(side, {}).get(key, 0.0) if snapshots else 0.0
-    before = [s for s in snapshots if s.minute <= minute - WINDOW]
+    before = [s for s in snapshots if s.minute <= minute - window]
     base = before[-1].stats.get(side, {}).get(key, 0.0) if before else 0.0
     return max(0.0, float(current) - float(base))
 
@@ -913,6 +916,8 @@ def check(
             if not (shots_ok or appm_ok):
                 continue
         if _window_sum(snapshots, side, "corners", minute) < config.min_corners_10:
+            continue
+        if config.min_corners_5 and _window_sum(snapshots, side, "corners", minute, 5) < config.min_corners_5:
             continue
         if _window_sum(snapshots, side, "shots", minute) < config.min_shots_10:
             continue

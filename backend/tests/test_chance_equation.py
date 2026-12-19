@@ -73,3 +73,17 @@ def test_hack_v2_score_seen_from_the_team_in_focus_and_recent_activity():
     assert not run(0, 0, 0)  # sem chute no gol recente e sem APPM (a fonte de teste não tem chutes de dentro da área)
     text = " ".join(alerts.explain(config))
     assert "empatando ou perdendo por 1" in text and "1+ chutes no gol nos últimos 10 min" in text
+
+
+def test_corners_in_the_last_5_minutes_of_the_team_in_focus():
+    """Regras de escanteio do Hack v2 (19/12/2026): 1+ escanteio do time em foco nos últimos 5 minutos."""
+    base = {"minute_from": 75, "minute_to": 88, "pressure_side": "either", "pressure_min": 0, "pressure_minutes": 1}
+    config = alerts.RuleConfig.model_validate({**base, "min_corners_5": 1})
+
+    def run(corner_at: int) -> bool:
+        snaps = [_snap(m, 0, 1 if m >= corner_at else 0) for m in range(1, 80)]
+        return alerts.check(config, snaps, pressure.series(pressure.snapshot_points(snaps))).ok
+
+    assert run(76)  # escanteio aos 76', jogo aos 79'
+    assert not run(70)  # aos 70': fora dos últimos 5 minutos
+    assert "1+ escanteios nos últimos 5 min" in " ".join(alerts.explain(config))

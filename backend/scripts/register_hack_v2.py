@@ -56,6 +56,7 @@ def main() -> None:
     parser.add_argument("--register", action="store_true", help="grava as regras (sem isso, só mostra)")
     parser.add_argument("--ht-max-3", action="store_true", help="1º tempo com até 3 gols (substitui 75 e 76)")
     parser.add_argument("--no-goal-cap", action="store_true", help="sem limite de gols no placar")
+    parser.add_argument("--corners-5", action="store_true", help="escanteio do time em foco nos últimos 5 min")
     args = parser.parse_args()
     base_rules, turn_off, update = BASE, TURN_OFF, UPDATE
     if args.ht_max_3:
@@ -79,14 +80,24 @@ def main() -> None:
                 for r in sorted(active, key=lambda r: [o in r.name for o in order].index(True))
             }
             turn_off = list(base_rules)
+        if args.corners_5:
+            # Só as regras de escanteio (Limite HT e Limite FT): 1+ escanteio do time em foco nos últimos 5 minutos.
+            limits = db.scalars(
+                select(AlertRule).where(AlertRule.name.like("Hack v2 Limite %"), AlertRule.active.is_(True))
+            ).all()
+            base_rules = {r.id: r.name.split(" · ")[0] + " · escanteio recente" for r in limits}
+            turn_off = list(base_rules)
+            update = {**UPDATE, "max_total_goals": None, "min_corners_5": 1}
         for rule_id, name in base_rules.items():
             base = db.get(AlertRule, rule_id)
             if base is None:
                 raise SystemExit(f"Regra {rule_id} não existe.")
             config = alerts.RuleConfig.model_validate({**base.config, **update})
             note = " Placar com até 3 gols também no 1º tempo (0 × 0, 1 × 0, 1 × 1, 2 × 1)." if args.ht_max_3 else ""
-            if args.no_goal_cap:
+            if args.no_goal_cap or args.corners_5:
                 note = " Placar livre: qualquer total de gols, com no máximo 1 gol de diferença."
+            if args.corners_5:
+                note += " Mais 1+ escanteio do time em foco nos últimos 5 minutos."
             hypothesis = (
                 f"Hack v2, a partir da regra {rule_id} ({base.name}), pedido do usuário em 19/12/2026 para ter menos "
                 "alertas e mais filtro: time em foco empatando ou perdendo por 1, pressão 50+ por 3 min, 1+ chute no "
