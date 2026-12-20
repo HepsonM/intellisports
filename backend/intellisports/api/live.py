@@ -229,6 +229,8 @@ class BoardRow(BaseModel):
     gaps: list[tuple[int, int]] = []
     stale: bool = False  # bola rolando e a última foto tem mais de 5 min
     recent: dict[str, Any] | None = None  # {"type": "goal" | "red", "side", "minute"}
+    # Selo "Chance clara" (20/12/2026): salto de xG de 0,30+ sem gol nos últimos 5 minutos; só descreve.
+    big_chance: dict[str, Any] | None = None  # {"side", "minute", "xg"}
 
 
 class Board(BaseModel):
@@ -270,6 +272,7 @@ def _board_row(
     probs_now: tuple[float, float, float] | None = None
     reds_count = (0, 0)
     recent_event: dict[str, Any] | None = None
+    big_chance: dict[str, Any] | None = None
     if last is not None and source is not None:
         present = {k for side in ("home", "away") for k in last.stats.get(side, {})}
         for key in BOARD_STATS:
@@ -330,6 +333,9 @@ def _board_row(
             if key_events and last.minute - key_events[-1].minute <= RECENT_EVENT_MINUTES:
                 e = key_events[-1]
                 recent_event = {"type": "goal" if e.type == "Goal" else "red", "side": e.side, "minute": e.minute}
+            chances = live_insights.big_chances(snaps)
+            if chances and last.minute - chances[-1][0] <= live_insights.BIG_CHANCE_SHOW_MINUTES:
+                big_chance = {"minute": chances[-1][0], "side": chances[-1][1], "xg": chances[-1][2]}
     finished = match.status == "finished" or (last is not None and last.status in api_football.FINISHED)
     recent = db.scalars(
         select(AlertEvent.id).where(
@@ -366,6 +372,7 @@ def _board_row(
         goal_10=goal_10,
         stale=not finished and last is not None and now - as_utc(last.captured_at) > STALE_AFTER,
         recent=recent_event,
+        big_chance=big_chance,
         match_id=match.id,
         league=match.league,
         kickoff_utc=as_utc(match.kickoff_utc),

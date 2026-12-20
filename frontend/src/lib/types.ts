@@ -657,6 +657,7 @@ export type BoardRow = {
   gaps?: [number, number][];
   stale?: boolean; // bola rolando e a última foto tem mais de 5 min
   recent?: { type: "goal" | "red"; side: "home" | "away"; minute: number } | null;
+  big_chance?: { side: "home" | "away"; minute: number; xg: number } | null;
 };
 
 export type LiveBoard = {

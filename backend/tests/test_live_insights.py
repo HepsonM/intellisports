@@ -117,3 +117,17 @@ def test_parse_players_and_lineup_grid():
     assert alvarez["grid"] == "4:1" and alvarez["xi"] is True
     assert "rc" not in alvarez and "a" not in alvarez  # zeros ficam de fora
     assert state.stats["formation"] == {"home": "4-4-2"}
+
+
+def test_big_chance_is_an_xg_jump_without_goal_between_close_snapshots() -> None:
+    def s(minute: int, xg_home: float, home_goals: int = 0) -> SimpleNamespace:
+        return SimpleNamespace(
+            minute=minute,
+            home_goals=home_goals,
+            away_goals=0,
+            stats={"home": {"xg": xg_home}, "away": {"xg": 0.1}},
+        )
+
+    snaps = [s(10, 0.2), s(11, 0.6), s(12, 1.3, home_goals=1), s(20, 1.8), s(21, 1.85)]
+    # 10'→11': +0,40 sem gol = chance clara; 11'→12': gol (já tem aviso); 12'→20': buraco na coleta
+    assert live_insights.big_chances(snaps) == [(11, "home", 0.4)]

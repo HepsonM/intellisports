@@ -150,6 +150,20 @@ function Recent({ row }: { row: BoardRow }) {
   );
 }
 
+function BigChance({ row }: { row: BoardRow }) {
+  if (row.status !== "live" || !row.big_chance) return null;
+  const c = row.big_chance;
+  const team = c.side === "home" ? row.home : row.away;
+  return (
+    <span
+      className={`rounded border px-1.5 text-[10px] ${c.side === "home" ? "text-home border-home/40" : "text-away border-away/40"}`}
+      title={`Chance clara: o xG de ${team} subiu ${c.xg.toLocaleString("pt-BR")} num lance sem gol (chute de muito perigo). Só descreve o jogo: não é sinal nem garantia de gol.`}
+    >
+      ⚡ chance clara {team} {c.minute}&apos;
+    </span>
+  );
+}
+
 function Row({
   row,
   selected,
@@ -214,6 +228,7 @@ function Row({
           <TeamLogo apiId={row.away_api_id} name={row.away} size={16} />
           <span className="font-medium">{row.away}</span>
           <Recent row={row} />
+          <BigChance row={row} />
           <Fired row={row} />
           <span className="@3xl:hidden">{(row.stale || (row.gaps ?? []).length > 0) && <Collection row={row} />}</span>
         </button>

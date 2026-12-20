@@ -88,6 +88,29 @@ def chance_equation(snapshots: list[Any], side: str) -> int:
     return shots + counted
 
 
+BIG_CHANCE_XG = 0.30  # salto de xG do time entre duas fotos seguidas (20/12/2026, selo "Chance clara")
+BIG_CHANCE_MAX_STEP = 2  # minutos entre as fotos: com buraco na coleta, o salto pode ser a soma de vários chutes
+BIG_CHANCE_SHOW_MINUTES = 5
+
+
+def big_chances(snapshots: list[Any]) -> list[tuple[int, str, float]]:
+    """Chances claras sem gol: o xG do time sobe BIG_CHANCE_XG ou mais de uma foto para a seguinte e o placar dele não
+    muda (o gol já tem o próprio aviso). A fonte não manda o lance; o salto de xG é o jeito de ver um chute de muito
+    perigo (cara a cara, cabeçada na pequena área, pênalti). Só descreve: não é sinal nem condição de regra."""
+    out: list[tuple[int, str, float]] = []
+    for previous, snap in zip(snapshots, snapshots[1:], strict=False):
+        if snap.minute - previous.minute > BIG_CHANCE_MAX_STEP or snap.minute < previous.minute:
+            continue
+        for side in SIDES:
+            if not (_has(snap, "xg") and _has(previous, "xg")):
+                continue
+            jump = _stat(snap, side, "xg") - _stat(previous, side, "xg")
+            goals = "home_goals" if side == "home" else "away_goals"
+            if jump >= BIG_CHANCE_XG and (getattr(snap, goals) or 0) == (getattr(previous, goals) or 0):
+                out.append((snap.minute, side, round(jump, 2)))
+    return out
+
+
 def has_danger(snapshots: list[Any]) -> bool:
     """A fonte entrega os chutes de dentro da área (a Sportmonks grátis não): sem eles, o APPM próprio não existe."""
     return any(_has(s, "shots_in_box") for s in snapshots)
