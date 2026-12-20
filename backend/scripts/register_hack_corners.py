@@ -52,15 +52,22 @@ UPDATE = {
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--register", action="store_true", help="grava as regras (sem isso, só mostra)")
+    parser.add_argument("--no-peak", action="store_true", help="versão do 1º tempo sem o pico de pressão")
     args = parser.parse_args()
+    base_rules, update_all = BASE, UPDATE
+    if args.no_peak:
+        # Versão testada no replay (pedido do usuário no mesmo dia): sem pressão e sem odd mínima, lado a lado com a do
+        # pico. No replay: 101 entradas, 58% contra 49% da casa.
+        base_rules = {81: ("Hack Canto Asiático HT · sem pico", 36, 39, 22, "corners_asian_main_ht")}
+        update_all = {**UPDATE, "pressure_min": 0.0, "min_odd": None}
     with Session(create_engine(get_settings().database_url.get_secret_value())) as db:
         now = datetime.now(UTC)
         new = []
-        for rule_id, (name, start, end, quiet_from, target) in BASE.items():
+        for rule_id, (name, start, end, quiet_from, target) in base_rules.items():
             base = db.get(AlertRule, rule_id)
             if base is None:
                 raise SystemExit(f"Regra {rule_id} não existe.")
-            update = {**UPDATE, "minute_from": start, "minute_to": end, "target": target}
+            update = {**update_all, "minute_from": start, "minute_to": end, "target": target}
             update |= {"no_goal_from": quiet_from, "no_goal_to": end}
             config = alerts.RuleConfig.model_validate({**base.config, **update})
             hypothesis = (
