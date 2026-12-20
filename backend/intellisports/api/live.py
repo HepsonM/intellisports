@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
 
 from intellisports.api.deps import DbDep, UserDep, fail
@@ -210,6 +210,7 @@ class BoardRow(BaseModel):
     superiority: str | None  # Forte Superioridade no jogo: home | away
     next_goal: tuple[float, float, float] | None  # mandante, visitante, nenhum (modelo ao vivo, sem a pressão)
     appm_10: tuple[float, float] | None = None  # APPM próprio dos últimos 10 minutos (filtros da lista)
+    goal_10: tuple[float, float] | None = None  # chance de cada time marcar nos próximos 10 min (modelo v2)
     alerts_recent: int
     last_update: datetime | None
     # Redesenho do Ao vivo (30/11/2026): a mesma leitura da Hoje (só probabilidades), campeonato e escudos.
@@ -261,6 +262,7 @@ def _board_row(
         )
     last = snaps[-1] if snaps else None
     appm_10: tuple[float, float] | None = None
+    goal_10: tuple[float, float] | None = None
     stats: dict[str, tuple[float, float]] = {}
     pressure_now = next_goal = None
     momentum: list[tuple[int, int, int]] = []
@@ -306,6 +308,18 @@ def _board_row(
                 red_away=sum(1 for e in reds if e.side == "away"),
             )
             next_goal = (probs.next_goal_home, probs.next_goal_away, probs.no_more_goals)
+            window = live_model.display_window_goals(
+                lh,
+                la,
+                last.status,
+                last.minute,
+                last.extra,
+                last.home_goals,
+                last.away_goals,
+                red_home=sum(1 for e in reds if e.side == "home"),
+                red_away=sum(1 for e in reds if e.side == "away"),
+            )
+            goal_10 = (round(window[0], 3), round(window[1], 3)) if window else None
             probs_now = (round(probs.home, 3), round(probs.draw, 3), round(probs.away, 3))
             reds_count = (sum(1 for e in reds if e.side == "home"), sum(1 for e in reds if e.side == "away"))
             key_events = [
@@ -349,6 +363,7 @@ def _board_row(
         data_minutes=len(light),
         gaps=live_insights.gaps(light),
         appm_10=appm_10,
+        goal_10=goal_10,
         stale=not finished and last is not None and now - as_utc(last.captured_at) > STALE_AFTER,
         recent=recent_event,
         match_id=match.id,
@@ -425,6 +440,15 @@ def live_count(user: UserDep, db: DbDep) -> dict[str, int]:
     ):
         last[match_id] = status_
     return {"live": sum(1 for s in last.values() if s not in api_football.FINISHED)}
+
+
+@router.get("/pulse")
+def live_pulse(user: UserDep, db: DbDep) -> dict[str, int]:
+    """Pulso da tela ao vivo (19/12/2026): o maior id de foto e de entrada. A tela pergunta a cada poucos segundos e
+    só recarrega a lista, a ficha e os alertas quando um dos dois muda (consulta mínima, pela chave primária)."""
+    snap = db.scalar(select(func.max(LiveSnapshot.id))) or 0
+    entry = db.scalar(select(func.max(AlertEvent.id))) or 0
+    return {"snap": int(snap), "entry": int(entry)}
 
 
 @router.post("/tracks", status_code=status.HTTP_201_CREATED)
@@ -557,6 +581,18 @@ class WindowRow(BaseModel):
     incomplete: bool = False
 
 
+class RuleProgressView(BaseModel):
+    """Lista de checagem de uma regra ativa neste jogo agora (só descreve; quem decide é o motor das regras)."""
+
+    rule_id: int
+    name: str
+    side: str | None
+    done: int
+    total: int
+    items: list[tuple[str, bool]]
+    fired: bool  # já disparou neste jogo
+
+
 class MatchLive(BaseModel):
     market: MarketLive | None = None
     prematch: dict[str, Any] | None = None  # 1X2 do mercado sem margem antes do apito (para comparar com agora)
@@ -585,6 +621,7 @@ class MatchLive(BaseModel):
     events: list[EventRow]
     stats: list[WindowStat]
     alerts: list[AlertView]
+    rules: list[RuleProgressView] = []
     delay_note: str
     source: str
     sources: list[str]
@@ -751,6 +788,43 @@ def _players(db: Any, match: Match, data: live.LiveView) -> list[PlayerRow]:
     return rows
 
 
+def _rules_progress(
+    db: Any, user_id: Any, match: Match, data: live.LiveView, fired: set[int]
+) -> list[RuleProgressView]:
+    """Regras ativas contra a foto mais recente, com a bola rolando e na fonte das regras (API-Football)."""
+    last = data.snapshots[-1] if data.snapshots else None
+    if last is None or last.status in api_football.FINISHED or data.source != live.API_FOOTBALL_SOURCE:
+        return []
+    rules = [
+        r
+        for r in db.scalars(
+            select(AlertRule).where(AlertRule.user_id == user_id, AlertRule.active.is_(True)).order_by(AlertRule.id)
+        )
+        if not alerts.is_prelive(r.config)
+    ]
+    favorite: str | None = None
+    out = []
+    for rule in rules:
+        config = alerts.RuleConfig.model_validate(rule.config)
+        if (config.scenarios or config.pressure_side == "favorite") and favorite is None:
+            favorite = alerts.favorite_of(db, match) or "unknown"
+        state = alerts.progress(config, data.snapshots, data.pressure, data.events, favorite=favorite)
+        if state is None:
+            continue
+        out.append(
+            RuleProgressView(
+                rule_id=rule.id,
+                name=rule.name,
+                side=state.side,
+                done=state.done,
+                total=len(state.items),
+                items=state.items,
+                fired=rule.id in fired,
+            )
+        )
+    return out
+
+
 def _alert_view(db: Any, a: AlertEvent, rule: str) -> AlertView:
     result, _ = alerts.outcome(db, a)
     return AlertView(
@@ -869,6 +943,7 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
         ],
         stats=stats,
         alerts=[_alert_view(db, a, rule_names.get(a.rule_id, "?")) for a in alert_rows],
+        rules=_rules_progress(db, user.id, match, data, {a.rule_id for a in alert_rows}),
         delay_note=DELAY_NOTES.get(data.source, ""),
         source=data.source,
         sources=sources,

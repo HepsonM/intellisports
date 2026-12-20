@@ -42,7 +42,7 @@ export const usePrefs = create<PrefsState>()(
 );
 
 // Lista ao vivo (19/12/2026): ordem, filtro atual e filtros guardados neste aparelho. Só mudam a tela.
-export type LiveSort = "minute" | "pressure" | "goal";
+export type LiveSort = "minute" | "pressure" | "goal" | "goal10";
 export type LiveFilter = {
   pressure: number | null; // pressão agora (0–100) do time que mais pressiona
   appm: number | null; // APPM próprio dos últimos 10 min do time que mais ataca

@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from intellisports.models import Injury, Match, PrematchOdds, Team, as_utc
-from intellisports.services import entries, games, league_board
+from intellisports.services import games, league_board
 from intellisports.services.live_feed import EARLY_SOURCE, LINEUP_FROM, LINEUP_SOURCE
 from intellisports.services.prelive_journal import FREEZE_BEFORE
 
@@ -126,7 +126,7 @@ def _yesterday(every: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
 
 
 def view(db: Session, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
-    every = entries.listing(db, user_id, include_rules=False)["entries"]
+    every = games._cached_entries(db, user_id, now)  # montagem das anotações guardada por 60 s
     base = games.today(db, user_id, now, every)
     ids = [g["match_id"] for g in base["games"]]
     matches = list(db.scalars(select(Match).where(Match.id.in_(ids)))) if ids else []

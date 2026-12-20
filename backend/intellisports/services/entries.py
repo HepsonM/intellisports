@@ -52,8 +52,11 @@ def _br(x: float) -> str:
 
 def _match_info(db: Session, ids: set[int]) -> dict[int, dict[str, Any]]:
     out: dict[int, dict[str, Any]] = {}
-    for m in db.scalars(select(Match).where(Match.id.in_(ids))):
-        home, away = db.get(Team, m.home_team_id), db.get(Team, m.away_team_id)
+    matches = list(db.scalars(select(Match).where(Match.id.in_(ids))))
+    team_ids = {m.home_team_id for m in matches} | {m.away_team_id for m in matches}
+    teams = {t.id: t for t in db.scalars(select(Team).where(Team.id.in_(team_ids)))}  # uma consulta só
+    for m in matches:
+        home, away = teams.get(m.home_team_id), teams.get(m.away_team_id)
         league = ALL_LEAGUES.get(m.league) or LIVE_ONLY_LEAGUES.get(m.league)
         out[m.id] = {
             "match_id": m.id,

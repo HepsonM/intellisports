@@ -776,6 +776,49 @@ const KEY_COUNTS: { key: string; label: string }[] = [
   { key: "red", label: "Vermelhos" },
 ];
 
+/** Condições das regras ativas neste jogo agora (19/12/2026). Só descreve: sem odd, sem contagem regressiva, sem aviso
+ * de "quase"; quem decide a entrada é o motor das regras. */
+function RulesChecklist({ d }: { d: MatchLive }) {
+  const rules = d.rules ?? [];
+  if (rules.length === 0) return null;
+  const ordered = [...rules].sort((a, b) => b.done / b.total - a.done / a.total);
+  return (
+    <section className="flex flex-col gap-1" aria-label="Condições das regras">
+      <h3 className="text-sm font-semibold">Condições das regras agora</h3>
+      <ul className="flex flex-col gap-1">
+        {ordered.map((r) => {
+          const team = r.side === "home" ? d.home : r.side === "away" ? d.away : null;
+          return (
+            <li key={r.rule_id} className="rounded-xl border">
+              <details>
+                <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 px-3 py-2 text-sm">
+                  <b>{r.name}</b>
+                  <span className="text-muted-foreground text-xs tabular-nums">
+                    {r.done} de {r.total}
+                    {team ? ` · olhando ${team}` : ""}
+                  </span>
+                  {r.fired && <span className="rounded border px-1.5 text-[10px]">✓ já disparou neste jogo</span>}
+                </summary>
+                <ul className="flex flex-col gap-0.5 px-3 pb-2 text-xs">
+                  {r.items.map(([label, ok]) => (
+                    <li key={label} className={ok ? "" : "text-muted-foreground"}>
+                      {ok ? "✅" : "⬜"} {label}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-muted-foreground text-[11px]">
+        Descreve o estado de cada condição agora. A regra só dispara com tudo cumprido e com preço na faixa dela;
+        nenhuma regra provou vantagem.
+      </p>
+    </section>
+  );
+}
+
 /** Entradas das regras ao vivo neste jogo (19/12/2026): regra, minuto, mercado, odd, chance da casa e situação. */
 function EntriesBlock({ d }: { d: MatchLive }) {
   const rows = d.alerts.filter((a) => a.odd !== null && a.odd !== undefined);
@@ -1280,6 +1323,7 @@ export function MatchPanel({
               <PressureChart data={d} />
             </section>
           )}
+          <RulesChecklist d={d} />
           <EntriesBlock d={d} />
           <MomentsBlock d={d} />
           <StudiesBlock matchId={matchId} />

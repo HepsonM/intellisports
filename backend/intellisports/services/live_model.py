@@ -163,3 +163,35 @@ def _v2_outlook(lh: float, la: float, start: int, hg: int, ag: int, rh: int, ra:
     from intellisports.forecasting import live_goals
 
     return live_goals.outlook(_v2_params(), lh, la, start, hg, ag, rh, ra)
+
+
+@functools.lru_cache(maxsize=20_000)
+def _v2_window(lh: float, la: float, start: int, hg: int, ag: int, rh: int, ra: int, steps: int) -> tuple[float, float]:
+    from intellisports.forecasting import live_goals
+
+    return live_goals.window_goal_probabilities(_v2_params(), lh, la, start, steps, hg, ag, rh, ra)
+
+
+def display_window_goals(
+    lambda_home: float,
+    lambda_away: float,
+    status: str,
+    minute: int,
+    extra: int | None,
+    home_goals: int,
+    away_goals: int,
+    red_home: int = 0,
+    red_away: int = 0,
+    minutes: int = 10,
+) -> tuple[float, float] | None:
+    """Chance de cada time marcar nos próximos `minutes` minutos (modelo v2: placar, minuto, força dos times e
+    expulsões; sem a pressão). Só para a tela (19/12/2026): o estudo "quando o gol tende a sair" usa a base congelada
+    dele. None sem o v2 ajustado."""
+    from intellisports.forecasting import live_goals
+
+    if _v2_params() is None:
+        return None
+    start = live_goals.start_step(status, minute, extra)
+    return _v2_window(
+        round(lambda_home, 4), round(lambda_away, 4), start, home_goals, away_goals, red_home, red_away, minutes
+    )

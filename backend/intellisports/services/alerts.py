@@ -989,6 +989,253 @@ def check(
     return Check(False, None, "pressão abaixo do pedido")
 
 
+@dataclass(frozen=True)
+class Progress:
+    """Estado de cada condição de uma regra agora (lista de checagem da ficha do jogo, 19/12/2026). Só descreve: quem
+    decide a entrada continua sendo `check` (o teste `test_alerts_progress` confere que os dois concordam)."""
+
+    side: str | None
+    items: list[tuple[str, bool]]
+
+    @property
+    def done(self) -> int:
+        return sum(ok for _, ok in self.items)
+
+
+def progress(
+    config: RuleConfig,
+    snapshots: list[LiveSnapshot],
+    points: list[pressure.PressurePoint],
+    events: list[LiveEvent] | None = None,
+    possession: list[tuple[int, float]] | None = None,
+    favorite: str | None = None,
+) -> Progress | None:
+    """As condições de `check`, uma a uma, sem parar na primeira que falha. Para mais de um time possível, devolve o
+    que cumpre mais condições. None sem fotos."""
+    if not snapshots:
+        return None
+    last = snapshots[-1]
+    minute, hg, ag = last.minute, last.home_goals, last.away_goals
+    game: list[tuple[str, bool]] = [
+        (
+            f"Janela {config.minute_from}'–{config.minute_to}' (agora {minute}')",
+            config.minute_from <= minute <= config.minute_to,
+        )
+    ]
+    states = {"any": True, "level": hg == ag, "home_ahead": hg > ag, "away_ahead": ag > hg, "not_level": hg != ag}
+    if config.score_state != "any":
+        game.append((f"Placar: {_SCORE_TEXT[config.score_state]}", states[config.score_state]))
+    if config.max_total_goals is not None:
+        game.append((f"No máximo {config.max_total_goals} gol(s)", hg + ag <= config.max_total_goals))
+    if config.max_goal_diff is not None:
+        game.append((f"Diferença de até {config.max_goal_diff} gol(s)", abs(hg - ag) <= config.max_goal_diff))
+    if config.scenarios:
+        game.append(
+            (
+                "Placar: " + " ou ".join(_SCENARIO_TEXT[s] for s in config.scenarios),
+                any(_scenario(s, hg, ag, favorite, events or []) for s in config.scenarios),
+            )
+        )
+    if config.no_goal_from is not None:
+        to = config.no_goal_to if config.no_goal_to is not None else 125
+        game.append(
+            (f"Sem gol entre {config.no_goal_from}' e {to}'", not goal_between(snapshots, config.no_goal_from, to))
+        )
+    corners_now = _count(last, ("corners",))
+    if config.min_total_corners or config.max_total_corners is not None:
+        game.append(
+            (
+                "Escanteios no jogo na faixa",
+                corners_now >= config.min_total_corners
+                and (config.max_total_corners is None or corners_now <= config.max_total_corners),
+            )
+        )
+    if config.target in HT_TARGETS:
+        game.append(("1º tempo em andamento", last.status == "1H"))
+    shown = card_total(last)
+    if config.min_cards or config.max_cards is not None:
+        game.append(
+            ("Cartões na faixa", shown >= config.min_cards and (config.max_cards is None or shown <= config.max_cards))
+        )
+    if config.min_fouls_10:
+        fouls = sum(_window_sum(snapshots, side, "fouls", minute) for side in ("home", "away"))
+        game.append((f"{config.min_fouls_10}+ faltas em 10 min", fouls >= config.min_fouls_10))
+    if config.pressure_side == "none":
+        for key, wanted, text in (
+            ("shots_on", config.min_shots_on_10, "chutes no gol"),
+            ("corners", config.min_corners_10, "escanteios"),
+            ("shots", config.min_shots_10, "chutes"),
+            ("xg", config.min_xg_10, "xG"),
+        ):
+            if wanted:
+                got = sum(_window_sum(snapshots, side, key, minute) for side in ("home", "away"))
+                game.append((f"{_num(wanted)}+ {text} em 10 min (os dois)", got >= wanted))
+        return Progress(None, game)
+    if config.pressure_side == "losing":
+        sides = [] if hg == ag else ["home" if hg < ag else "away"]
+        if not sides:
+            return Progress(None, [*game, ("Alguém perdendo", False)])
+    elif config.pressure_side == "either":
+        sides = ["home", "away"]
+    elif config.pressure_side == "favorite":
+        if favorite not in ("home", "away"):
+            return Progress(None, [*game, ("Favorito conhecido pelas odds pré-jogo", False)])
+        sides = [favorite]
+    else:
+        sides = [config.pressure_side]
+    if possession is None:
+        possession = recent_possession_of(snapshots)
+    strong = live_insights.strong_pressure(points) if config.require_strong_pressure else None
+    best: Progress | None = None
+    for side in sides:
+        other = "away" if side == "home" else "home"
+        team = last.stats.get(side, {})
+        items = list(game)
+        got = pressure.sustained_minutes(points, side, config.pressure_min)
+        label = (
+            f"Pressão {_num(config.pressure_min)}+ por {config.pressure_minutes} min"
+            if config.pressure_min > 0
+            else "Índice de pressão calculado"
+        )
+        items.append((label, got >= config.pressure_minutes))
+        if config.min_shots_on_10:
+            items.append(
+                (
+                    f"{config.min_shots_on_10}+ chutes no gol em 10 min",
+                    _window_sum(snapshots, side, "shots_on", minute) >= config.min_shots_on_10,
+                )
+            )
+        if config.min_shots_on_total:
+            items.append(
+                (
+                    f"{config.min_shots_on_total}+ chutes no gol no jogo",
+                    int(team.get("shots_on", 0) or 0) >= config.min_shots_on_total,
+                )
+            )
+        if config.min_possession_total > 0:
+            items.append(
+                (
+                    f"Posse {_num(config.min_possession_total)}%+",
+                    float(team.get("possession", 0) or 0) >= config.min_possession_total,
+                )
+            )
+        if config.min_appm_total > 0 or config.min_appm_10 > 0:
+            danger_ok = live_insights.has_danger(snapshots)
+            if config.min_appm_total > 0:
+                items.append(
+                    (
+                        f"APPM {_num(config.min_appm_total)}+ no jogo",
+                        danger_ok and live_insights.danger(last, side) / max(1, minute) >= config.min_appm_total,
+                    )
+                )
+            if config.min_appm_10 > 0:
+                recent = sum(_window_sum(snapshots, side, k, minute) for k in live_insights.DANGER_KEYS)
+                items.append(
+                    (f"APPM {_num(config.min_appm_10)}+ em 10 min", danger_ok and recent / WINDOW >= config.min_appm_10)
+                )
+        if config.min_cg_total:
+            items.append(
+                (
+                    f"CG {config.min_cg_total}+",
+                    live_insights.chance_equation(snapshots, side) >= config.min_cg_total,
+                )
+            )
+        if config.min_shot_rate_total > 0:
+            items.append(
+                (
+                    f"Chutes por minuto {_num(config.min_shot_rate_total)}+",
+                    shot_rate(last, side) >= config.min_shot_rate_total,
+                )
+            )
+        mine, theirs = (hg, ag) if side == "home" else (ag, hg)
+        if config.focus_score == "level_or_behind_1":
+            items.append(("Empatando ou perdendo por 1", mine == theirs or theirs - mine == 1))
+        if config.focus_score == "level_or_behind":
+            items.append(("Empatando ou perdendo", mine <= theirs))
+        if config.recent_shots_on_or or config.recent_appm_or:
+            shots_ok = bool(config.recent_shots_on_or) and (
+                _window_sum(snapshots, side, "shots_on", minute) >= config.recent_shots_on_or
+            )
+            appm_ok = (
+                bool(config.recent_appm_or)
+                and live_insights.has_danger(snapshots)
+                and sum(_window_sum(snapshots, side, k, minute) for k in live_insights.DANGER_KEYS) / WINDOW
+                >= config.recent_appm_or
+            )
+            items.append(("Atacou agora (chute no gol ou APPM em 10 min)", shots_ok or appm_ok))
+        if config.min_corners_10:
+            items.append(
+                (
+                    f"{config.min_corners_10}+ escanteios em 10 min",
+                    _window_sum(snapshots, side, "corners", minute) >= config.min_corners_10,
+                )
+            )
+        if config.min_corners_5:
+            items.append(
+                (
+                    f"{config.min_corners_5}+ escanteio em 5 min",
+                    _window_sum(snapshots, side, "corners", minute, 5) >= config.min_corners_5,
+                )
+            )
+        if config.min_shots_10:
+            items.append(
+                (
+                    f"{config.min_shots_10}+ chutes em 10 min",
+                    _window_sum(snapshots, side, "shots", minute) >= config.min_shots_10,
+                )
+            )
+        if config.min_xg_10:
+            items.append(
+                (
+                    f"xG {_num(config.min_xg_10)}+ em 10 min",
+                    _window_sum(snapshots, side, "xg", minute) >= config.min_xg_10,
+                )
+            )
+        if config.min_possession_5 > 0:
+            share = (possession[-1][1] if side == "home" else 100 - possession[-1][1]) if possession else None
+            items.append(
+                (
+                    f"Posse {_num(config.min_possession_5)}%+ em 5 min",
+                    share is not None and share >= config.min_possession_5,
+                )
+            )
+        if config.red_card != "any":
+            cards = events or []
+            ok = {
+                "opponent_down": _reds(cards, other) > _reds(cards, side),
+                "no_red": not (_reds(cards, "home") or _reds(cards, "away")),
+                "focus_not_down": _reds(cards, side) <= _reds(cards, other),
+            }[config.red_card]
+            items.append((_RED_TEXT[config.red_card].capitalize(), ok))
+        if config.require_strong_pressure:
+            items.append(("Selo Forte Pressão", strong == side))
+        if config.min_peak_pressure_ht:
+            first = [getattr(p, side) for p in points if p.minute <= 45]
+            items.append(
+                (
+                    f"Pico de pressão {_num(config.min_peak_pressure_ht)}+ no 1º tempo",
+                    last.status == "2H" and bool(first) and max(first) >= config.min_peak_pressure_ht,
+                )
+            )
+        if config.min_corner_lead_ht:
+            half = halftime_snapshot(snapshots) if last.status == "2H" else None
+            items.append(
+                (
+                    f"{config.min_corner_lead_ht}+ escanteios à frente no intervalo",
+                    half is not None
+                    and _count_side(half, side) - _count_side(half, other) >= config.min_corner_lead_ht,
+                )
+            )
+        candidate = Progress(side, items)
+        if best is None or candidate.done > best.done:
+            best = candidate
+    return best
+
+
+def recent_possession_of(snapshots: list[LiveSnapshot]) -> list[tuple[int, float]]:
+    return live_insights.recent_possession(snapshots)
+
+
 def evaluate(
     db: Session, user_id: uuid.UUID, match: Match, now: datetime, source: str = "api_football"
 ) -> list[AlertEvent]:

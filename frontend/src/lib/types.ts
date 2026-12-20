@@ -606,6 +606,15 @@ export type MatchLive = {
   events: { minute: number; extra: number; side: "home" | "away"; type: string; detail: string; player: string }[];
   stats: LiveStat[];
   alerts: LiveAlert[];
+  rules?: {
+    rule_id: number;
+    name: string;
+    side: "home" | "away" | null;
+    done: number;
+    total: number;
+    items: [string, boolean][];
+    fired: boolean;
+  }[];
   delay_note: string;
   source: string;
   sources: string[];
@@ -631,6 +640,7 @@ export type BoardRow = {
   superiority: "home" | "away" | null;
   next_goal: [number, number, number] | null;
   appm_10?: [number, number] | null;
+  goal_10?: [number, number] | null;
   alerts_recent: number;
   last_update: string | null;
   probs: [number, number, number] | null; // mandante, empate, visitante agora (modelo ao vivo v2)

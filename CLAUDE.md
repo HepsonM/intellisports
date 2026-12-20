@@ -1139,3 +1139,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   aparelho (pressão, APPM 10', minutos, placar), que só mudam a tela e não somam no N. Ficha do jogo com "Entradas
   deste jogo". Etapa 2 (pendente): chance de gol em 10 min, checklist das regras, atualização empurrada (SSE), Hoje
   mais rápida.
+- **19/12/2026, Ao vivo, etapa 2:** chance de cada time marcar nos próximos 10 min (`live_model.display_window_goals`,
+  modelo v2 sem a pressão) na lista e como ordem "Gol em 10'"; "Condições das regras agora" na ficha do jogo
+  (`alerts.progress`, só descreve; concordou com `check` em 905.842 casos de 89 configurações e 120 jogos); selo
+  "✓ entrada registrada" na lista; pulso `/api/live/pulse` a cada 5 s (maior id de foto e de entrada) que recarrega
+  lista, ficha e alertas só quando algo muda (no lugar de SSE, que o proxy do Next seguraria); Hoje sem remontar as
+  anotações a cada chamada (cache de 60 s) e com os times numa consulta só.

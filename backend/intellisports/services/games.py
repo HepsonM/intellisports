@@ -149,6 +149,21 @@ def _order(game: dict[str, Any]) -> tuple[int, float]:
     return 1, kickoff
 
 
+# A montagem das anotações é a parte lenta da Hoje (~1,5 s): guardada por 60 s por usuário (19/12/2026). A tela
+# atualiza a cada minuto; uma entrada nova aparece aqui em até 1 minuto (no Ao vivo, na hora).
+LISTING_TTL = timedelta(seconds=60)
+_LISTING: dict[Any, tuple[datetime, list[dict[str, Any]]]] = {}
+
+
+def _cached_entries(db: Session, user_id: uuid.UUID, now: datetime) -> list[dict[str, Any]]:
+    cached = _LISTING.get(user_id)
+    if cached is not None and timedelta(0) <= now - cached[0] < LISTING_TTL:
+        return cached[1]
+    every: list[dict[str, Any]] = entries.listing(db, user_id, include_rules=False)["entries"]
+    _LISTING[user_id] = (now, every)
+    return every
+
+
 def _games(
     db: Session,
     user_id: uuid.UUID,
@@ -160,7 +175,7 @@ def _games(
     ids = {m.id for m in matches}
     # As regras antigas (desligadas em 27/11) ficam de fora: o cálculo delas é lento e não há entradas novas.
     if every is None:
-        every = entries.listing(db, user_id, include_rules=False)["entries"]
+        every = _cached_entries(db, user_id, now)
     listed = [e for e in every if e["match_id"] in ids]
     by_match: dict[int, list[dict[str, Any]]] = {}
     for e in listed:

@@ -21,6 +21,7 @@ import { api, formatDateTime } from "@/lib/api";
 import { LEAGUE_NAMES } from "@/lib/football";
 import type { LiveBoard as LiveBoardData, LiveOverview } from "@/lib/types";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { useLivePulse } from "@/lib/use-live-pulse";
 
 function LivePageContent() {
   const client = useQueryClient();
@@ -42,11 +43,12 @@ function LivePageContent() {
     mutationFn: (trackId: number) => api(`/api/live/tracks/${trackId}/stop`, { method: "POST" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["live-overview"] }),
   });
-  // A cada 20 s com jogo rolando, 5 min sem nenhum; e sempre ao voltar para o app (19/12/2026).
+  useLivePulse(); // recarrega em segundos quando o coletor grava foto ou entrada nova
+  // Reserva: a cada 60 s com jogo rolando, 5 min sem nenhum; e sempre ao voltar para o app (19/12/2026).
   const board = useQuery({
     queryKey: ["live-board"],
     queryFn: () => api<LiveBoardData>("/api/live/board"),
-    refetchInterval: (q) => (q.state.data?.rows.some((r) => r.status === "live") ? 20_000 : 300_000),
+    refetchInterval: (q) => (q.state.data?.rows.some((r) => r.status === "live") ? 60_000 : 300_000),
     refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
   });
@@ -100,7 +102,7 @@ function LivePageContent() {
           <CardHeader>
             <CardTitle>Jogos de hoje</CardTitle>
             <CardDescription>
-              Atualiza sozinho a cada 20 segundos com jogo rolando (os dados têm cerca de 1 minuto de atraso)
+              Atualiza sozinho em segundos quando chega foto nova (os dados da fonte têm cerca de 1 minuto de atraso)
               {board.dataUpdatedAt ? ` · ${formatDateTime(new Date(board.dataUpdatedAt).toISOString())}` : ""}.
             </CardDescription>
           </CardHeader>

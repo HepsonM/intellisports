@@ -90,6 +90,31 @@ function PressureNumbers({ row }: { row: BoardRow }) {
   );
 }
 
+function Goal10({ row }: { row: BoardRow }) {
+  if (!row.goal_10) return null;
+  return (
+    <span
+      className="tabular-nums"
+      title="Chance de cada time marcar nos próximos 10 minutos (modelo ao vivo, sem a pressão)"
+    >
+      gol em 10&apos;: <span className="text-home">{pct(row.goal_10[0])}</span> ·{" "}
+      <span className="text-away">{pct(row.goal_10[1])}</span>
+    </span>
+  );
+}
+
+function Fired({ row }: { row: BoardRow }) {
+  if (row.status !== "live" || !row.alerts_recent) return null;
+  return (
+    <span
+      className="text-muted-foreground rounded border px-1.5 text-[10px]"
+      title="Uma regra ao vivo disparou nos últimos 15 minutos"
+    >
+      ✓ entrada registrada
+    </span>
+  );
+}
+
 function Collection({ row }: { row: BoardRow }) {
   if (row.status === "scheduled") return <span className="text-muted-foreground">–</span>;
   const missing = (row.gaps ?? []).reduce((n, [a, b]) => n + b - a - 1, 0);
@@ -189,6 +214,7 @@ function Row({
           <TeamLogo apiId={row.away_api_id} name={row.away} size={16} />
           <span className="font-medium">{row.away}</span>
           <Recent row={row} />
+          <Fired row={row} />
           <span className="@3xl:hidden">{(row.stale || (row.gaps ?? []).length > 0) && <Collection row={row} />}</span>
         </button>
         {showLeague && <span className="text-muted-foreground block text-[11px]">{row.league_name}</span>}
@@ -200,6 +226,11 @@ function Row({
             <Spark row={row} />
             <PressureNumbers row={row} />
             {phrase && <span>{phrase}</span>}
+          </span>
+        )}
+        {row.status === "live" && row.goal_10 && (
+          <span className="text-muted-foreground block text-[11px]">
+            <Goal10 row={row} />
           </span>
         )}
       </td>
@@ -298,17 +329,21 @@ function Block({
 const byKickoff = (a: BoardRow, b: BoardRow) => a.kickoff_utc.localeCompare(b.kickoff_utc);
 const pressureOf = (r: BoardRow) => Math.max(...(r.pressure_now ?? [-1, -1]));
 const moreGoals = (r: BoardRow) => (r.next_goal ? 1 - r.next_goal[2] : -1);
+const goal10 = (r: BoardRow) => (r.goal_10 ? Math.max(r.goal_10[0], r.goal_10[1]) : -1);
 const SORTS: Record<LiveSort, (a: BoardRow, b: BoardRow) => number> = {
   minute: (a, b) => (b.minute ?? 0) - (a.minute ?? 0),
   // Quem perde pressão desce sozinho na próxima atualização (pedido do usuário, como no CornerPro).
   pressure: (a, b) => pressureOf(b) - pressureOf(a) || (b.minute ?? 0) - (a.minute ?? 0),
   goal: (a, b) => moreGoals(b) - moreGoals(a) || (b.minute ?? 0) - (a.minute ?? 0),
+  goal10: (a, b) => goal10(b) - goal10(a) || (b.minute ?? 0) - (a.minute ?? 0),
 };
 const SORT_NOTES: Record<LiveSort, string> = {
   minute: "",
   pressure:
     "Em cima, quem pressiona mais agora (índice próprio dos últimos 10 minutos); quem perde pressão desce na próxima atualização. A pressão descreve o jogo: não provou prever gol.",
   goal: "Em cima, os jogos em que o modelo ao vivo dá mais chance de sair pelo menos mais um gol (placar, minuto, força dos times e expulsões; não usa a pressão).",
+  goal10:
+    "Em cima, o time com mais chance de marcar nos próximos 10 minutos pelo modelo ao vivo (placar, minuto, força dos times e expulsões; não usa a pressão). Mostra jogos abertos, não quem vai marcar já.",
 };
 
 /** Quadro do Ao vivo: rolando agora, começando nas próximas 3 horas e os encerrados do dia. */
@@ -365,6 +400,7 @@ export function LiveBoard({
           options={[
             { value: "minute", label: "Minuto" },
             { value: "pressure", label: "Pressão agora" },
+            { value: "goal10", label: "Gol em 10'" },
             { value: "goal", label: "Mais gol" },
           ]}
         />
