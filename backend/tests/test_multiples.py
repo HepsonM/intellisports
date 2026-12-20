@@ -228,7 +228,7 @@ def test_goals_multiple_same_ruler_80_percent_and_odds_band(session_factory):
         assert 2.0 <= total <= 3.0
 
 
-def test_over25_is_its_own_registration_with_the_same_ruler(session_factory):
+def test_over25_v2_has_its_own_registration_and_no_odds_limit(session_factory, monkeypatch):
     from intellisports.models import User
 
     with session_factory() as db:
@@ -236,5 +236,15 @@ def test_over25_is_its_own_registration_with_the_same_ruler(session_factory):
         db.add(user)
         db.flush()
         assert multiples.register_over15(db, user.id, NOW - timedelta(days=1), "over25")
+        assert multiples.REGISTRATION_KEY["over25"] == multiples.OVER25_V2_KEY
         assert multiples.legs(db, "over15", NOW, set()) == []  # a over15 continua sem registro neste banco
-        assert multiples.OVER25_PROTOCOL["key"] != multiples.OVER15_PROTOCOL["key"]
+        game = _over_game(db, 7, NOW + timedelta(minutes=60), 10, 10)
+        row = db.get(PrematchOdds, (game.id, "api_football_early"))
+        row.prices = {"goals_ou_books": {"pinnacle": {"2.5": {"over": 1.95, "under": 1.90}}}}
+        db.commit()
+        monkeypatch.setattr(multiples, "_over_rate", lambda *_: 0.65)
+        legs = multiples._over15_leg_options(db, game, (2.5,), multiples.LEG_ODDS_OF["over25"], 0.65)
+        assert [leg["odd"] for leg in legs] == [1.95]  # sem limite de odd na v2
+        assert multiples._over15_leg_options(db, game, (2.5,)) == []  # com a faixa 1,15–1,40 e 80%, ficaria de fora
+        assert multiples.MIN_RATE_OF["over25"] == 0.65
+        assert multiples.best_team_combo([*legs, {**legs[0], "match_id": 99}], multiples.TOTAL_ODDS_OF["over25"])

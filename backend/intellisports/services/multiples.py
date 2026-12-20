@@ -172,6 +172,32 @@ OVER25_PROTOCOL: dict[str, Any] = {
         "pernas de mais de 2,5 com odd 1,15–1,40 e nenhuma vantagem nas linhas baixas."
     ),
 }
+# v2 (pedido do usuário no mesmo dia, antes de qualquer múltipla do v1): "odd baixa não é resultado garantido";
+# sem limite de odd na perna nem na múltipla (2 ou 3 jogos, a de maior chance combinada). O v1 fica encerrado sem
+# entradas; o v2 soma 1 no N.
+OVER25_V2_KEY = "multiple_over25_v2"
+OVER25_V2_PROTOCOL: dict[str, Any] = {
+    **OVER25_PROTOCOL,
+    "key": OVER25_V2_KEY,
+    "version": 2,
+    "name": "Múltipla mais de 2,5 gols, sem limite de odd (média do histórico 65%+)",
+    "hypothesis": (
+        "Jogos em que a média das frequências de mais de 2,5 gols (mandante nos últimos 10 em casa, visitante nos "
+        "últimos 10 fora) é de 65%+ passam de 2,5 gols mais do que a casa sem margem prevê; a múltipla de 2 ou 3 deles "
+        "ganha mais do que a chance combinada da casa e dá lucro."
+    ),
+    "rule": (
+        "Perna: mais de 2,5 gols no jogo com média das frequências 65%+, qualquer odd (Pinnacle, Bet365, Betano, "
+        "1xBet, nessa ordem); uma por jogo. Múltipla: 2 ou 3 jogos com apito dentro de 1 h, sem limite de odd "
+        "total, a de maior chance combinada da casa sem margem; congelada 70 min antes do primeiro apito; jogos "
+        "depois do registro."
+    ),
+    "note": "Substitui o v1 (multiple_over25_v1, odd 1,15–1,40 e total 2,00–3,00), encerrado sem nenhuma múltipla.",
+}
+NO_LIMIT = (1.01, 1000.0)
+LEG_ODDS_OF = {"over15": OVER15_LEG_ODDS, "over25": NO_LIMIT}
+MIN_RATE_OF = {"over15": OVER15_MIN_RATE, "over25": 0.65}  # média dos dois clubes (pedido do usuário)
+TOTAL_ODDS_OF = {"over15": OVER15_TOTAL_ODDS, "over25": NO_LIMIT}
 MIN_LEG_PROB = 0.55
 MIN_LEG_EDGE = 0.03  # modelo − casa sem margem, em cada perna
 LEG_ODDS = (1.25, 2.30)
@@ -225,7 +251,7 @@ def _leg_options(
     return out
 
 
-REGISTRATION_KEY = {"team_scores": TEAM_SCORES_KEY, "over15": OVER15_KEY, "over25": OVER25_KEY}
+REGISTRATION_KEY = {"team_scores": TEAM_SCORES_KEY, "over15": OVER15_KEY, "over25": OVER25_V2_KEY}
 OVER_LINES = {"over15": (0.5, 1.5), "over25": (2.5,)}
 
 
@@ -245,7 +271,13 @@ def _over_rate(db: Session, match: Match, before: datetime, line: float) -> floa
     return sum(rates) / len(rates)
 
 
-def _over15_leg_options(db: Session, match: Match, lines_: tuple[float, ...] = (0.5, 1.5)) -> list[dict[str, Any]]:
+def _over15_leg_options(
+    db: Session,
+    match: Match,
+    lines_: tuple[float, ...] = (0.5, 1.5),
+    odds: tuple[float, float] = OVER15_LEG_ODDS,
+    min_rate: float = OVER15_MIN_RATE,
+) -> list[dict[str, Any]]:
     """Pernas "mais de X gols no jogo" (por padrão 0,5 e 1,5) com média do histórico 80%+ e odd 1,15–1,40."""
     row = db.get(PrematchOdds, (match.id, SOURCE))
     if row is None:
@@ -261,10 +293,10 @@ def _over15_leg_options(db: Session, match: Match, lines_: tuple[float, ...] = (
         if book is None:
             continue
         over, under = float(books[book][label]["over"]), float(books[book][label]["under"])
-        if not (OVER15_LEG_ODDS[0] <= over <= OVER15_LEG_ODDS[1]) or under <= 1:
+        if not (odds[0] <= over <= odds[1]) or under <= 1:
             continue
         rate = _over_rate(db, match, kickoff, line)
-        if rate is None or rate < OVER15_MIN_RATE - 1e-9:
+        if rate is None or rate < min_rate - 1e-9:
             continue
         fair = (1 / over) / (1 / over + 1 / under)
         out.append(
@@ -366,7 +398,7 @@ def _combo(db: Session, family: str, now: datetime) -> list[dict[str, Any]] | No
     if family == "team_scores":
         return best_team_combo(options)
     if family in OVER_LINES:
-        return best_team_combo(options, OVER15_TOTAL_ODDS)
+        return best_team_combo(options, TOTAL_ODDS_OF[family])
     return best_combo(options)
 
 
@@ -389,7 +421,7 @@ def legs(db: Session, family: str, now: datetime, exclude: set[int]) -> list[dic
             team = (
                 _team_leg_options(db, match)
                 if family == "team_scores"
-                else _over15_leg_options(db, match, OVER_LINES[family])
+                else _over15_leg_options(db, match, OVER_LINES[family], LEG_ODDS_OF[family], MIN_RATE_OF[family])
             )
             if team:
                 out.append(max(team, key=lambda o: o["market_prob"]))
@@ -645,7 +677,7 @@ def register_over15(db: Session, user_id: Any, now: datetime, family: str = "ove
 
     if _registered_at(db, family) is not None:
         return False
-    protocol = OVER15_PROTOCOL if family == "over15" else OVER25_PROTOCOL
+    protocol = OVER15_PROTOCOL if family == "over15" else OVER25_V2_PROTOCOL
     db.add(
         ProtocolRegistration(
             user_id=user_id,
