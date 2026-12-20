@@ -5,8 +5,10 @@ import { useState } from "react";
 
 import { TeamLogo } from "@/components/explore/parts";
 import { Chips } from "@/components/patterns/chips";
+import { FilterPanel, isEmpty, passes } from "@/components/live/live-filters";
 import { EmptyState } from "@/components/states";
 import { pressurePhrase } from "@/lib/games";
+import { type LiveSort, useLiveView } from "@/lib/stores";
 import type { BoardRow, LiveBoard as LiveBoardData } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +45,47 @@ function Chance({ row }: { row: BoardRow }) {
       title={`${row.home} ${pct(p[0])}% · empate ${pct(p[1])}% · ${row.away} ${pct(p[2])}%${row.status === "live" ? " (modelo ao vivo)" : " (mercado sem margem)"}`}
     >
       {pct(p[0])} · {pct(p[1])} · {pct(p[2])}
+    </span>
+  );
+}
+
+/** Mini gráfico de pressão dos últimos 15 minutos: mandante para cima, visitante para baixo (como o CornerPro e o
+ * Flashscore). Minutos mais antigos ficam mais claros. */
+function Spark({ row }: { row: BoardRow }) {
+  const points = row.momentum ?? [];
+  if (points.length < 3) return null;
+  const w = 4;
+  const half = 11;
+  return (
+    <svg
+      width={points.length * w}
+      height={half * 2 + 1}
+      role="img"
+      aria-label={`Pressão nos últimos ${points.length} minutos: ${row.home} em cima, ${row.away} embaixo`}
+      className="shrink-0"
+    >
+      <line x1={0} x2={points.length * w} y1={half} y2={half} className="stroke-border" strokeWidth={1} />
+      {points.map(([minute, h, a], i) => {
+        const opacity = 0.35 + (0.65 * (i + 1)) / points.length;
+        const hh = Math.max(h > 0 ? 1 : 0, (Math.min(h, 100) / 100) * half);
+        const ah = Math.max(a > 0 ? 1 : 0, (Math.min(a, 100) / 100) * half);
+        return (
+          <g key={minute} opacity={opacity}>
+            <rect x={i * w} y={half - hh} width={w - 1} height={hh} className="fill-home" />
+            <rect x={i * w} y={half + 1} width={w - 1} height={ah} className="fill-away" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function PressureNumbers({ row }: { row: BoardRow }) {
+  if (!row.pressure_now) return null;
+  const [h, a] = row.pressure_now;
+  return (
+    <span className="tabular-nums" title="Índice de pressão agora (0–100), últimos 10 minutos com mais peso nos 5">
+      <span className="text-home">{h.toFixed(0)}</span> × <span className="text-away">{a.toFixed(0)}</span>
     </span>
   );
 }
@@ -152,21 +195,25 @@ function Row({
         <span className="text-muted-foreground block text-[11px] @md:hidden">
           <Chance row={row} />
         </span>
-        {phrase && <span className="text-muted-foreground block text-[11px] @2xl:hidden">{phrase}</span>}
+        {row.status === "live" && (
+          <span className="text-muted-foreground mt-0.5 flex items-center gap-2 text-[11px] @2xl:hidden">
+            <Spark row={row} />
+            <PressureNumbers row={row} />
+            {phrase && <span>{phrase}</span>}
+          </span>
+        )}
       </td>
       <td className="hidden px-2 py-2 text-xs @md:table-cell">
         <Chance row={row} />
       </td>
       <td className="hidden px-2 py-2 text-xs @2xl:table-cell">
         {phrase ? (
-          <span
-            title={
-              row.pressure_now
-                ? `Índice de pressão ${row.pressure_now[0].toFixed(0)} × ${row.pressure_now[1].toFixed(0)} (0–100, em teste)`
-                : undefined
-            }
-          >
-            {phrase}
+          <span className="flex items-center gap-2">
+            <Spark row={row} />
+            <span className="flex flex-col">
+              <PressureNumbers row={row} />
+              <span className="text-muted-foreground">{phrase}</span>
+            </span>
           </span>
         ) : (
           <span className="text-muted-foreground">–</span>
@@ -225,7 +272,7 @@ function Block({
                 <th className="hidden px-2 py-1.5 font-normal @md:table-cell">
                   {live ? "Chance agora (1 · X · 2)" : "Chance (1 · X · 2)"}
                 </th>
-                <th className="hidden px-2 py-1.5 font-normal @2xl:table-cell">Últimos 10 min</th>
+                <th className="hidden px-2 py-1.5 font-normal @2xl:table-cell">Pressão (15 min · agora)</th>
                 <th className="hidden px-2 py-1.5 font-normal @3xl:table-cell">Coleta</th>
                 <th className="w-6" />
               </tr>
@@ -249,6 +296,20 @@ function Block({
 }
 
 const byKickoff = (a: BoardRow, b: BoardRow) => a.kickoff_utc.localeCompare(b.kickoff_utc);
+const pressureOf = (r: BoardRow) => Math.max(...(r.pressure_now ?? [-1, -1]));
+const moreGoals = (r: BoardRow) => (r.next_goal ? 1 - r.next_goal[2] : -1);
+const SORTS: Record<LiveSort, (a: BoardRow, b: BoardRow) => number> = {
+  minute: (a, b) => (b.minute ?? 0) - (a.minute ?? 0),
+  // Quem perde pressão desce sozinho na próxima atualização (pedido do usuário, como no CornerPro).
+  pressure: (a, b) => pressureOf(b) - pressureOf(a) || (b.minute ?? 0) - (a.minute ?? 0),
+  goal: (a, b) => moreGoals(b) - moreGoals(a) || (b.minute ?? 0) - (a.minute ?? 0),
+};
+const SORT_NOTES: Record<LiveSort, string> = {
+  minute: "",
+  pressure:
+    "Em cima, quem pressiona mais agora (índice próprio dos últimos 10 minutos); quem perde pressão desce na próxima atualização. A pressão descreve o jogo: não provou prever gol.",
+  goal: "Em cima, os jogos em que o modelo ao vivo dá mais chance de sair pelo menos mais um gol (placar, minuto, força dos times e expulsões; não usa a pressão).",
+};
 
 /** Quadro do Ao vivo: rolando agora, começando nas próximas 3 horas e os encerrados do dia. */
 export function LiveBoard({
@@ -261,13 +322,18 @@ export function LiveBoard({
   onSelect: (matchId: number) => void;
 }) {
   const [league, setLeague] = useState("all");
+  const sort = useLiveView((s) => s.sort);
+  const setSort = useLiveView((s) => s.setSort);
+  const filter = useLiveView((s) => s.filter);
+  const setFilter = useLiveView((s) => s.setFilter);
   const leagues = [...new Map(data.rows.map((r) => [r.league, r])).values()].sort(
     (a, b) => a.league_order - b.league_order || a.league_name.localeCompare(b.league_name),
   );
   const active = leagues.some((r) => r.league === league) ? league : "all";
   const rows = data.rows.filter((r) => active === "all" || r.league === active);
   const showLeague = active === "all" && leagues.length > 1;
-  const live = rows.filter((r) => r.status === "live").sort((a, b) => (b.minute ?? 0) - (a.minute ?? 0));
+  const allLive = rows.filter((r) => r.status === "live");
+  const live = allLive.filter((r) => passes(r, filter)).sort(SORTS[sort]);
   const later = rows.filter((r) => r.status === "scheduled").sort(byKickoff);
   const done = rows.filter((r) => r.status === "finished").sort((a, b) => byKickoff(b, a));
   const next = later[0];
@@ -290,12 +356,35 @@ export function LiveBoard({
           ]}
         />
       )}
+      <div className="flex flex-col gap-2">
+        <Chips<LiveSort>
+          label="Ordenar"
+          size="sm"
+          value={sort}
+          onChange={setSort}
+          options={[
+            { value: "minute", label: "Minuto" },
+            { value: "pressure", label: "Pressão agora" },
+            { value: "goal", label: "Mais gol" },
+          ]}
+        />
+        <FilterPanel value={filter} onChange={setFilter} />
+        {SORT_NOTES[sort] && <p className="text-muted-foreground text-[11px]">{SORT_NOTES[sort]}</p>}
+        {!isEmpty(filter) && allLive.length > 0 && (
+          <p className="text-muted-foreground text-[11px]">
+            {live.length} de {allLive.length} jogos rolando passam no filtro.
+          </p>
+        )}
+      </div>
       {data.rows.length === 0 && (
         <EmptyState title="Nenhum jogo agora">
           Nenhum jogo das competições acompanhadas está rolando, começa nas próximas 3 horas ou acabou hoje.
         </EmptyState>
       )}
-      {data.rows.length > 0 && live.length === 0 && (
+      {allLive.length > 0 && live.length === 0 && (
+        <p className="text-muted-foreground text-sm">Nenhum jogo rolando passa no filtro agora.</p>
+      )}
+      {data.rows.length > 0 && allLive.length === 0 && (
         <p className="text-muted-foreground text-sm">
           Nenhum jogo rolando agora
           {next ? ` · próximo: ${next.home} × ${next.away} às ${brasiliaTime(next.kickoff_utc)}` : ""}.

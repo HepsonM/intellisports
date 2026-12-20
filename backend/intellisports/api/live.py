@@ -9,7 +9,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
 from intellisports.api.deps import DbDep, UserDep, fail
-from intellisports.models import AlertEvent, AlertRule, LiveOdds, LivePlayer, LiveTrack, Match, Team, as_utc
+from intellisports.models import (
+    AlertEvent,
+    AlertRule,
+    LiveOdds,
+    LivePlayer,
+    LiveSnapshot,
+    LiveTrack,
+    Match,
+    Team,
+    as_utc,
+)
 from intellisports.services import (
     alerts,
     api_football,
@@ -167,19 +177,18 @@ def overview(user: UserDep, db: DbDep) -> LiveOverview:
 # --- Quadro de vários jogos -------------------------------------------------------------------------------------------
 
 BOARD_STATS = ("xg", "shots", "shots_on", "shots_in_box", "corners", "possession", "yellow", "red")
-MOMENTUM_MINUTES = 20
+MOMENTUM_MINUTES = 15  # mini gráfico de pressão na lista (19/12/2026)
+# A lista só lê o JSON das fotos mais recentes (a pressão olha 10 minutos para trás e o mini gráfico, 15); das outras,
+# só minuto, período e horário (buracos na coleta). Jogo encerrado fica guardado: não muda mais.
+BOARD_RECENT_SNAPS = 40
+FINISHED_TTL = timedelta(minutes=30)
+_FINISHED_ROWS: dict[int, tuple[datetime, "BoardRow"]] = {}
 # Selos só descritivos (services/live_insights.py): Forte Pressão (momento) e Forte Superioridade (domínio
 # prolongado). Não são sinal nem alerta (alertas são as regras pré-registradas, que somam no N).
 BOARD_AFTER = timedelta(hours=3)
 BOARD_BEFORE = timedelta(hours=3)
 STALE_AFTER = timedelta(minutes=5)
 RECENT_EVENT_MINUTES = 5
-
-
-class MomentumPoint(BaseModel):
-    minute: int
-    home: float
-    away: float
 
 
 class BoardRow(BaseModel):
@@ -196,10 +205,11 @@ class BoardRow(BaseModel):
     source: str | None
     stats: dict[str, tuple[float, float]]
     pressure_now: tuple[float, float] | None
-    momentum: list[MomentumPoint]
+    momentum: list[tuple[int, int, int]]  # mini gráfico: (minuto, mandante, visitante), só com a bola rolando
     hot: str | None  # Forte Pressão agora: home | away
     superiority: str | None  # Forte Superioridade no jogo: home | away
     next_goal: tuple[float, float, float] | None  # mandante, visitante, nenhum (modelo ao vivo, sem a pressão)
+    appm_10: tuple[float, float] | None = None  # APPM próprio dos últimos 10 minutos (filtros da lista)
     alerts_recent: int
     last_update: datetime | None
     # Redesenho do Ao vivo (30/11/2026): a mesma leitura da Hoje (só probabilidades), campeonato e escudos.
@@ -235,12 +245,26 @@ def _board_row(
 ) -> BoardRow:
     sources = live.sources_of(db, match.id)
     source = sources[0] if sources else None
-    snaps = live.snapshots_of(db, match.id, source) if source else []
+    light: list[Any] = []
+    snaps: list[LiveSnapshot] = []
+    if source:
+        light = list(
+            db.execute(
+                select(LiveSnapshot.id, LiveSnapshot.minute, LiveSnapshot.status, LiveSnapshot.captured_at)
+                .where(LiveSnapshot.match_id == match.id, LiveSnapshot.source == source)
+                .order_by(LiveSnapshot.captured_at)
+            )
+        )
+        recent_ids = [r.id for r in light[-BOARD_RECENT_SNAPS:]]
+        snaps = list(
+            db.scalars(select(LiveSnapshot).where(LiveSnapshot.id.in_(recent_ids)).order_by(LiveSnapshot.captured_at))
+        )
     last = snaps[-1] if snaps else None
+    appm_10: tuple[float, float] | None = None
     stats: dict[str, tuple[float, float]] = {}
     pressure_now = next_goal = None
-    momentum: list[MomentumPoint] = []
-    hot = superior = None
+    momentum: list[tuple[int, int, int]] = []
+    hot = None
     probs_now: tuple[float, float, float] | None = None
     reds_count = (0, 0)
     recent_event: dict[str, Any] | None = None
@@ -255,12 +279,17 @@ def _board_row(
         series = pressure.series(pressure.snapshot_points(snaps))
         if series:
             pressure_now = (round(series[-1].home, 1), round(series[-1].away, 1))
-            momentum = [
-                MomentumPoint(minute=p.minute, home=round(p.home, 1), away=round(p.away, 1))
-                for p in series[-MOMENTUM_MINUTES:]
-            ]
+            momentum = [(p.minute, round(p.home), round(p.away)) for p in series[-MOMENTUM_MINUTES:]]
             hot = live_insights.strong_pressure(series)
-            superior = live_insights.superiority(series)
+        if last.status not in api_football.FINISHED and live_insights.has_danger(snaps):
+            appm_10 = tuple(  # type: ignore[assignment]
+                round(
+                    sum(alerts._window_sum(snaps, side, k, last.minute) for k in live_insights.DANGER_KEYS)
+                    / alerts.WINDOW,
+                    2,
+                )
+                for side in ("home", "away")
+            )
         if last.status not in api_football.FINISHED:
             events = live.events_of(db, match.id, source)
             reds = [e for e in events if e.type == "Card" and "Red" in e.detail]
@@ -317,8 +346,9 @@ def _board_row(
         league_order=games.LEAGUE_ORDER.get(match.league, 50),
         home_api_id=ids[0],
         away_api_id=ids[1],
-        data_minutes=len(snaps),
-        gaps=live_insights.gaps(snaps),
+        data_minutes=len(light),
+        gaps=live_insights.gaps(light),
+        appm_10=appm_10,
         stale=not finished and last is not None and now - as_utc(last.captured_at) > STALE_AFTER,
         recent=recent_event,
         match_id=match.id,
@@ -332,11 +362,11 @@ def _board_row(
         home_goals=last.home_goals if last else match.home_goals,
         away_goals=last.away_goals if last else match.away_goals,
         source=source,
-        stats=stats,
+        stats={},  # a lista não usa (a ficha do jogo tem as estatísticas)
         pressure_now=pressure_now,
-        momentum=momentum,
+        momentum=[] if finished else momentum,
         hot=hot,
-        superiority=superior,
+        superiority=None,
         next_goal=next_goal,
         alerts_recent=len(recent),
         last_update=as_utc(last.captured_at) if last else None,
@@ -367,13 +397,34 @@ def board(user: UserDep, db: DbDep) -> Board:
     ).all()
     out = []
     for match, h, a, hid, aid in rows:
+        cached = _FINISHED_ROWS.get(match.id)
+        if cached is not None and match.status == "finished" and now - cached[0] < FINISHED_TTL:
+            out.append(cached[1])
+            continue
         row = _board_row(db, match, h, a, user.id, now, (hid, aid))
+        if row.status == "finished" and match.status == "finished":
+            _FINISHED_ROWS[match.id] = (now, row)
         if row.status == "finished" and row.last_update is None:
             continue  # encerrado sem nenhuma foto: não há o que mostrar ao vivo
         if row.status == "scheduled" and as_utc(match.kickoff_utc) < now - BOARD_AFTER:
             continue  # ficou "marcado" sem coleta (adiado ou fora da fonte)
         out.append(row)
     return Board(rows=out, generated_at=now, quota_remaining=api_football.quota_left(db, now))
+
+
+@router.get("/count")
+def live_count(user: UserDep, db: DbDep) -> dict[str, int]:
+    """Quantos jogos estão rolando (menu lateral): jogos com foto nos últimos 10 minutos e bola ainda não parada no
+    fim. Leve, para o menu não baixar a lista inteira em toda tela."""
+    now = _now()
+    last: dict[int, str] = {}
+    for match_id, status_ in db.execute(
+        select(LiveSnapshot.match_id, LiveSnapshot.status)
+        .where(LiveSnapshot.captured_at >= now - timedelta(minutes=10))
+        .order_by(LiveSnapshot.captured_at)
+    ):
+        last[match_id] = status_
+    return {"live": sum(1 for s in last.values() if s not in api_football.FINISHED)}
 
 
 @router.post("/tracks", status_code=status.HTTP_201_CREATED)
@@ -455,6 +506,14 @@ class AlertView(BaseModel):
     minute: int
     at: datetime
     message: str
+    # Entradas deste jogo na ficha (19/12/2026): mercado, odd, chance da casa sem margem e situação.
+    side: str | None = None
+    market: str | None = None
+    line: float | None = None
+    odd: float | None = None
+    fair: float | None = None
+    status: str | None = None
+    profit: float | None = None
 
 
 class MarketSelection(BaseModel):
@@ -692,6 +751,24 @@ def _players(db: Any, match: Match, data: live.LiveView) -> list[PlayerRow]:
     return rows
 
 
+def _alert_view(db: Any, a: AlertEvent, rule: str) -> AlertView:
+    result, _ = alerts.outcome(db, a)
+    return AlertView(
+        id=a.id,
+        rule=rule,
+        minute=a.minute,
+        at=as_utc(a.at),
+        message=a.message,
+        side=a.side,
+        market=a.market,
+        line=a.line,
+        odd=a.odd,
+        fair=a.fair,
+        status=journal.status_of(result, a.odd),
+        profit=result,
+    )
+
+
 @router.get("/matches/{match_id}")
 def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = None) -> MatchLive:
     match = db.get(Match, match_id)
@@ -791,10 +868,7 @@ def match_live(match_id: int, user: UserDep, db: DbDep, source: str | None = Non
             for e in data.events
         ],
         stats=stats,
-        alerts=[
-            AlertView(id=a.id, rule=rule_names.get(a.rule_id, "?"), minute=a.minute, at=as_utc(a.at), message=a.message)
-            for a in alert_rows
-        ],
+        alerts=[_alert_view(db, a, rule_names.get(a.rule_id, "?")) for a in alert_rows],
         delay_note=DELAY_NOTES.get(data.source, ""),
         source=data.source,
         sources=sources,
@@ -1022,7 +1096,14 @@ class JournalView(BaseModel):
 
 
 @router.get("/journal")
-def journal_view(user: UserDep, db: DbDep, rule_id: int | None = None) -> JournalView:
+def journal_view(user: UserDep, db: DbDep, rule_id: int | None = None, today: bool = False) -> JournalView:
+    """`today`: só as entradas do dia de futebol, sem as regras (o "Alertas agora" do Ao vivo; bem mais leve)."""
+    if today:
+        from intellisports.services.games import football_day  # tardia: os jogos do dia usam o ao vivo
+
+        with alerts.snapshot_cache():
+            rows = journal.entries(db, user.id, rule_id, since=football_day(_now())[0])
+            return JournalView(entries=[EntryView(**row.__dict__) for row in rows], cumulative={}, rules=[])
     with alerts.snapshot_cache():
         rows = journal.entries(db, user.id, rule_id)
         rules = db.scalars(select(AlertRule).where(AlertRule.user_id == user.id).order_by(AlertRule.created_at))

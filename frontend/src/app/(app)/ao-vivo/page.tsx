@@ -42,10 +42,12 @@ function LivePageContent() {
     mutationFn: (trackId: number) => api(`/api/live/tracks/${trackId}/stop`, { method: "POST" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["live-overview"] }),
   });
+  // A cada 20 s com jogo rolando, 5 min sem nenhum; e sempre ao voltar para o app (19/12/2026).
   const board = useQuery({
     queryKey: ["live-board"],
     queryFn: () => api<LiveBoardData>("/api/live/board"),
-    refetchInterval: 30_000,
+    refetchInterval: (q) => (q.state.data?.rows.some((r) => r.status === "live") ? 20_000 : 300_000),
+    refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
   });
   const router = useRouter();
@@ -65,6 +67,7 @@ function LivePageContent() {
   const shown =
     chosen ??
     (wide ? ((current?.status === "active" ? trackedLive?.match_id : null) ?? firstLive?.match_id ?? null) : null);
+  const shownRow = board.data?.rows.find((r) => r.match_id === shown);
   // Plano grátis: jogos sem coleta automática ainda precisam do botão "Acompanhar" (um por vez).
   const manual = data?.matches.filter((m) => !m.auto_source) ?? [];
   const select = (matchId: number) => router.replace(`/ao-vivo?jogo=${matchId}`, { scroll: false });
@@ -97,7 +100,7 @@ function LivePageContent() {
           <CardHeader>
             <CardTitle>Jogos de hoje</CardTitle>
             <CardDescription>
-              Atualiza sozinho a cada 30 segundos
+              Atualiza sozinho a cada 20 segundos com jogo rolando (os dados têm cerca de 1 minuto de atraso)
               {board.dataUpdatedAt ? ` · ${formatDateTime(new Date(board.dataUpdatedAt).toISOString())}` : ""}.
             </CardDescription>
           </CardHeader>
@@ -136,7 +139,11 @@ function LivePageContent() {
                 >
                   <ArrowLeft className="size-5" aria-hidden="true" />
                 </Dialog.Close>
-                <Dialog.Title className="text-sm font-medium">Jogo</Dialog.Title>
+                <Dialog.Title className="truncate text-sm font-medium">
+                  {shownRow
+                    ? `${shownRow.minute !== null && shownRow.status === "live" ? `${shownRow.minute}' · ` : ""}${shownRow.home} ${shownRow.home_goals ?? ""} × ${shownRow.away_goals ?? ""} ${shownRow.away}`
+                    : "Jogo"}
+                </Dialog.Title>
               </div>
               <div className="mx-auto max-w-3xl p-3 pb-10">
                 {shown !== null && <MatchPanel key={shown} matchId={shown} />}

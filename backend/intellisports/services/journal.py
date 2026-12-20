@@ -59,7 +59,9 @@ def status_of(result: float | None, odd: float | None) -> str:
     return "devolvida"
 
 
-def entries(db: Session, user_id: uuid.UUID, rule_id: int | None = None, limit: int = 500) -> list[Entry]:
+def entries(
+    db: Session, user_id: uuid.UUID, rule_id: int | None = None, limit: int = 500, since: datetime | None = None
+) -> list[Entry]:
     home, away = aliased(Team), aliased(Team)
     query = (
         select(AlertEvent, AlertRule.name, Match, home.name, away.name)
@@ -73,6 +75,8 @@ def entries(db: Session, user_id: uuid.UUID, rule_id: int | None = None, limit: 
     )
     if rule_id is not None:
         query = query.where(AlertEvent.rule_id == rule_id)
+    if since is not None:
+        query = query.where(AlertEvent.at >= since)
     out = []
     for event, rule_name, match, home_name, away_name in db.execute(query):
         result, how = alerts.outcome(db, event)

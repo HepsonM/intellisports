@@ -6,17 +6,17 @@ import { usePathname } from "next/navigation";
 
 import { api } from "@/lib/api";
 import { type NavItem, SECTIONS, type Section, currentSection, isActive } from "@/lib/nav";
-import type { LiveBoard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** Quantos jogos estão rolando agora (mesma consulta do quadro ao vivo: o cache é compartilhado). */
+/** Quantos jogos estão rolando agora (consulta leve: o menu não baixa a lista inteira em toda tela). */
 export function useLiveCount() {
   const query = useQuery({
-    queryKey: ["live-board"],
-    queryFn: () => api<LiveBoard>("/api/live/board"),
+    queryKey: ["live-count"],
+    queryFn: () => api<{ live: number }>("/api/live/count"),
     refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
-  return query.data?.rows.filter((r) => r.status === "live").length ?? 0;
+  return query.data?.live ?? 0;
 }
 
 export function NavLink({

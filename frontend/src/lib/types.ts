@@ -520,7 +520,20 @@ export type LiveStat = {
   away_last10: number | null;
 };
 
-export type LiveAlert = { id: number; rule: string; minute: number; at: string; message: string };
+export type LiveAlert = {
+  id: number;
+  rule: string;
+  minute: number;
+  at: string;
+  message: string;
+  side?: "home" | "away" | null;
+  market?: string | null;
+  line?: number | null;
+  odd?: number | null;
+  fair?: number | null;
+  status?: string | null;
+  profit?: number | null;
+};
 
 export type LiveMarketRow = {
   market: "1x2" | "next_goal" | "ou";
@@ -613,10 +626,11 @@ export type BoardRow = {
   source: string | null;
   stats: Record<string, [number, number]>;
   pressure_now: [number, number] | null;
-  momentum: { minute: number; home: number; away: number }[];
+  momentum: [number, number, number][]; // mini gráfico: minuto, mandante, visitante (só ao vivo)
   hot: "home" | "away" | null;
   superiority: "home" | "away" | null;
   next_goal: [number, number, number] | null;
+  appm_10?: [number, number] | null;
   alerts_recent: number;
   last_update: string | null;
   probs: [number, number, number] | null; // mandante, empate, visitante agora (modelo ao vivo v2)

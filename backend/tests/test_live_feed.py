@@ -391,7 +391,7 @@ def test_old_plan_info_is_not_trusted(world):
         assert api_football.paid_plan(db, KICKOFF) is False
 
 
-def test_board_shows_live_games_with_stats_pressure_and_momentum(client, auth_headers, session_factory):
+def test_board_shows_live_games_with_pressure_and_momentum(client, auth_headers, session_factory):
     now = datetime.now(UTC)
     with session_factory() as db:
         paid(db, at=now)
@@ -431,8 +431,10 @@ def test_board_shows_live_games_with_stats_pressure_and_momentum(client, auth_he
     body = client.get("/api/live/board", headers=auth_headers).json()
     row = next(r for r in body["rows"] if r["match_id"] == game.id)
     assert row["status"] == "live" and row["minute"] == 30 and row["source"] == "api_football"
-    assert row["stats"]["xg"] == [1.5, 0.1] and "shots_in_box" not in row["stats"]  # ausente não vira zero
-    assert len(row["momentum"]) == 20 and row["pressure_now"][0] > row["pressure_now"][1]
+    assert row["stats"] == {}  # a lista não usa as estatísticas (19/12/2026): a ficha do jogo tem
+    assert len(row["momentum"]) == 15 and row["pressure_now"][0] > row["pressure_now"][1]
+    minute, home, away = row["momentum"][-1]  # mini gráfico compacto: (minuto, mandante, visitante)
+    assert minute == 30 and home > away
     assert row["hot"] == "home"  # um chute no gol por minuto, por 30 minutos
     assert abs(sum(row["next_goal"]) - 1) < 1e-6
 

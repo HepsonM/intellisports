@@ -1067,7 +1067,9 @@ def evaluate(
         )
         db.add(event)
         created.append(event)
-        notifications.notify(db, user_id, "alert", f"Alerta: {rule.name}", event.message, "/ao-vivo", now)
+        notifications.notify(
+            db, user_id, "alert", f"Alerta: {rule.name}", event.message, f"/ao-vivo?jogo={match.id}", now
+        )
     if created:
         db.commit()
     return created

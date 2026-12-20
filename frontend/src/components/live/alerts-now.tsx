@@ -1,7 +1,8 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Siren } from "lucide-react";
+import { ChevronDown, ChevronRight, Siren } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,7 +25,10 @@ export type LiveEntry = {
   market: string | null;
   line: number | null;
   odd: number | null;
+  fair?: number | null;
   status: string;
+  profit?: number | null;
+  decided_text?: string | null;
   focus_side: "home" | "away" | null;
   focus_pressure: number | null;
   focus_appm_10: number | null;
@@ -50,18 +54,43 @@ export function rankAlerts(entries: LiveEntry[]): LiveEntry[] {
  * (ganhou, perdeu, devolvida), ela sai daqui e fica só no histórico de Regras ao vivo.
  */
 export function AlertsNow({ compact = false }: { compact?: boolean }) {
+  // Só as entradas do dia (leve), a cada 30 s e ao voltar para o app (19/12/2026).
   const query = useQuery({
-    queryKey: ["journal"],
-    queryFn: () => api<{ entries: LiveEntry[] }>("/api/live/journal"),
-    refetchInterval: 60_000,
+    queryKey: ["journal-today"],
+    queryFn: () => api<{ entries: LiveEntry[] }>("/api/live/journal?today=true"),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
   });
+  const [open, setOpen] = useState(false);
   const ranked = rankAlerts(query.data?.entries ?? []);
-  if (!query.data || (compact && ranked.length === 0)) return null;
+  const decided = (query.data?.entries ?? []).filter((e) => e.status !== "pendente" && e.odd !== null);
+  if (!query.data || (compact && ranked.length === 0 && decided.length === 0)) return null;
+  if (compact && !open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-expanded={false}
+        className="bg-card hover:bg-muted/40 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm"
+      >
+        <Siren className="text-primary size-4 shrink-0" aria-hidden="true" />
+        <span className="font-medium">
+          {ranked.length} {ranked.length === 1 ? "entrada em aberto" : "entradas em aberto"}
+        </span>
+        <span className="text-muted-foreground text-xs">· {decided.length} decididas hoje</span>
+        <ChevronRight className="text-muted-foreground ml-auto size-4" aria-hidden="true" />
+      </button>
+    );
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
+          {compact && (
+            <button type="button" onClick={() => setOpen(false)} aria-label="Recolher" className="-ml-1">
+              <ChevronDown className="size-4" aria-hidden="true" />
+            </button>
+          )}
           <Siren className="text-primary size-5" aria-hidden="true" /> Alertas agora
           <span className="text-muted-foreground text-sm font-normal">({ranked.length} em aberto)</span>
         </CardTitle>
@@ -98,6 +127,10 @@ export function AlertsNow({ compact = false }: { compact?: boolean }) {
                         {e.rule}
                       </Link>{" "}
                       · disparou aos {e.minute}&apos; com {e.score} · {marketLabel(e, e.home, e.away)} · odd {br(e.odd)}
+                      {e.fair ? ` (a casa dava ${Math.round(e.fair * 100)}% sem a margem)` : ""} ·{" "}
+                      <Link href={`/ao-vivo?jogo=${e.match_id}`} className="underline">
+                        abrir jogo
+                      </Link>
                     </p>
                   </div>
                   <dl className="grid grid-cols-4 gap-x-4 gap-y-0.5 text-xs tabular-nums">
@@ -125,6 +158,32 @@ export function AlertsNow({ compact = false }: { compact?: boolean }) {
               );
             })}
           </ol>
+        )}
+        {decided.length > 0 && (
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-xs font-medium">Decididas hoje ({decided.length})</summary>
+            <ul className="mt-2 flex flex-col divide-y">
+              {decided.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-2 py-1.5 text-xs">
+                  <span className="min-w-0">
+                    <b>
+                      {e.home} × {e.away}
+                    </b>{" "}
+                    <span className="text-muted-foreground">
+                      {e.rule} · {e.minute}&apos; · {marketLabel(e, e.home, e.away)} · odd {br(e.odd)}
+                      {e.fair ? ` · casa ${Math.round(e.fair * 100)}%` : ""}
+                    </span>
+                  </span>
+                  <span className="tabular-nums">
+                    {e.status}
+                    {e.profit !== null && e.profit !== undefined
+                      ? ` (${e.profit > 0 ? "+" : ""}${e.profit.toFixed(2).replace(".", ",")} u)`
+                      : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </CardContent>
     </Card>

@@ -1130,3 +1130,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
     entradas): Corrida 7 (favorito, pico 70+ no 1º tempo, odd 1,80–2,60) e Corrida 9 (2+ escanteios à frente no
     intervalo, odd 3,50–6,00). Campos novos: `pressure_side: favorite`, `focus_score: level_or_behind`, `max_odd`,
     `min_corner_lead_ht`, `min_peak_pressure_ht`. **N de tentativas: 171.**
+- **19/12/2026, Ao vivo mais rápido, ordem por pressão e filtros (etapa 1 da proposta B; analista de design e pesquisa de
+  mercado: CornerPro, Sofascore, Flashscore, FotMob, InPlayGuru):** lista ao vivo de ~2 s para ~0,02 s (lê o JSON só
+  das 40 fotos mais recentes, guarda os jogos encerrados por 30 min, mini gráfico compacto); menu conta jogos por
+  `/api/live/count`; "Alertas agora" só com o dia (`/api/live/journal?today=true`), chance da casa e "Decididas hoje";
+  notificação abre o jogo; atualização a cada 20 s com jogo rolando e ao voltar ao app. Ordenar por Minuto, Pressão
+  agora (quem perde pressão desce) ou Mais gol; mini gráfico de pressão de 15 min em cada linha; filtros guardados no
+  aparelho (pressão, APPM 10', minutos, placar), que só mudam a tela e não somam no N. Ficha do jogo com "Entradas
+  deste jogo". Etapa 2 (pendente): chance de gol em 10 min, checklist das regras, atualização empurrada (SSE), Hoje
+  mais rápida.

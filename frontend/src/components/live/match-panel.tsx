@@ -31,6 +31,7 @@ import { api, formatDateTime, formatPct } from "@/lib/api";
 import { LEAGUE_NAMES } from "@/lib/football";
 import { pressurePhrase } from "@/lib/games";
 import type { LiveMarket, LiveMarketRow, LivePlayer, LiveStat, MatchLive } from "@/lib/types";
+import { marketLabel } from "@/lib/live-markets";
 import { cn } from "@/lib/utils";
 
 const STAT_LABELS: Record<string, string> = {
@@ -775,6 +776,40 @@ const KEY_COUNTS: { key: string; label: string }[] = [
   { key: "red", label: "Vermelhos" },
 ];
 
+/** Entradas das regras ao vivo neste jogo (19/12/2026): regra, minuto, mercado, odd, chance da casa e situação. */
+function EntriesBlock({ d }: { d: MatchLive }) {
+  const rows = d.alerts.filter((a) => a.odd !== null && a.odd !== undefined);
+  if (rows.length === 0) return null;
+  const br = (v: number) => v.toFixed(2).replace(".", ",");
+  return (
+    <section className="flex flex-col gap-1" aria-label="Entradas deste jogo">
+      <h3 className="text-sm font-semibold">Entradas deste jogo</h3>
+      <ul className="flex flex-col divide-y rounded-xl border text-sm">
+        {rows.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
+            <span className="min-w-0">
+              <b>{a.rule}</b>{" "}
+              <span className="text-muted-foreground text-xs">
+                aos {a.minute}&apos; ·{" "}
+                {marketLabel({ market: a.market ?? null, line: a.line ?? null, side: a.side ?? null }, d.home, d.away)}{" "}
+                · odd {br(a.odd as number)}
+                {a.fair ? ` · a casa dava ${Math.round(a.fair * 100)}%` : ""}
+              </span>
+            </span>
+            <span className="text-xs tabular-nums">
+              {a.status}
+              {a.profit !== null && a.profit !== undefined ? ` (${a.profit > 0 ? "+" : ""}${br(a.profit)} u)` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground text-[11px]">
+        Entradas simuladas de 1 unidade; nenhuma regra provou vantagem.
+      </p>
+    </section>
+  );
+}
+
 /** Os números que mais se acompanham, lado a lado, sem abrir aba (só os que a fonte entrega). */
 function KeyCounts({ d }: { d: MatchLive }) {
   const rows = KEY_COUNTS.map((k) => ({ ...k, s: d.stats.find((x) => x.key === k.key) })).filter(
@@ -1245,6 +1280,7 @@ export function MatchPanel({
               <PressureChart data={d} />
             </section>
           )}
+          <EntriesBlock d={d} />
           <MomentsBlock d={d} />
           <StudiesBlock matchId={matchId} />
         </TabsPanel>
