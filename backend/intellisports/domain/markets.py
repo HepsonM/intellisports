@@ -60,9 +60,15 @@ MARKET_FAMILY: dict[str, str] = {
 }
 
 # Famílias das múltiplas (`services/multiples.FAMILIES`).
-MULTIPLE_FAMILY = {"goals": "gols", "wins": "resultado", "corners": "escanteios", "team_scores": "gols"}
+MULTIPLE_FAMILY = {
+    "goals": "gols",
+    "wins": "resultado",
+    "corners": "escanteios",
+    "team_scores": "gols",
+    "over15": "gols",
+}
 # Nome próprio quando a família da múltipla não basta para distinguir (as duas de gols).
-MULTIPLE_LABEL = {"team_scores": "Time marca"}
+MULTIPLE_LABEL = {"team_scores": "Time marca", "over15": "Gols no jogo"}
 
 # Tipo de entrada: nome na interface e explicação em uma frase de leigo.
 ENTRY_KINDS: dict[str, dict[str, Any]] = {

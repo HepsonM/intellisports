@@ -31,6 +31,16 @@ modelo: a ideia é que o time que marcou em quase todos os jogos recentes "sempr
 - avaliação: acerto contra a chance combinada da casa sem margem, e lucro (critério no registro).
 A análise de 11/12/2026 no histórico (2019/20–2022/23) não achou vantagem para quem marcou 9 ou 10 de 10: o mercado
 já precifica. O registro mede daqui para frente, com odds reais.
+
+Múltipla "Gols no jogo" (pedido do usuário em 20/12/2026; soma 1 no N, registro `multiple_over15_v1`), no mesmo
+formato da "Time marca", sem modelo, "com a mesma régua" em todas as pernas:
+- perna: "mais de 1,5" ou "mais de 0,5 gols no jogo" quando a média das frequências dessa linha é de 80%+ (mandante
+  nos últimos 10 jogos em casa e visitante nos últimos 10 fora, só jogos antes do apito) e a odd fica em 1,15–1,40 na
+  casa de referência (Pinnacle, Bet365, Betano, 1xBet, nessa ordem, com os dois lados); uma perna por jogo (a de
+  maior chance da casa sem margem);
+- múltipla: 2 ou 3 jogos com apito dentro de 1 h, odd total 2,00–3,00; a de maior chance combinada da casa sem margem;
+- 1 unidade fixa, congelada 70 min antes do primeiro apito.
+A análise do mesmo dia (`explore_high_chance_overs_v1`) não achou vantagem: as pernas acertam o que a casa prevê.
 """
 
 import itertools
@@ -49,10 +59,11 @@ FAMILIES = {
     "wins": "Múltipla de vitória",
     "corners": "Múltipla de escanteios",
     "team_scores": "Múltipla time marca",
+    "over15": "Múltipla gols no jogo (+0,5 / +1,5)",
 }
 # Gols e vitória usam o modelo de gols por time, reprovado no histórico: sem múltiplas novas desde 30/11/2026 (as
 # registradas continuam na avaliação). Volta quando um modelo de gols passar no Avaliador.
-ACTIVE = ("corners", "team_scores")
+ACTIVE = ("corners", "team_scores", "over15")
 TEAM_SCORES_KEY = "multiple_team_scores_v1"
 TEAM_MIN_SCORED = 9  # de 10 jogos no mesmo mando
 TEAM_LEG_ODDS = (1.20, 2.30)
@@ -104,6 +115,39 @@ TEAM_EXPLORATION_RESULT = {
         "Não cresce: 0–5 de 10 +1,8 pts; 6–7 +1,4; 8 +0,7; 9 +1,1; 10 de 10 +0,7 (80,3% previstos, 80,9% reais). A "
         "sobra comum de ~1 pt vem do método; o mercado já precifica quem sempre marca."
     ),
+}
+OVER15_KEY = "multiple_over15_v1"
+OVER15_MIN_RATE = 0.80  # média das frequências do mandante (em casa) e do visitante (fora)
+OVER15_LEG_ODDS = (1.15, 1.40)
+OVER15_TOTAL_ODDS = (2.00, 3.00)
+OVER15_PROTOCOL: dict[str, Any] = {
+    "key": OVER15_KEY,
+    "version": 1,
+    "counts_in_n": True,
+    "name": "Múltipla gols no jogo: mais de 0,5 ou 1,5 (média do histórico 80%+)",
+    "hypothesis": (
+        "Jogos em que a média das frequências de mais de 0,5 ou 1,5 gols (mandante nos últimos 10 em casa, visitante "
+        "nos últimos 10 fora) é de 80%+ passam dessa linha mais do que a casa sem margem prevê; a múltipla de 2 ou 3 "
+        "deles ganha mais do que a chance combinada da casa e dá lucro."
+    ),
+    "rule": (
+        "Perna: mais de 0,5 ou 1,5 gols no jogo com média das frequências dessa linha 80%+ e odd 1,15–1,40 (Pinnacle, "
+        "Bet365, Betano, 1xBet, nessa ordem); uma por jogo, a de maior chance da casa sem margem. Múltipla: 2 ou 3 "
+        "jogos com apito dentro de 1 h, odd total 2,00–3,00, a de maior chance combinada da casa sem margem; "
+        "congelada 70 min antes do primeiro apito; jogos depois do registro."
+    ),
+    "stake": "1 unidade fixa por múltipla, sem progressão (regra 5).",
+    "criterion": (
+        f"Com {TEAM_TARGET} múltiplas liquidadas: lucro médio > 0 com teste t unilateral p < 0,05 e acerto acima da "
+        "chance combinada da casa sem margem."
+    ),
+    "stop_rule": f"{TEAM_TARGET} múltiplas liquidadas; sem isso até {TEAM_DEADLINE}, inconclusivo.",
+    "visibility": "Resultado de cada múltipla visível, como as outras múltiplas.",
+    "note": (
+        "A análise de 20/12/2026 (explore_high_chance_overs_v1) não achou vantagem: com odd 1,15–1,40 as pernas "
+        "acertam 77–82%, o que a casa já prevê; registrada a pedido do usuário para medir daqui para frente."
+    ),
+    "deadline": TEAM_DEADLINE,
 }
 MIN_LEG_PROB = 0.55
 MIN_LEG_EDGE = 0.03  # modelo − casa sem margem, em cada perna
@@ -158,9 +202,63 @@ def _leg_options(
     return out
 
 
-def _team_registered_at(db: Session) -> datetime | None:
-    reg = db.scalar(select(ProtocolRegistration).where(ProtocolRegistration.key == TEAM_SCORES_KEY))
+REGISTRATION_KEY = {"team_scores": TEAM_SCORES_KEY, "over15": OVER15_KEY}
+
+
+def _registered_at(db: Session, family: str) -> datetime | None:
+    reg = db.scalar(select(ProtocolRegistration).where(ProtocolRegistration.key == REGISTRATION_KEY[family]))
     return as_utc(reg.registered_at) if reg is not None else None
+
+
+def _over_rate(db: Session, match: Match, before: datetime, line: float) -> float | None:
+    """Média das frequências de mais de `line` gols: mandante nos últimos 10 em casa, visitante nos últimos 10 fora."""
+    rates = []
+    for team_id, home in ((match.home_team_id, True), (match.away_team_id, False)):
+        games = frequencies._recent(db, team_id, home, before)
+        if len(games) < frequencies.GAMES_PER_SIDE:
+            return None
+        rates.append(sum(1 for g in games if int(g.home_goals or 0) + int(g.away_goals or 0) > line) / len(games))
+    return sum(rates) / len(rates)
+
+
+def _over15_leg_options(db: Session, match: Match) -> list[dict[str, Any]]:
+    """Pernas "mais de 0,5" e "mais de 1,5 gols no jogo" com média do histórico 80%+ e odd 1,15–1,40."""
+    row = db.get(PrematchOdds, (match.id, SOURCE))
+    if row is None:
+        return []
+    books = (row.prices or {}).get("goals_ou_books") or {}
+    kickoff = as_utc(match.kickoff_utc)
+    out = []
+    for line in (0.5, 1.5):
+        label = f"{line:g}"
+        book = next(
+            (b for b in lines.BOOK_ORDER if (books.get(b) or {}).get(label, {}).keys() >= {"over", "under"}), None
+        )
+        if book is None:
+            continue
+        over, under = float(books[book][label]["over"]), float(books[book][label]["under"])
+        if not (OVER15_LEG_ODDS[0] <= over <= OVER15_LEG_ODDS[1]) or under <= 1:
+            continue
+        rate = _over_rate(db, match, kickoff, line)
+        if rate is None or rate < OVER15_MIN_RATE - 1e-9:
+            continue
+        fair = (1 / over) / (1 / over + 1 / under)
+        out.append(
+            {
+                "match_id": match.id,
+                "kickoff": kickoff.isoformat(),
+                "market": "goals_ou",
+                "line": line,
+                "side": "over",
+                "selection_label": f"Mais de {label.replace('.', ',')} gols",
+                "odd": over,
+                "model": fair,  # sem modelo: a chance de referência é a da casa sem margem
+                "market_prob": fair,
+                "history_rate": round(rate, 3),
+                "book": book,
+            }
+        )
+    return out
 
 
 def _team_scored(db: Session, team_id: int, home: bool, before: datetime) -> int | None:
@@ -215,8 +313,10 @@ def _team_leg_options(db: Session, match: Match) -> list[dict[str, Any]]:
     return out
 
 
-def best_team_combo(options: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
-    """2 ou 3 jogos com apito dentro de 1 h, odd total 2,00–8,00; a de maior chance combinada da casa sem margem."""
+def best_team_combo(
+    options: list[dict[str, Any]], total_odds: tuple[float, float] = TEAM_TOTAL_ODDS
+) -> list[dict[str, Any]] | None:
+    """2 ou 3 jogos com apito dentro de 1 h, odd total na faixa; a de maior chance combinada da casa sem margem."""
     best: tuple[float, list[dict[str, Any]]] | None = None
     for i, first in enumerate(options):
         start = datetime.fromisoformat(first["kickoff"])
@@ -228,7 +328,7 @@ def best_team_combo(options: list[dict[str, Any]]) -> list[dict[str, Any]] | Non
                     continue
                 odd = math.prod(o["odd"] for o in combo)
                 prob = math.prod(o["market_prob"] for o in combo)
-                if not (TEAM_TOTAL_ODDS[0] <= odd <= TEAM_TOTAL_ODDS[1]):
+                if not (total_odds[0] <= odd <= total_odds[1]):
                     continue
                 if best is None or prob > best[0]:
                     best = (prob, sorted(combo, key=lambda o: o["kickoff"]))
@@ -239,14 +339,18 @@ def best_team_combo(options: list[dict[str, Any]]) -> list[dict[str, Any]] | Non
 
 def _combo(db: Session, family: str, now: datetime) -> list[dict[str, Any]] | None:
     options = legs(db, family, now, _used(db, family, now))
-    return best_team_combo(options) if family == "team_scores" else best_combo(options)
+    if family == "team_scores":
+        return best_team_combo(options)
+    if family == "over15":
+        return best_team_combo(options, OVER15_TOTAL_ODDS)
+    return best_combo(options)
 
 
 def legs(db: Session, family: str, now: datetime, exclude: set[int]) -> list[dict[str, Any]]:
     """A perna mais provável de cada jogo das próximas 24 h que passa nas regras (fora os jogos em `exclude`)."""
     table = calibration.corrections(db)
-    registered = _team_registered_at(db) if family == "team_scores" else None
-    if family == "team_scores" and registered is None:
+    registered = _registered_at(db, family) if family in REGISTRATION_KEY else None
+    if family in REGISTRATION_KEY and registered is None:
         return []  # só depois do registro (soma no N)
     games = db.scalars(
         select(Match).where(Match.status == "scheduled", Match.kickoff_utc > now, Match.kickoff_utc <= now + HORIZON)
@@ -255,10 +359,10 @@ def legs(db: Session, family: str, now: datetime, exclude: set[int]) -> list[dic
     for match in games:
         if match.id in exclude:
             continue
-        if family == "team_scores":
+        if family in REGISTRATION_KEY:
             if registered is None or as_utc(match.kickoff_utc) <= registered:
                 continue
-            team = _team_leg_options(db, match)
+            team = _team_leg_options(db, match) if family == "team_scores" else _over15_leg_options(db, match)
             if team:
                 out.append(max(team, key=lambda o: o["market_prob"]))
             continue
@@ -500,6 +604,26 @@ def register_team_scores(db: Session, user_id: Any, now: datetime) -> bool:
             registered_at=now,
             protocol=TEAM_PROTOCOL,
             protocol_hash=protocol_hash(TEAM_PROTOCOL),
+            result={},
+        )  # fmt: skip
+    )
+    db.commit()
+    return True
+
+
+def register_over15(db: Session, user_id: Any, now: datetime) -> bool:
+    """Registra a múltipla mais de 1,5 gols (soma 1 no N). False se já registrada."""
+    from intellisports.services.observation import protocol_hash  # tardia: a observação importa muitos serviços
+
+    if _registered_at(db, "over15") is not None:
+        return False
+    db.add(
+        ProtocolRegistration(
+            user_id=user_id,
+            key=OVER15_KEY,
+            registered_at=now,
+            protocol=OVER15_PROTOCOL,
+            protocol_hash=protocol_hash(OVER15_PROTOCOL),
             result={},
         )  # fmt: skip
     )

@@ -113,8 +113,8 @@ def test_likely_but_badly_priced_combination_is_not_value():
     assert multiples.best_combo(legs) is None  # odd 1,44 contra justa 1,54: valor −6%
 
 
-def test_only_corner_and_team_scores_multiples_while_the_goal_model_is_rejected():
-    assert multiples.ACTIVE == ("corners", "team_scores")
+def test_only_corner_and_frequency_multiples_while_the_goal_model_is_rejected():
+    assert multiples.ACTIVE == ("corners", "team_scores", "over15")
 
 
 def _team_game(db, n, kickoff, home_scored, away_scored, home_odds=(1.30, 3.40), away_odds=(1.45, 2.70)):
@@ -175,3 +175,54 @@ def test_team_scores_multiple_needs_registration_close_kickoffs_and_fixed_stake(
         multiples.settle(db, NOW + timedelta(hours=1, minutes=30))
         db.refresh(row)
         assert row.profit == pytest.approx(1.45 * 1.42 - 1, abs=1e-3)  # o mandante já marcou nos dois: ganhou
+
+
+def _over_game(db, n, kickoff, home_two_plus, away_two_plus, over15=(1.30, 3.40), over05=(1.06, 9.0)):
+    """Jogo futuro com 10 jogos passados de cada time no mesmo mando; `*_two_plus` deles com 2+ gols (outros 1 × 0)."""
+    home, away = Team(country="England", name=f"OH{n}"), Team(country="England", name=f"OA{n}")
+    other = Team(country="England", name=f"OO{n}")
+    db.add_all([home, away, other])
+    db.flush()
+    for i in range(10):
+        when = kickoff - timedelta(days=7 * (i + 1))
+        db.add_all([
+            Match(league="EPL", season=f"s{i}", kickoff_utc=when, home_team_id=home.id, away_team_id=other.id,
+                  status="finished", source="football_data_org", home_goals=1,
+                  away_goals=1 if i < home_two_plus else 0),
+            Match(league="EPL", season=f"s{i}", kickoff_utc=when + timedelta(hours=1), home_team_id=other.id,
+                  away_team_id=away.id, status="finished", source="football_data_org", home_goals=1,
+                  away_goals=1 if i < away_two_plus else 0),
+        ])  # fmt: skip
+    match = Match(league="EPL", season="2026/27", kickoff_utc=kickoff, home_team_id=home.id, away_team_id=away.id,
+                  status="scheduled", source="football_data_org")  # fmt: skip
+    db.add(match)
+    db.flush()
+    books = {"1.5": {"over": over15[0], "under": over15[1]}, "0.5": {"over": over05[0], "under": over05[1]}}
+    prices = {"goals_ou_books": {"pinnacle": books}}
+    db.add(PrematchOdds(match_id=match.id, source="api_football_early", captured_at=NOW, books=5, prices=prices))
+    db.commit()
+    return match
+
+
+def test_goals_multiple_same_ruler_80_percent_and_odds_band(session_factory):
+    from intellisports.models import User
+
+    with session_factory() as db:
+        a = _over_game(db, 1, NOW + timedelta(minutes=60), 9, 7, over15=(1.30, 3.40))  # média 80%: entra
+        b = _over_game(db, 2, NOW + timedelta(minutes=65), 8, 9, over15=(1.33, 3.20))  # 85%: entra
+        c = _over_game(db, 3, NOW + timedelta(minutes=70), 10, 10, over15=(1.38, 3.00))  # 100%: entra
+        _over_game(db, 4, NOW + timedelta(minutes=60), 8, 7)  # 75%: fora
+        _over_game(db, 5, NOW + timedelta(minutes=60), 10, 10, over15=(1.10, 6.0))  # odd abaixo de 1,15: fora
+        assert multiples.freeze(db, NOW) == 0  # sem registro, nada
+        user = User(email="o@x.com", password_hash="x", adult_confirmed_at=NOW)
+        db.add(user)
+        db.flush()
+        assert multiples.register_over15(db, user.id, NOW - timedelta(days=1))
+        assert not multiples.register_over15(db, user.id, NOW)
+        legs = multiples.legs(db, "over15", NOW, set())
+        assert {leg["match_id"] for leg in legs} == {a.id, b.id, c.id}
+        assert all(leg["line"] == 1.5 for leg in legs)  # o +0,5 a 1,06 fica abaixo da faixa
+        combo = multiples.best_team_combo(legs, multiples.OVER15_TOTAL_ODDS)
+        assert combo is not None and len(combo) == 3  # duas pernas não chegam a 2,00
+        total = 1.30 * 1.33 * 1.38
+        assert 2.0 <= total <= 3.0
