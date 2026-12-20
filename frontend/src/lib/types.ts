@@ -740,6 +740,7 @@ export type AlertRuleConfig = {
   max_odd?: number | null;
   min_corner_lead_ht?: number;
   min_peak_pressure_ht?: number;
+  max_line_ahead?: number | null;
 };
 
 export type PreliveRuleConfig = {

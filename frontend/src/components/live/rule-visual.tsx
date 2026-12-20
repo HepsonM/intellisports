@@ -74,6 +74,8 @@ export function RuleVisual({ c }: { c: AlertRuleConfig }) {
   if (c.focus_score === "level_or_behind") rows.push(["⚖️", "Time em foco empatando ou perdendo (nunca ganhando)"]);
   if (c.pressure_side === "favorite") rows.push(["⭐", "Time em foco: o favorito pelas odds pré-jogo"]);
   if (c.min_peak_pressure_ht) rows.push(["🔥", `Pico de pressão ${num(c.min_peak_pressure_ht)}+ no 1º tempo`]);
+  if (c.max_line_ahead)
+    rows.push(["📏", `Linha de escanteios no limite ou até ${num(c.max_line_ahead)} acima do total da casa`]);
   if (c.min_corner_lead_ht)
     rows.push(["🚩", `${c.min_corner_lead_ht}+ escanteios a mais que o adversário no intervalo`]);
   if (c.max_total_goals != null) rows.push(["🔢", `No máximo ${c.max_total_goals} gol(s) no placar`]);

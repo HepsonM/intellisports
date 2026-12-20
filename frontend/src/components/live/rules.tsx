@@ -327,7 +327,10 @@ function liveSummary(c: AlertRuleConfig, name: string) {
       : c.min_odd
         ? ` Só entra com odd de ${odd(c.min_odd)} ou mais (abaixo disso, espera dentro da janela).`
         : "";
-  return `${parts.join(", ")}. Mede no mercado: ${market}.${minOdd} ${repeat}`;
+  const lineAhead = c.max_line_ahead
+    ? ` Só entra no limite ou no asiático até ${c.max_line_ahead.toLocaleString("pt-BR")} escanteio acima do total da casa (linha mais alta, espera).`
+    : "";
+  return `${parts.join(", ")}. Mede no mercado: ${market}.${minOdd}${lineAhead} ${repeat}`;
 }
 
 function RuleForm({ defaults, onDone }: { defaults: AlertRuleConfig; onDone: () => void }) {

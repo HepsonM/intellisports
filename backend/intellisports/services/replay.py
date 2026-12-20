@@ -27,7 +27,7 @@ SOURCE = "api_football"
 ADDED_2026_12_06 = (
     "scenarios", "min_shots_on_total", "min_possession_total", "min_appm_total", "min_appm_10", "min_cg_total",
     "no_goal_from", "no_goal_to", "min_shot_rate_total", "focus_score", "recent_shots_on_or", "recent_appm_or",
-    "min_corners_5", "max_odd", "min_corner_lead_ht", "min_peak_pressure_ht",
+    "min_corners_5", "max_odd", "min_corner_lead_ht", "min_peak_pressure_ht", "max_line_ahead",
 )  # fmt: skip
 
 
@@ -160,7 +160,9 @@ def replay_steps(db: Session, config: alerts.RuleConfig, match: Match, steps: li
             continue
         if last_fired is not None and snap.minute - last_fired < config.cooldown_minutes:
             continue
-        line, odd, fair = alerts.market_at(step.market, config.target, check.side, snap, config.race_n)
+        line, odd, fair = alerts.market_at(
+            step.market, config.target, check.side, snap, config.race_n, config.max_line_ahead
+        )
         if odd is None:
             continue  # sem preço não dispara, como ao vivo (alerts.evaluate)
         if not alerts.price_ok(config, odd):

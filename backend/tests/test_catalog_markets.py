@@ -142,6 +142,26 @@ def test_asian_corners_on_the_main_line_of_the_house():
         alerts.RuleConfig.model_validate({"minute_from": 50, "minute_to": 60, "target": "corners_asian_main_ht"})
 
 
+def test_asian_corners_wait_for_limit_or_next_line_from_the_house_total():
+    # Heidenheim × Braunschweig (20/12/2026): 7 escanteios e linha 8,5 pede 2 a mais. Com max_line_ahead = 1, só entra
+    # em 7,5 (limite) ou 8,0 (asiático); o total vem da escada de 3 vias da casa quando ela existe.
+    def odds_with(line: float, ladder: dict[str, dict[str, float]] | None = None) -> SimpleNamespace:
+        markets: dict[str, object] = {"corners_ht": {"line": line, "over": 1.95, "under": 1.85}}
+        if ladder is not None:
+            markets["corners_ht_ladder"] = ladder
+        return SimpleNamespace(markets=markets)
+
+    now = snap(36, hc=6, ac=1, status="1H")
+    assert alerts.market_at(odds_with(8.5), "corners_asian_main_ht", "home", now, max_line_ahead=1)[1] is None
+    assert alerts.market_at(odds_with(8.5), "corners_asian_main_ht", "home", now)[0] == 8.5  # sem o campo: como antes
+    assert alerts.market_at(odds_with(7.5), "corners_asian_main_ht", "home", now, max_line_ahead=1)[0] == 7.5
+    assert alerts.market_at(odds_with(8.0), "corners_asian_main_ht", "home", now, max_line_ahead=1)[0] == 8.0
+    # A casa já conta 8 (escada começa em 9): 8,5 é o limite dela, mesmo com a nossa foto em 7.
+    ahead = odds_with(8.5, {"9": {"over": 4.0, "exactly": 2.5, "under": 2.0}})
+    assert alerts.market_at(ahead, "corners_asian_main_ht", "home", now, max_line_ahead=1)[0] == 8.5
+    assert alerts.house_corner_total(None, 7) == 7
+
+
 def test_score_scenarios_level_favorite_behind_and_leader_down():
     red = SimpleNamespace(side="home", type="Card", detail="Red Card")
     assert alerts._scenario("level", 1, 1, None, [])

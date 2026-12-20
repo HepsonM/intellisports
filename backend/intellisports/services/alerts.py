@@ -153,6 +153,10 @@ class RuleConfig(BaseModel):
     min_corner_lead_ht: int = Field(default=0, ge=0, le=15)
     # Pico de pressão do time em foco no 1º tempo (só no 2º tempo; 19/12/2026).
     min_peak_pressure_ht: float = Field(default=0.0, ge=0, le=100)
+    # Cantos asiáticos (linha principal): no máximo quantos escanteios acima do total da casa a linha pode estar
+    # (pedido do usuário, 20/12/2026). Com 1: entra no limite (total + 0,5) ou no asiático inteiro (total + 1) e espera,
+    # dentro da janela, enquanto a casa oferece uma linha mais alta (ex.: 8,5 com 7 escanteios pede 2 a mais).
+    max_line_ahead: float | None = Field(default=None, ge=0.5, le=5)
 
     @model_validator(mode="after")
     def _check(self) -> "RuleConfig":
@@ -282,6 +286,11 @@ def explain(c: RuleConfig) -> list[str]:
         market += f", com odd {_num(c.min_odd)} ou mais (abaixo disso espera, dentro da janela)"
     elif c.max_odd is not None:
         market += f", com odd até {_num(c.max_odd)} (acima disso espera, dentro da janela)"
+    if c.max_line_ahead is not None and c.target in ASIAN_MAIN_TARGETS:
+        market += (
+            f"; só com a linha até {_num(c.max_line_ahead)} escanteio(s) acima do total da casa (limite ou asiático; "
+            "linha mais alta espera, dentro da janela)"
+        )
     out.append(market + ". Uma entrada de 1 unidade, à odd do minuto.")
     out.append(f"Depois de disparar, espera {c.cooldown_minutes} min para disparar de novo no mesmo jogo.")
     return out
@@ -1282,7 +1291,7 @@ def evaluate(
         if previous is not None and last.minute - previous < config.cooldown_minutes:
             continue
         who = f" Pressão de {names[result.side]}." if result.side else ""
-        line, odd, fair = market_at(live_odds, config.target, result.side, last, config.race_n)
+        line, odd, fair = market_at(live_odds, config.target, result.side, last, config.race_n, config.max_line_ahead)
         if odd is None:
             # Sem preço do mercado-alvo (casa travou, foto velha ou mercado inexistente no jogo): não dispara. Uma
             # entrada sem odd não mede nada e só enchia o Diário; a regra pode disparar no minuto seguinte com preço.
@@ -1359,12 +1368,23 @@ def price_ok(config: RuleConfig, odd: float) -> bool:
     return (config.min_odd is None or odd >= config.min_odd) and (config.max_odd is None or odd <= config.max_odd)
 
 
+def house_corner_total(ladder: Any, ours: float) -> float:
+    """Escanteios que a casa conta agora: a escada de 3 vias começa no total dela + 1 (Over/Exactly/Under N); sem
+    escada, a nossa contagem. A nossa foto pode atrasar em relação à casa (Adelaide × Newcastle, 20/12/2026)."""
+    if isinstance(ladder, dict):
+        lines = [float(k) for k in ladder if str(k).replace(".", "", 1).isdigit()]
+        if lines:
+            return min(lines) - 1
+    return ours
+
+
 def market_at(
     row: LiveOdds | None,
     target: str,
     side: str | None,
     snap: LiveSnapshot | None = None,
     race_n: int = 5,
+    max_line_ahead: float | None = None,
 ) -> tuple[float | None, float | None, float | None]:
     """(linha, odd, chance sem margem) do mercado-alvo na foto de odds ao vivo; tudo vazio se não houver."""
     if row is None:
@@ -1376,6 +1396,11 @@ def market_at(
         q = markets.get("corners" if target == "corners_asian_main" else "corners_ht")
         if not q or q.get("line") is None or float(q["line"]) <= _count(snap, ("corners",)):
             return None, None, None
+        if max_line_ahead is not None:
+            ladder = markets.get("corners_ladder" if target == "corners_asian_main" else "corners_ht_ladder")
+            total = house_corner_total(ladder, _count(snap, ("corners",)))
+            if not total < float(q["line"]) <= total + max_line_ahead + 1e-9:
+                return None, None, None  # linha da casa alta demais (ou já batida): espera a linha certa
         fair = odds_math.fair_probabilities([q["over"], q["under"]])
         return float(q["line"]), float(q["over"]), fair[0]
     if target in LIMIT_TARGETS or target in ("corners_asian_next", "corners_asian_ht"):
