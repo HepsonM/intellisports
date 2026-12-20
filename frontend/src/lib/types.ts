@@ -685,6 +685,8 @@ export type AlertRuleConfig = {
     | "corners_limit_ht"
     | "corners_asian_next"
     | "corners_asian_ht"
+    | "corners_asian_main"
+    | "corners_asian_main_ht"
     | "corner_race"
     | "pre_over25"
     | "pre_under25"

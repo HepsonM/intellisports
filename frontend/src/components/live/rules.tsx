@@ -47,6 +47,8 @@ const TARGETS: Record<AlertRuleConfig["target"], string> = {
   corners_limit_ht: "Escanteio limite HT: mais um até o intervalo",
   corners_asian_next: "Cantos asiáticos: total + 1 até o fim",
   corners_asian_ht: "Cantos asiáticos HT: total + 1 até o intervalo",
+  corners_asian_main: "Cantos asiáticos: linha da casa até o fim",
+  corners_asian_main_ht: "Cantos asiáticos HT: linha da casa até o intervalo",
   corner_race: "Corrida aos N escanteios (time em foco)",
   pre_over25: "Mais de 2,5 gols (pré-jogo)",
   pre_under25: "Menos de 2,5 gols (pré-jogo)",

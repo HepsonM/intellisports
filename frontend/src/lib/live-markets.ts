@@ -12,6 +12,8 @@ export const MARKETS: Record<string, string> = {
   corners_limit_ht: "Escanteio limite HT",
   corners_asian_next: "Cantos asiáticos",
   corners_asian_ht: "Cantos asiáticos HT",
+  corners_asian_main: "Cantos asiáticos",
+  corners_asian_main_ht: "Cantos asiáticos HT",
   corner_race: "Corrida",
   pre_over25: "Pré-jogo: mais de 2,5",
   pre_under25: "Pré-jogo: menos de 2,5",

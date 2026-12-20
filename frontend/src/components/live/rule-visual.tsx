@@ -10,6 +10,8 @@ const TARGET_BET: Partial<Record<AlertRuleConfig["target"], string>> = {
   corners_limit_ft: "🚩 Sai mais um escanteio até o fim",
   corners_asian_ht: "🚩 Cantos asiáticos (total + 1) até o intervalo",
   corners_asian_next: "🚩 Cantos asiáticos (total + 1) até o fim",
+  corners_asian_main_ht: "🚩 Cantos asiáticos (linha da casa) até o intervalo",
+  corners_asian_main: "🚩 Cantos asiáticos (linha da casa) até o fim",
   next_goal_side: "🥅 Próximo gol é do time em foco",
   over_main: "🥅 Mais gols na linha principal",
   next_corner_side: "🚩 Próximo escanteio é do time em foco",

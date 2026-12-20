@@ -126,6 +126,22 @@ def test_asian_corners_of_the_first_half_use_total_plus_one():
         alerts.RuleConfig.model_validate({"minute_from": 50, "minute_to": 60, "target": "corners_asian_ht"})
 
 
+def test_asian_corners_on_the_main_line_of_the_house():
+    # Hack Canto Asiático (19/12/2026): a linha principal da casa, qualquer que seja, desde que acima do total.
+    odds = SimpleNamespace(
+        markets={
+            "corners": {"line": 9.5, "over": 2.0, "under": 1.8},
+            "corners_ht": {"line": 5.0, "over": 1.9, "under": 1.9},
+        }
+    )
+    line, odd, fair = alerts.market_at(odds, "corners_asian_main", None, snap(82, hc=5, ac=3))
+    assert line == 9.5 and odd == 2.0 and fair == pytest.approx((1 / 2.0) / (1 / 2.0 + 1 / 1.8))
+    assert alerts.market_at(odds, "corners_asian_main", None, snap(82, hc=6, ac=4))[1] is None  # linha abaixo do total
+    assert alerts.market_at(odds, "corners_asian_main_ht", None, snap(38, hc=2, ac=1, status="1H"))[0] == 5.0
+    with pytest.raises(ValueError):
+        alerts.RuleConfig.model_validate({"minute_from": 50, "minute_to": 60, "target": "corners_asian_main_ht"})
+
+
 def test_score_scenarios_level_favorite_behind_and_leader_down():
     red = SimpleNamespace(side="home", type="Card", detail="Red Card")
     assert alerts._scenario("level", 1, 1, None, [])

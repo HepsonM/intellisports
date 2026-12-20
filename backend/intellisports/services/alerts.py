@@ -62,9 +62,14 @@ TARGETS = {
     "corners_limit_ht": "Escanteio limite HT: mais um escanteio até o intervalo",
     "corners_asian_next": "Cantos asiáticos: linha total + 1 até o fim",
     "corners_asian_ht": "Cantos asiáticos HT: linha total + 1 até o intervalo",
+    "corners_asian_main": "Cantos asiáticos: linha principal da casa até o fim",
+    "corners_asian_main_ht": "Cantos asiáticos HT: linha principal da casa até o intervalo",
     "corner_race": "Corrida aos N escanteios: time em foco chega primeiro",
 }
-HT_TARGETS = ("goals_limit_ht", "corners_limit_ht", "corners_asian_ht")
+HT_TARGETS = ("goals_limit_ht", "corners_limit_ht", "corners_asian_ht", "corners_asian_main_ht")
+# Asiático de escanteios na linha principal da casa, qualquer que seja (19/12/2026: no fim do jogo ela costuma ser
+# total + 1,5; no 1º tempo, total + 1). Só entra com a linha acima do total do momento.
+ASIAN_MAIN_TARGETS = ("corners_asian_main", "corners_asian_main_ht")
 # Cenários de placar (06/12/2026): basta um deles. "favorite_behind_by_1": o favorito das odds pré-jogo perde por 1;
 # "leader_down_by_1": diferença de 1 gol e o time que está ganhando tem mais expulsões que o outro.
 Scenario = Literal["level", "favorite_behind_by_1", "leader_down_by_1"]
@@ -106,6 +111,8 @@ class RuleConfig(BaseModel):
         "corners_limit_ht",
         "corners_asian_next",
         "corners_asian_ht",
+        "corners_asian_main",
+        "corners_asian_main_ht",
         "corner_race",
     ] = "next_goal_side"
     scenarios: list[Scenario] = Field(default_factory=list)  # vazio: qualquer placar
@@ -1075,6 +1082,14 @@ def market_at(
     if row is None:
         return None, None, None
     markets = row.markets or {}
+    if target in ASIAN_MAIN_TARGETS:
+        if snap is None:
+            return None, None, None
+        q = markets.get("corners" if target == "corners_asian_main" else "corners_ht")
+        if not q or q.get("line") is None or float(q["line"]) <= _count(snap, ("corners",)):
+            return None, None, None
+        fair = odds_math.fair_probabilities([q["over"], q["under"]])
+        return float(q["line"]), float(q["over"]), fair[0]
     if target in LIMIT_TARGETS or target in ("corners_asian_next", "corners_asian_ht"):
         if snap is None:
             return None, None, None
@@ -1297,13 +1312,15 @@ def settle(db: Session, alert: AlertEvent) -> float | None:
             return None if half is None else _ladder_over_profit(alert.line, alert.odd, _count(half, ("corners",)))
         goals_ht = _goals_at_halftime(db, match, snaps)
         return None if goals_ht is None else settlement.profit("ou", alert.line, "over", alert.odd, goals_ht, 0)
-    if alert.market == "corners_asian_ht" and alert.line is not None:
+    if alert.market in ("corners_asian_ht", "corners_asian_main_ht") and alert.line is not None:
         # Linha asiática (inteira): exatamente a linha no intervalo devolve; mais que ela ganha.
         half = halftime_snapshot(_corner_snapshots(db, alert.match_id))
         if half is None:
             return None
         return settlement.profit("ou", alert.line, "over", alert.odd, _count(half, ("corners",)), 0)
-    if alert.market in ("goals_limit_ft", "corners_limit_ft", "corners_asian_next") and alert.line is not None:
+    if alert.market in ("goals_limit_ft", "corners_limit_ft", "corners_asian_next", "corners_asian_main") and (
+        alert.line is not None
+    ):
         if not finished:
             return None
         if alert.market == "goals_limit_ft":
@@ -1527,7 +1544,10 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
                     return Resolution(g.minute, as_utc(g.seen_at), f"Saiu o gol aos {g.minute}': ganhou no 1º tempo.")
                 text = f"Saiu o {label} antes do intervalo: ganhou no 1º tempo."
                 return Resolution(45, as_utc(half.captured_at), text)
-            if alert.market == "corners_asian_ht" and _count(half, ("corners",)) == alert.line:
+            if (
+                alert.market in ("corners_asian_ht", "corners_asian_main_ht")
+                and _count(half, ("corners",)) == alert.line
+            ):
                 return Resolution(
                     45, as_utc(half.captured_at), f"Intervalo com {_br(alert.line)} escanteios: devolvida."
                 )
@@ -1552,7 +1572,9 @@ def resolution(db: Session, alert: AlertEvent) -> Resolution | None:
                     f"{team[reached[0]]} chegou a {n} escanteios aos {snap.minute}'.",
                 )
         return Resolution(90, end_at, f"Ninguém chegou a {n} escanteios.") if finished else None
-    if alert.market in ("goals_limit_ft", "corners_limit_ft", "corners_asian_next") and alert.line is not None:
+    if alert.market in ("goals_limit_ft", "corners_limit_ft", "corners_asian_next", "corners_asian_main") and (
+        alert.line is not None
+    ):
         is_goal = alert.market == "goals_limit_ft"
         for snap in snaps:
             if as_utc(snap.captured_at) <= as_utc(alert.at):
