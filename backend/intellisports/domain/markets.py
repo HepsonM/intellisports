@@ -68,7 +68,7 @@ MULTIPLE_FAMILY = {
     "over15": "gols",
 }
 # Nome próprio quando a família da múltipla não basta para distinguir (as duas de gols).
-MULTIPLE_LABEL = {"team_scores": "Time marca", "over15": "Gols no jogo"}
+MULTIPLE_LABEL = {"team_scores": "Time marca", "over15": "Gols no jogo", "over25": "Mais de 2,5 gols"}
 
 # Tipo de entrada: nome na interface e explicação em uma frase de leigo.
 ENTRY_KINDS: dict[str, dict[str, Any]] = {

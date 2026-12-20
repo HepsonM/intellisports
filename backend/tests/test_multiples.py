@@ -114,7 +114,7 @@ def test_likely_but_badly_priced_combination_is_not_value():
 
 
 def test_only_corner_and_frequency_multiples_while_the_goal_model_is_rejected():
-    assert multiples.ACTIVE == ("corners", "team_scores", "over15")
+    assert multiples.ACTIVE == ("corners", "team_scores", "over15", "over25")
 
 
 def _team_game(db, n, kickoff, home_scored, away_scored, home_odds=(1.30, 3.40), away_odds=(1.45, 2.70)):
@@ -226,3 +226,15 @@ def test_goals_multiple_same_ruler_80_percent_and_odds_band(session_factory):
         assert combo is not None and len(combo) == 3  # duas pernas não chegam a 2,00
         total = 1.30 * 1.33 * 1.38
         assert 2.0 <= total <= 3.0
+
+
+def test_over25_is_its_own_registration_with_the_same_ruler(session_factory):
+    from intellisports.models import User
+
+    with session_factory() as db:
+        user = User(email="o25@x.com", password_hash="x", adult_confirmed_at=NOW)
+        db.add(user)
+        db.flush()
+        assert multiples.register_over15(db, user.id, NOW - timedelta(days=1), "over25")
+        assert multiples.legs(db, "over15", NOW, set()) == []  # a over15 continua sem registro neste banco
+        assert multiples.OVER25_PROTOCOL["key"] != multiples.OVER15_PROTOCOL["key"]
