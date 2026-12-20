@@ -93,6 +93,7 @@ export function RuleVisual({ c }: { c: AlertRuleConfig }) {
         .join(" OU ")}`,
     ]);
   if (c.min_corners_5) rows.push(["🚩", `${c.min_corners_5}+ escanteio do time em foco nos últimos 5 min`]);
+  if (c.min_shots_5) rows.push(["👟", `${c.min_shots_5}+ chute do time em foco nos últimos 5 min`]);
   if (c.min_corners_10) rows.push(["🚩", `${c.min_corners_10}+ escanteios nos últimos 10 min`]);
   if (c.min_possession_total) rows.push(["⚽", `Posse de ${c.min_possession_total}%+ no jogo`]);
   if (c.min_shots_on_total) rows.push(["🎯", `${c.min_shots_on_total}+ chutes no gol no jogo`]);

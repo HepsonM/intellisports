@@ -87,3 +87,17 @@ def test_corners_in_the_last_5_minutes_of_the_team_in_focus():
     assert run(76)  # escanteio aos 76', jogo aos 79'
     assert not run(70)  # aos 70': fora dos últimos 5 minutos
     assert "1+ escanteios nos últimos 5 min" in " ".join(alerts.explain(config))
+
+
+def test_shots_in_the_last_5_minutes_of_the_team_in_focus():
+    """Hack Canto com pico (20/12/2026): 1+ chute do time em foco nos últimos 5 minutos."""
+    base = {"minute_from": 75, "minute_to": 88, "pressure_side": "either", "pressure_min": 0, "pressure_minutes": 1}
+    config = alerts.RuleConfig.model_validate({**base, "min_shots_5": 1})
+
+    def run(shot_at: int) -> bool:
+        snaps = [_snap(m, 1 if m >= shot_at else 0, 0) for m in range(1, 80)]
+        return alerts.check(config, snaps, pressure.series(pressure.snapshot_points(snaps))).ok
+
+    assert run(77)
+    assert not run(70)
+    assert "1+ chutes nos últimos 5 min" in " ".join(alerts.explain(config))

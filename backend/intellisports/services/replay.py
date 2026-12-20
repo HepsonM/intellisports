@@ -28,6 +28,7 @@ ADDED_2026_12_06 = (
     "scenarios", "min_shots_on_total", "min_possession_total", "min_appm_total", "min_appm_10", "min_cg_total",
     "no_goal_from", "no_goal_to", "min_shot_rate_total", "focus_score", "recent_shots_on_or", "recent_appm_or",
     "min_corners_5", "max_odd", "min_corner_lead_ht", "min_peak_pressure_ht", "max_line_ahead",
+    "min_shots_5",
 )  # fmt: skip
 
 

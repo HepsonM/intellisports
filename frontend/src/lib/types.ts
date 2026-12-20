@@ -730,6 +730,7 @@ export type AlertRuleConfig = {
   recent_shots_on_or?: number;
   recent_appm_or?: number;
   min_corners_5?: number;
+  min_shots_5?: number;
   no_goal_from?: number | null;
   no_goal_to?: number | null;
   min_shot_rate_total?: number;
