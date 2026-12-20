@@ -82,6 +82,7 @@ class Row:
     mkt_any: tuple[float | None, float | None, float | None]  # (linha, odd, chance sem margem)
     mkt_team: tuple[float | None, float | None, float | None]
     mkt_state: str  # "ok", "travado", "sem foto de odds", "sem o mercado"
+    diff: int = 0  # gols do time − gols do adversário na foto
     prev_any_fair: float | None = None
     prev_team_fair: float | None = None
 
@@ -242,6 +243,7 @@ def match_rows(db: Session, match: Any) -> tuple[list[Row], dict[str, int]]:
                 mkt_any=m_any,
                 mkt_team=m_team,
                 mkt_state=st,
+                diff=(snap.home_goals - snap.away_goals) * (1 if side == "home" else -1),
             )
             if jump_here:
                 row.prev_any_fair = alerts.market_at(prev_row, "goals_limit_ft", None, snaps[j - 1])[2]
