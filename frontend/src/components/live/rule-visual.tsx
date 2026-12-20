@@ -71,6 +71,11 @@ export function RuleVisual({ c }: { c: AlertRuleConfig }) {
   const rows: [string, string][] = [];
   if (c.focus_score === "level_or_behind_1")
     rows.push(["⚖️", "Time em foco empatando ou perdendo por 1 (nunca 2 gols de diferença; total de gols livre)"]);
+  if (c.focus_score === "level_or_behind") rows.push(["⚖️", "Time em foco empatando ou perdendo (nunca ganhando)"]);
+  if (c.pressure_side === "favorite") rows.push(["⭐", "Time em foco: o favorito pelas odds pré-jogo"]);
+  if (c.min_peak_pressure_ht) rows.push(["🔥", `Pico de pressão ${num(c.min_peak_pressure_ht)}+ no 1º tempo`]);
+  if (c.min_corner_lead_ht)
+    rows.push(["🚩", `${c.min_corner_lead_ht}+ escanteios a mais que o adversário no intervalo`]);
   if (c.max_total_goals != null) rows.push(["🔢", `No máximo ${c.max_total_goals} gol(s) no placar`]);
   if (c.max_goal_diff != null) rows.push(["↔️", `Diferença de no máximo ${c.max_goal_diff} gol(s)`]);
   if (c.pressure_side !== "none" && c.pressure_min > 0)
@@ -97,7 +102,9 @@ export function RuleVisual({ c }: { c: AlertRuleConfig }) {
     rows.push(["🟥", "Time em foco sem jogador expulso (expulsão só do adversário pode)"]);
   if (c.red_card === "no_red") rows.push(["🟥", "Ninguém expulso"]);
   if (c.red_card === "opponent_down") rows.push(["🟥", "Adversário com um a menos"]);
-  if (c.min_odd) rows.push(["💰", `Odd ${num(c.min_odd)}+ (abaixo disso, espera dentro da janela)`]);
+  if (c.min_odd && c.max_odd)
+    rows.push(["💰", `Odd entre ${num(c.min_odd)} e ${num(c.max_odd)} (fora disso, espera dentro da janela)`]);
+  else if (c.min_odd) rows.push(["💰", `Odd ${num(c.min_odd)}+ (abaixo disso, espera dentro da janela)`]);
   rows.push(["1️⃣", "No máximo uma entrada desta regra por jogo"]);
   return (
     <div className="flex flex-col gap-2">

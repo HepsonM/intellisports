@@ -1117,3 +1117,16 @@ Wizard com barra de progresso, progresso salvo por usuário:
   Diário não são confiáveis). Registradas, a pedido do usuário, Hack v3 Over HT (22'–35') e Over FT (78'–82'): pico
   70+, empate ou −1, sem um a menos, odd 1,70+, sem posse nem APPM; 100 entradas cada. Desligadas Over FT v2 e as
   duas de escanteio limite; Over HT v2 segue. **N de tentativas: 162** (6 explorações do analista e 2 regras).
+- **19/12/2026, escanteios depois do Hack e corrida aos 7 e 9** (`scripts/analyze_corners_round3.py`,
+  `scripts/analyze_corner_race_round4.py`, `scripts/register_hack_corners.py`, `scripts/register_corner_race.py`):
+  - **3ª rodada:** o "mais um escanteio" (exatamente + mais na escada de 3 vias) a casa precifica certo; pacote gol +
+    canto e "zoião" negativos. Mercado novo `corners_asian_main*` (linha principal do asiático de escanteios) e 3
+    regras Hack Canto Asiático (HT com e sem pico, FT).
+  - **4ª rodada (corrida aos N escanteios):** nenhuma das 30 variações passou (o que aparecia na descoberta sumiu na
+    conferência). Leitura descritiva em 397 jogos: quem tem 4 escanteios no intervalo chega a 7 em 51% (perto dos
+    75'), com 5 em 75%; favorito, posse alta, 2+ escanteios à frente e estar perdendo ajudam a chegar, mas a odd já
+    embute; corrida aos 7 com odd ~4 é armadilha (13% contra 20%).
+  - **2 regras registradas a pedido do usuário** (46'–52', empatando ou perdendo, uma por jogo, mesmo critério de 100
+    entradas): Corrida 7 (favorito, pico 70+ no 1º tempo, odd 1,80–2,60) e Corrida 9 (2+ escanteios à frente no
+    intervalo, odd 3,50–6,00). Campos novos: `pressure_side: favorite`, `focus_score: level_or_behind`, `max_odd`,
+    `min_corner_lead_ht`, `min_peak_pressure_ht`. **N de tentativas: 171.**

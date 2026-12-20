@@ -33,6 +33,7 @@ const PRESSURE_SIDES: Record<AlertRuleConfig["pressure_side"], string> = {
   home: "Mandante",
   away: "Visitante",
   losing: "Quem está perdendo",
+  favorite: "O favorito (odds pré-jogo)",
   none: "Sem condição de pressão",
 };
 const TARGETS: Record<AlertRuleConfig["target"], string> = {
@@ -281,6 +282,9 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.min_cg_total) parts.push(`e CG ${c.min_cg_total}+ no jogo`);
   if (c.min_corners_5) parts.push(`e ${c.min_corners_5}+ escanteios do time em foco nos últimos 5 min`);
   if (c.focus_score === "level_or_behind_1") parts.push("e time em foco empatando ou perdendo por 1");
+  if (c.focus_score === "level_or_behind") parts.push("e time em foco empatando ou perdendo");
+  if (c.min_peak_pressure_ht) parts.push(`e pico de pressão ${c.min_peak_pressure_ht}+ no 1º tempo`);
+  if (c.min_corner_lead_ht) parts.push(`e ${c.min_corner_lead_ht}+ escanteios a mais que o adversário no intervalo`);
   if (c.recent_shots_on_or || c.recent_appm_or)
     parts.push(
       `e ${[
@@ -316,9 +320,13 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   const market = c.target === "corner_race" ? `corrida aos ${c.race_n} escanteios` : TARGETS[c.target].toLowerCase();
   const repeat =
     c.cooldown_minutes >= 90 ? "Uma entrada por jogo." : `Silêncio de ${c.cooldown_minutes} min entre avisos.`;
-  const minOdd = c.min_odd
-    ? ` Só entra com odd de ${c.min_odd.toFixed(2).replace(".", ",")} ou mais (abaixo disso, espera dentro da janela).`
-    : "";
+  const odd = (v: number) => v.toFixed(2).replace(".", ",");
+  const minOdd =
+    c.min_odd && c.max_odd
+      ? ` Só entra com odd entre ${odd(c.min_odd)} e ${odd(c.max_odd)} (fora disso, espera dentro da janela).`
+      : c.min_odd
+        ? ` Só entra com odd de ${odd(c.min_odd)} ou mais (abaixo disso, espera dentro da janela).`
+        : "";
   return `${parts.join(", ")}. Mede no mercado: ${market}.${minOdd} ${repeat}`;
 }
 

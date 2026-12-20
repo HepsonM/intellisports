@@ -660,7 +660,7 @@ export type AlertRuleConfig = {
   minute_to: number;
   score_state: "any" | "level" | "home_ahead" | "away_ahead" | "not_level";
   max_total_goals: number | null;
-  pressure_side: "none" | "home" | "away" | "either" | "losing";
+  pressure_side: "none" | "home" | "away" | "either" | "losing" | "favorite";
   pressure_min: number;
   pressure_minutes: number;
   min_shots_on_10: number;
@@ -702,7 +702,7 @@ export type AlertRuleConfig = {
   min_appm_total?: number;
   min_appm_10?: number;
   min_cg_total?: number;
-  focus_score?: "level_or_behind_1" | null;
+  focus_score?: "level_or_behind_1" | "level_or_behind" | null;
   recent_shots_on_or?: number;
   recent_appm_or?: number;
   min_corners_5?: number;
@@ -713,6 +713,9 @@ export type AlertRuleConfig = {
   kind?: "prelive";
   cooldown_minutes: number;
   min_odd?: number | null;
+  max_odd?: number | null;
+  min_corner_lead_ht?: number;
+  min_peak_pressure_ht?: number;
 };
 
 export type PreliveRuleConfig = {

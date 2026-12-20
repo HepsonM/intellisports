@@ -84,7 +84,8 @@ class RuleConfig(BaseModel):
     minute_to: int = Field(default=95, ge=0, le=125)
     score_state: Literal["any", "level", "home_ahead", "away_ahead", "not_level"] = "any"
     max_total_goals: int | None = Field(default=None, ge=0, le=15)
-    pressure_side: Literal["none", "home", "away", "either", "losing"] = "either"
+    # favorite: o favorito das odds pré-jogo (corrida aos 7 escanteios, 19/12/2026).
+    pressure_side: Literal["none", "home", "away", "either", "losing", "favorite"] = "either"
     pressure_min: float = Field(default=60.0, ge=0, le=100)
     pressure_minutes: int = Field(default=5, ge=1, le=30)
     min_shots_on_10: int = Field(default=0, ge=0, le=20)  # do time pressionando, nos últimos 10 minutos
@@ -128,7 +129,8 @@ class RuleConfig(BaseModel):
     min_shot_rate_total: float = Field(default=0.0, ge=0, le=5)
     # Hack v2 (pedido do usuário, 19/12/2026): placar visto do time em foco (empate ou ele perdendo por 1) e atividade
     # recente com "ou": N+ chutes no gol OU APPM próprio X+ nos últimos 10 min (basta um dos dois).
-    focus_score: Literal["level_or_behind_1"] | None = None
+    # level_or_behind (19/12/2026): empatando ou perdendo por qualquer diferença.
+    focus_score: Literal["level_or_behind_1", "level_or_behind"] | None = None
     recent_shots_on_or: int = Field(default=0, ge=0, le=20)
     recent_appm_or: float = Field(default=0.0, ge=0, le=5)
     # Escanteios do time em foco nos últimos 5 minutos (regras de escanteio do Hack v2, pedido do usuário, 19/12/2026).
@@ -145,6 +147,12 @@ class RuleConfig(BaseModel):
     # Odd mínima do mercado-alvo (pedido do usuário, 08/12/2026): abaixo dela a regra não entra e espera, dentro da
     # janela, o minuto em que a odd chega lá (no "limite", a odd sobe enquanto o evento não sai).
     min_odd: float | None = Field(default=None, ge=1.01, le=20)
+    # Odd máxima (corrida aos N escanteios, 19/12/2026): acima dela a regra também espera, dentro da janela.
+    max_odd: float | None = Field(default=None, ge=1.01, le=50)
+    # Escanteios do time em foco menos os do adversário no intervalo (só no 2º tempo; 19/12/2026).
+    min_corner_lead_ht: int = Field(default=0, ge=0, le=15)
+    # Pico de pressão do time em foco no 1º tempo (só no 2º tempo; 19/12/2026).
+    min_peak_pressure_ht: float = Field(default=0.0, ge=0, le=100)
 
     @model_validator(mode="after")
     def _check(self) -> "RuleConfig":
@@ -160,6 +168,8 @@ class RuleConfig(BaseModel):
                 if self.target == "next_corner_side"
                 else "corners_limit_ft"
             )
+        if self.min_odd is not None and self.max_odd is not None and self.min_odd > self.max_odd:
+            raise ValueError("A odd mínima precisa ser menor que a máxima.")
         if self.target in HT_TARGETS and self.minute_from > 45:
             raise ValueError("Mercado do 1º tempo: a janela precisa começar antes dos 45 minutos.")
         return self
@@ -181,6 +191,7 @@ _FOCUS_TEXT = {
     "away": "o visitante",
     "either": "o time que cumprir as condições",
     "losing": "o time que está perdendo",
+    "favorite": "o favorito pelas odds pré-jogo",
 }
 _RED_TEXT = {
     "opponent_down": "o adversário do time em foco está com um a menos",
@@ -228,6 +239,12 @@ def explain(c: RuleConfig) -> list[str]:
         (c.min_possession_5, "posse {}%+ nos últimos 5 min"),
     ]
     parts = [text.format(_num(value)) for value, text in team if value]
+    if c.min_corner_lead_ht:
+        parts.append(f"{c.min_corner_lead_ht}+ escanteios a mais que o adversário no intervalo")
+    if c.min_peak_pressure_ht:
+        parts.append(f"pico de pressão {_num(c.min_peak_pressure_ht)}+ no 1º tempo")
+    if c.focus_score == "level_or_behind":
+        parts.insert(0, "empatando ou perdendo (nunca ganhando)")
     if c.focus_score == "level_or_behind_1":
         parts.insert(0, "empatando ou perdendo por 1 (nunca ganhando nem perdendo por 2+)")
     recent = []
@@ -259,8 +276,12 @@ def explain(c: RuleConfig) -> list[str]:
     market = f"Entrada: {TARGETS[c.target]}"
     if c.target == "corner_race":
         market += f" (a {c.race_n} escanteios)"
-    if c.min_odd is not None:
+    if c.min_odd is not None and c.max_odd is not None:
+        market += f", com odd entre {_num(c.min_odd)} e {_num(c.max_odd)} (fora disso espera, dentro da janela)"
+    elif c.min_odd is not None:
         market += f", com odd {_num(c.min_odd)} ou mais (abaixo disso espera, dentro da janela)"
+    elif c.max_odd is not None:
+        market += f", com odd até {_num(c.max_odd)} (acima disso espera, dentro da janela)"
     out.append(market + ". Uma entrada de 1 unidade, à odd do minuto.")
     out.append(f"Depois de disparar, espera {c.cooldown_minutes} min para disparar de novo no mesmo jogo.")
     return out
@@ -878,6 +899,10 @@ def check(
         sides = ["home" if hg < ag else "away"]
     elif config.pressure_side == "either":
         sides = ["home", "away"]
+    elif config.pressure_side == "favorite":
+        if favorite not in ("home", "away"):
+            return Check(False, None, "sem favorito pelas odds pré-jogo")
+        sides = [favorite]
     else:
         sides = [config.pressure_side]
     if possession is None:  # o replay passa já calculada (é a mesma lista cortada no minuto)
@@ -909,6 +934,10 @@ def check(
         if config.focus_score == "level_or_behind_1":
             mine, theirs = (hg, ag) if side == "home" else (ag, hg)
             if not (mine == theirs or theirs - mine == 1):
+                continue
+        if config.focus_score == "level_or_behind":
+            mine, theirs = (hg, ag) if side == "home" else (ag, hg)
+            if mine > theirs:
                 continue
         if config.recent_shots_on_or or config.recent_appm_or:
             shots_ok = bool(config.recent_shots_on_or) and (
@@ -946,6 +975,16 @@ def check(
                 continue
         if config.require_strong_pressure and strong != side:
             continue
+        if config.min_peak_pressure_ht:
+            first = [getattr(p, side) for p in points if p.minute <= 45]
+            if last.status != "2H" or not first or max(first) < config.min_peak_pressure_ht:
+                continue
+        if config.min_corner_lead_ht:
+            half = halftime_snapshot(snapshots) if last.status == "2H" else None
+            if half is None:
+                continue
+            if _count_side(half, side) - _count_side(half, other) < config.min_corner_lead_ht:
+                continue
         return Check(True, side, "pressão sustentada")
     return Check(False, None, "pressão abaixo do pedido")
 
@@ -985,7 +1024,7 @@ def evaluate(
         if is_prelive(rule.config):
             continue  # avaliada antes do apito (services/prelive.py)
         config = RuleConfig.model_validate(rule.config)
-        if config.scenarios and favorite is None:
+        if (config.scenarios or config.pressure_side == "favorite") and favorite is None:
             favorite = favorite_of(db, match) or "unknown"
         result = check(config, snapshots, points, events, favorite=favorite)
         if not result.ok:
@@ -1067,8 +1106,8 @@ def _ladder_over_profit(line: float, odd: float, total: int) -> float:
 
 
 def price_ok(config: RuleConfig, odd: float) -> bool:
-    """A odd do mercado-alvo atende à mínima da regra (sem mínima, qualquer odd)."""
-    return config.min_odd is None or odd >= config.min_odd
+    """A odd do mercado-alvo está na faixa da regra (sem mínima nem máxima, qualquer odd)."""
+    return (config.min_odd is None or odd >= config.min_odd) and (config.max_odd is None or odd <= config.max_odd)
 
 
 def market_at(
@@ -1455,6 +1494,10 @@ class Resolution:
 def _br(value: float) -> str:
     """Número no formato brasileiro (7,5)."""
     return f"{value:g}".replace(".", ",")
+
+
+def _count_side(snap: LiveSnapshot, side: str) -> int:
+    return int(snap.stats.get(side, {}).get("corners", 0) or 0)
 
 
 def _count(snap: LiveSnapshot, keys: tuple[str, ...]) -> int:
