@@ -271,6 +271,20 @@ def run_v2(db: Session, now: datetime) -> str:
     return f"v2 com {len(done)} de {TARGET_V2}"
 
 
+def stop_v2(db: Session, now: datetime, reason: str) -> dict[str, Any] | None:
+    """Interrompe o v2 por decisão do usuário: congela o parcial como inconclusivo (sem as 400, não há veredito) e
+    anota o desvio. Daqui para frente o método não gera entradas. None se não registrado ou já encerrado."""
+    reg = _registration_v2(db)
+    if reg is None or reg.finished_at is not None:
+        return None
+    done = _settled(_entries_v2(db, reg))
+    final = {**evaluate_v2(done[:TARGET_V2], complete=False), "stopped_by_user": reason}
+    deviations = [*(reg.result or {}).get("deviations", []), {"at": now.isoformat(), "note": reason}]
+    reg.result, reg.finished_at = {**(reg.result or {}), "final": final, "deviations": deviations}, now
+    db.commit()
+    return final
+
+
 def section_v2(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
     reg = _registration_v2(db, user_id)
     if reg is None:
@@ -391,6 +405,9 @@ def freeze(db: Session, now: datetime) -> int:
     start = registered_at(db)
     if start is None:
         return 0
+    second = _registration_v2(db)
+    if second is not None and second.finished_at is not None:
+        return 0  # v2 encerrado (no tamanho ou interrompido pelo usuário): o método não gera mais entradas
     soon = db.scalars(
         select(Match).where(
             Match.status == "scheduled",
