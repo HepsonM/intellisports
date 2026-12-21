@@ -127,7 +127,11 @@ export const KINDS: { key: string; label: string; about: string }[] = [
     label: "Palpite",
     about: "Palpite seu, com 1% da banca fictícia, para medir o seu próprio CLV.",
   },
-  { key: "rule", label: "Regra antiga", about: "Alertas ao vivo de 25 a 27/11, já desligados; ficam como histórico." },
+  {
+    key: "rule",
+    label: "Regra ao vivo",
+    about: "Alerta ao vivo: quando as condições da regra batem, anota 1 unidade à odd do minuto.",
+  },
 ];
 
 export const KIND_LABEL: Record<string, string> = Object.fromEntries(KINDS.map((k) => [k.key, k.label]));

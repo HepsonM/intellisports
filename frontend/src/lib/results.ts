@@ -51,6 +51,36 @@ export type Strategy = {
   clv5_entries: number;
   best_day: { day: string; units: number } | null;
   without_best_day: number | null;
+  /** Medidor de consistência (21/12/2026): duas réguas que oscilam menos que o lucro, cada uma com o seu veredito. */
+  consistency: Consistency;
+  consistency_label: string;
+  consistency_basis: "clv" | "acerto" | "ambas" | null;
+  beat: BeatMeter | null;
+  clv_meter: ClvMeter | null;
+};
+
+export type Consistency = "empty" | "small" | "undetermined" | "above" | "below" | "mixed";
+type RulerVerdict = "small" | "undetermined" | "above" | "below";
+
+/** Acerto contra a casa: acertos a mais (ou a menos) do que as chances da casa sem margem previam. */
+export type BeatMeter = {
+  decided: number;
+  hit_rate: number;
+  implied: number;
+  excess: number;
+  ci: [number, number] | null;
+  /** Anotações a mais, no ritmo atual, para a faixa deixar de cruzar o zero (null: mais de 5.000 ou sem diferença). */
+  needed: number | null;
+  verdict: RulerVerdict;
+};
+
+export type ClvMeter = {
+  reference: "5min" | "1h";
+  entries: number;
+  mean: number;
+  ci: [number, number];
+  needed: number | null;
+  verdict: RulerVerdict;
 };
 
 export type Season = { id: number; started_at: string; note: string | null };
@@ -82,6 +112,38 @@ export function verdictClass(s: Pick<Strategy, "confidence">) {
   if (s.confidence === "positive") return "text-up";
   if (s.confidence === "negative") return "text-down";
   return "text-muted-foreground";
+}
+
+/** Cor do medidor de consistência: só "acima" e "abaixo" além da margem de erro ganham cor. */
+export function consistencyClass(c: Consistency | RulerVerdict) {
+  if (c === "above") return "text-up";
+  if (c === "below") return "text-down";
+  return "text-muted-foreground";
+}
+
+export const RULER_LABEL: Record<RulerVerdict, string> = {
+  small: "pouca amostra",
+  undetermined: "ainda pode ser sorte",
+  above: "acima, além da margem de erro",
+  below: "abaixo, além da margem de erro",
+};
+
+/** Pontos percentuais com sinal: +9,1 pts. */
+export const points = (x: number) =>
+  `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100)
+    .toFixed(1)
+    .replace(".", ",")} pts`;
+
+/** Percentual com sinal: +0,15%. */
+export const signedPct = (x: number, digits = 2) =>
+  `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100)
+    .toFixed(digits)
+    .replace(".", ",")}%`;
+
+export function neededText(n: number | null, verdict: RulerVerdict) {
+  if (verdict === "above" || verdict === "below") return null;
+  if (n === null) return "no ritmo atual, mais de 5.000 anotações (ou nenhuma diferença para medir)";
+  return `no ritmo atual, faltam ~${n.toLocaleString("pt-BR")} anotações para saber`;
 }
 
 /** Unidades acumuladas a partir da curva de banca (R$ 1.000 + R$ 10 por unidade). */

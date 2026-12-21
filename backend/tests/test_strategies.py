@@ -57,3 +57,56 @@ def test_ranking_sums_settled_entries_with_flat_stake(session_factory, monkeypat
         assert {s["key"]: s for s in first["strategies"]}["journal:cartoes"]["entries"] == 3
         everything = strategies.ranking(db, uuid.uuid4(), NOW, all_time=True)
         assert {s["key"]: s for s in everything["strategies"]}["journal:cartoes"]["entries"] == 4
+
+
+def _row(profit, prob=0.5, clv=None, clv5=None, odd=2.0, when=NOW):
+    return (when, profit, odd, prob, clv, "cards", "pinnacle", clv5)
+
+
+def test_consistency_prefers_clv_near_kickoff():
+    rows = [_row(1.0 if i % 2 else -1.0, clv=0.0, clv5=0.03 + 0.001 * (i % 5)) for i in range(40)]
+    meter = strategies._consistency(rows)
+    assert meter["consistency_basis"] == "clv" and meter["clv_meter"]["reference"] == "5min"
+    assert meter["consistency"] == "above"  # preço melhor que o fechamento em todas, mesmo empatando no placar
+
+
+def test_consistency_falls_back_to_hit_rate_against_the_house():
+    rows = [_row(1.0 if i < 45 else -1.0) for i in range(60)] + [_row(0.0)]  # devolvida fica fora
+    meter = strategies._consistency(rows)
+    assert meter["consistency_basis"] == "acerto" and meter["beat"]["decided"] == 60
+    assert meter["beat"]["excess"] == pytest.approx(0.25) and meter["consistency"] == "above"
+    even = strategies._consistency([_row(1.0 if i % 2 else -1.0) for i in range(60)])
+    assert even["consistency"] == "undetermined"  # acerta o que a casa previa: não separa de sorte
+    small = strategies._consistency([_row(1.0) for _ in range(10)])
+    assert small["consistency"] == "small" and small["consistency_basis"] is None
+
+
+def test_consistency_keeps_each_ruler_and_flags_disagreement():
+    # Preço parado (CLV ~0) não esconde o acerto acima da casa: cada régua tem o seu veredito.
+    still = [_row(1.0 if i < 45 else -1.0, clv5=0.001 if i % 2 else -0.001) for i in range(60)]
+    meter = strategies._consistency(still)
+    assert meter["clv_meter"]["verdict"] == "undetermined" and meter["beat"]["verdict"] == "above"
+    assert meter["consistency"] == "above" and meter["consistency_basis"] == "acerto"
+    against = [_row(1.0 if i < 45 else -1.0, clv5=-0.03 - 0.001 * (i % 5)) for i in range(60)]
+    assert strategies._consistency(against)["consistency"] == "mixed"
+
+
+def test_ranking_lists_active_live_rules_and_groups_the_disabled(session_factory, monkeypatch):
+    from intellisports.models import AlertRule, User
+
+    with session_factory() as db:
+        user = User(email="a@exemplo.com", password_hash="x", adult_confirmed_at=NOW)
+        db.add(user)
+        db.flush()
+        on = AlertRule(user_id=user.id, created_at=NOW, name="Hack", hypothesis="h" * 12, config={}, active=True)
+        off = AlertRule(user_id=user.id, created_at=NOW, name="Velha", hypothesis="h" * 12, config={}, active=False)
+        db.add_all([on, off])
+        db.commit()
+        rows = [
+            {**_entry(1, "rule", "goals_ht_limit", 1.0, NOW), "rule_id": on.id, "study_name": "Hack"},
+            {**_entry(2, "rule", "goals_ht_limit", -1.0, NOW), "rule_id": off.id, "study_name": "Velha"},
+        ]
+        monkeypatch.setattr(strategies.entries, "listing", lambda db, user_id: {"entries": rows})
+        by_key = {s["key"]: s for s in strategies.ranking(db, user.id, NOW)["strategies"]}
+        assert by_key[f"rule:{on.id}"]["label"] == "Ao vivo · Hack" and not by_key[f"rule:{on.id}"]["paused"]
+        assert by_key[strategies.RULES_OFF_KEY]["paused"] and by_key[strategies.RULES_OFF_KEY]["entries"] == 1

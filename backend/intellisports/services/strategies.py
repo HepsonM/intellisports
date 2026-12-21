@@ -26,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from intellisports.domain.markets import ENTRY_KINDS, FAMILIES, MULTIPLE_FAMILY, MULTIPLE_LABEL, family_of
-from intellisports.models import MultipleEntry, StrategySeason, as_utc
+from intellisports.models import AlertRule, MultipleEntry, StrategySeason, as_utc
 from intellisports.services import entries
 
 BRASILIA = ZoneInfo("America/Sao_Paulo")
@@ -36,6 +36,8 @@ STAKE = 10.0  # 1% da banca inicial, fixo: o saldo é a soma direta das entradas
 SMALL_SAMPLE = 50
 TARGET = 300  # amostra para tirar conclusão (a mesma dos estudos)
 FAMILY_ORDER = {"escanteios": 0, "cartoes": 1, "chutes": 2, "gols": 3, "resultado": 4}
+KIND_ORDER = {"journal": 0, "multiple": 1, "rule": 2}
+RULES_OFF_KEY = "rule:off"
 PAUSED_MULTIPLES = {"goals", "wins"}  # sem múltiplas novas desde 30/11 (modelo de gols reprovado)
 # Reprovados no teste histórico (modelo 4, 28/11/2026): os candidatos dessas famílias não têm valor provado.
 FAILED_IN_HISTORY = {"gols", "resultado"}
@@ -120,6 +122,109 @@ def _measures(rows: list[Row]) -> dict[str, Any]:
     }
 
 
+CLV_MIN = 30  # anotações com fechamento para o CLV valer como régua de consistência
+BEAT_MIN = 50  # anotações decididas para o acerto contra a casa valer como régua (sem fechamento: múltiplas, ao vivo)
+NEEDED_CAP = 5000
+
+
+def _mean_ci(values: list[float]) -> tuple[float, float, float, float] | None:
+    """Média, desvio padrão e faixa de 95% (aproximação normal)."""
+    n = len(values)
+    if n < 2:
+        return None
+    mean = sum(values) / n
+    sd = math.sqrt(sum((v - mean) ** 2 for v in values) / (n - 1))
+    half = 1.96 * sd / math.sqrt(n)
+    return mean, sd, mean - half, mean + half
+
+
+def _needed(mean: float, sd: float, n: int) -> int | None:
+    """Quantas anotações a mais, no ritmo atual, para a faixa de 95% deixar de cruzar o zero (estimativa grosseira:
+    supõe que a média e o desvio não mudam). None quando a média é zero ou o número passa do teto."""
+    if abs(mean) < 1e-9 or sd <= 0:
+        return None
+    total = math.ceil((1.96 * sd / abs(mean)) ** 2)
+    return max(0, total - n) if total <= NEEDED_CAP else None
+
+
+def _consistency(rows: list[Row]) -> dict[str, Any]:
+    """Medidor de consistência (pedido do usuário em 21/12/2026: "não contar só com sorte").
+
+    O lucro oscila demais para mostrar vantagem em poucas centenas de anotações. Duas réguas oscilam menos:
+    - **CLV** (pré-jogo): a odd anotada foi melhor que a do fechamento? Prefere o fechamento de ~5 min antes do apito
+      (desde 12/12); sem ele, o de 1 h antes (onde muitas odds ficam paradas);
+    - **acerto contra a casa** (sem fechamento: múltiplas e ao vivo): acertos a mais ou a menos do que as chances da
+      casa sem margem previam, só nas anotações decididas (devolvidas ficam fora).
+
+    Veredito só quando a faixa de 95% não cruza o zero. Descritivo: escolher depois o que passou exige pré-registro."""
+    decided = [r for r in rows if abs(r[1]) > 1e-9 and r[3] is not None]
+    beat: dict[str, Any] | None = None
+    if decided:
+        n = len(decided)
+        wins = sum(1 for r in decided if r[1] > 0)
+        expected = sum(float(r[3] or 0.0) for r in decided)
+        var = sum(float(r[3] or 0.0) * (1 - float(r[3] or 0.0)) for r in decided)
+        half = 1.96 * math.sqrt(var) / n if var > 0 else None
+        excess = (wins - expected) / n
+        beat = {
+            "decided": n,
+            "hit_rate": round(wins / n, 3),
+            "implied": round(expected / n, 3),
+            "excess": round(excess, 4),
+            "ci": [round(excess - half, 4), round(excess + half, 4)] if half is not None else None,
+            "needed": _needed(excess, math.sqrt(var / n), n) if var > 0 else None,
+        }
+    clv5 = [float(r[7]) for r in rows if r[7] is not None]
+    clv1 = [float(r[4]) for r in rows if r[4] is not None]
+    ref, values = ("5min", clv5) if len(clv5) >= CLV_MIN else ("1h", clv1)
+    clv: dict[str, Any] | None = None
+    stats = _mean_ci(values)
+    if stats is not None:
+        mean, sd, low, high = stats
+        clv = {
+            "reference": ref,
+            "entries": len(values),
+            "mean": round(mean, 4),
+            "ci": [round(low, 4), round(high, 4)],
+            "needed": _needed(mean, sd, len(values)),
+        }
+
+    def verdict(ci: list[float]) -> str:
+        return "above" if ci[0] > 0 else ("below" if ci[1] < 0 else "undetermined")
+
+    # Cada régua tem o seu veredito; o geral só aponta um lado quando nenhuma régua aponta o contrário.
+    if clv is not None:
+        clv["verdict"] = verdict(clv["ci"]) if clv["entries"] >= CLV_MIN else "small"
+    if beat is not None:
+        beat["verdict"] = verdict(beat["ci"]) if beat["decided"] >= BEAT_MIN and beat["ci"] is not None else "small"
+    measured = {name: m["verdict"] for name, m in (("clv", clv), ("acerto", beat))
+                if m is not None and m["verdict"] != "small"}  # fmt: skip
+    codes = set(measured.values())
+    if not measured:
+        have = beat["decided"] if beat else 0
+        code, label, basis = ("empty", "Sem anotações decididas", None) if not have else (
+            "small", f"Pouca amostra: {have} de {BEAT_MIN} para medir", None)  # fmt: skip
+    elif "above" in codes and "below" in codes:
+        code, label, basis = "mixed", "As réguas discordam: ainda não dá para separar de sorte", "ambas"
+    elif codes & {"above", "below"}:
+        side = "above" if "above" in codes else "below"
+        names = [k for k, v in measured.items() if v == side]
+        basis = names[0] if len(names) == 1 else "ambas"
+        what = {
+            ("above", "clv"): "Preço melhor que o fechamento",
+            ("above", "acerto"): "Acerta mais que a casa previa",
+            ("below", "clv"): "Preço pior que o fechamento",
+            ("below", "acerto"): "Acerta menos que a casa previa",
+        }
+        parts = [what[(side, k)] for k in names]
+        label = " e ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]) + ", além da margem de erro"
+        code = side
+    else:
+        code, label, basis = "undetermined", "Ainda não dá para separar de sorte", None
+    return {"consistency": code, "consistency_label": label, "consistency_basis": basis, "beat": beat,
+            "clv_meter": clv}  # fmt: skip
+
+
 def _summary(rows: list[Row]) -> dict[str, Any]:
     """rows: (quando, lucro em unidades, odd, chance da casa, CLV, mercado, casa da odd, CLV de ~5 min)."""
     rows = sorted(rows, key=lambda r: r[0])
@@ -139,9 +244,12 @@ def _summary(rows: list[Row]) -> dict[str, Any]:
     clvs = [r[4] for r in rows if r[4] is not None]
     implied = [r[3] for r in rows if r[3] is not None]
     code, label = _confidence(n, low, high)
-    from intellisports.services import prelive_journal  # tardia: o diário importa as linhas
+    from intellisports.services import alerts, prelive_journal  # tardia: o diário importa as linhas
 
-    names = {r[5]: prelive_journal.market_name(r[5]) for r in rows}
+    names = {
+        r[5]: (alerts.TARGETS.get(r[5]) if r[6] == "ao vivo" else None) or prelive_journal.market_name(r[5])
+        for r in rows
+    }
     return {
         "expected_wins": round(sum(implied), 1) if implied else None,
         "profit_ci_units": [round(low * n, 1), round(high * n, 1)] if low is not None and high is not None else None,
@@ -165,6 +273,7 @@ def _summary(rows: list[Row]) -> dict[str, Any]:
         "confidence_label": label,
         "curve": curve[-200:],
         **_measures(rows),
+        **_consistency(rows),
     }
 
 
@@ -179,6 +288,10 @@ def _journal_href(family: str) -> str:
 
 def _multiple_href() -> str:
     return "/entradas?aba=todas&tipo=multiple&periodo=tudo"
+
+
+def _live_href() -> str:
+    return "/diario"
 
 
 def ranking(
@@ -208,13 +321,26 @@ def ranking(
             }
         return groups[key]
 
+    active_rules = set(db.scalars(select(AlertRule.id).where(AlertRule.active.is_(True))))
     listing = entries.listing(db, user_id)["entries"]
     for e in listing:
         # Estudos pré-registrados ficam fora (o total deles só abre na regra de parada; ver o cabeçalho).
-        if e["origin"] != "journal" or e["status"] != "settled" or e["profit"] is None:
+        if e["origin"] not in ("journal", "rule") or e["status"] != "settled" or e["profit"] is None:
             continue
         when = datetime.fromisoformat(e["decided_at"] or e["kickoff"])
         if not start <= when < end:
+            continue
+        if e["origin"] == "rule":
+            # Regras ao vivo (21/12/2026, medidor de consistência): cada regra ativa é uma estratégia; as desligadas
+            # ficam juntas. Sem fechamento ao vivo: a régua é o acerto contra a chance da casa no minuto.
+            rule_id = e.get("rule_id")
+            if rule_id in active_rules:
+                g = group(f"rule:{rule_id}", f"Ao vivo · {e.get('study_name') or 'regra'}", "rule",
+                          family_of(e["market"]), _live_href())  # fmt: skip
+            else:
+                g = group(RULES_OFF_KEY, "Ao vivo · regras desligadas (todas)", "rule", None, _live_href())
+            g["rows"].append((when, float(e["profit"]), e.get("odd"), e.get("market_prob"), None,
+                              e.get("market") or "", "ao vivo", None))  # fmt: skip
             continue
         fam = family_of(e["market"]) or "gols"
         if e.get("method") == "user_l10":  # o método do usuário: uma estratégia só, com o detalhe por mercado
@@ -244,13 +370,15 @@ def ranking(
     out = []
     for g in groups.values():
         rows = g.pop("rows")
-        paused = (g["kind"] == "journal" and g["family"] in FAILED_IN_HISTORY) or (
+        failed = (g["kind"] == "journal" and g["family"] in FAILED_IN_HISTORY) or (
             g["kind"] == "multiple" and g["key"].split(":", 1)[1] in PAUSED_MULTIPLES
         )
-        out.append({**g, **_summary(rows), "paused": paused,
-                    "paused_reason": "parado: modelo de gols reprovado" if paused else None})  # fmt: skip
-    # Ordem fixa (nunca pelo saldo): ativas antes, depois a família; liderar seria sorte com amostra pequena.
-    out.sort(key=lambda s: (s["paused"], FAMILY_ORDER.get(s["family"] or "", 9), s["kind"] != "journal"))
+        off = g["key"] == RULES_OFF_KEY
+        reason = "parado: modelo de gols reprovado" if failed else ("regras desligadas" if off else None)
+        out.append({**g, **_summary(rows), "paused": failed or off, "paused_reason": reason})
+    # Ordem fixa (nunca pelo saldo): ativas antes, depois o tipo e a família; liderar seria sorte com amostra pequena.
+    out.sort(key=lambda s: (s["paused"], KIND_ORDER.get(s["kind"], 9), FAMILY_ORDER.get(s["family"] or "", 9),
+                            s["label"]))  # fmt: skip
     return {
         "season": {
             "id": season.id,

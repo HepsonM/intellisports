@@ -210,6 +210,7 @@ def _rule_entries(db: Session, user_id: uuid.UUID) -> list[dict[str, Any]]:
             {
                 "id": f"rule:{e.id}",
                 "origin": "rule",
+                "rule_id": e.rule_id,
                 "study_key": None,
                 "study_name": e.rule,
                 "descriptive": False,

@@ -100,8 +100,9 @@ ENTRY_KINDS: dict[str, dict[str, Any]] = {
         "bankroll": True,
     },
     "rule": {
-        "label": "Regra antiga",
-        "about": "Alertas ao vivo de 25 a 27/11, já desligados; ficam só como histórico.",
+        "label": "Regra ao vivo",
+        "about": "Alerta ao vivo: quando as condições da regra batem, anota 1 unidade à odd do minuto. Não é aposta "
+        "no papel nem passa pelo Agente de Risco.",
         "bankroll": False,
     },
 }
