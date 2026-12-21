@@ -27,7 +27,7 @@ from intellisports.services.odds_math import DevigMethod
 TrialKind = Literal["strategy", "model", "control"]
 MODEL_NAMES = (
     "market", "market_noise", "elo", "dixon_coles", "table_context", "meta_logit", "team_goals", "sharp_reference",
-    "conditions", "lineup_absences",
+    "conditions", "lineup_absences", "popular_teams",
 )  # fmt: skip
 MODEL_PARAMS: dict[str, set[str]] = {
     "market": {"bookmaker"},
@@ -40,6 +40,7 @@ MODEL_PARAMS: dict[str, set[str]] = {
     "sharp_reference": set(),
     "conditions": set(CONDITION_PARAMS),
     "lineup_absences": {"min_gap"},
+    "popular_teams": set(),
 }
 CONTROL_ONLY_MODELS = {"market", "market_noise"}
 
@@ -48,7 +49,7 @@ class ModelSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: Literal[
         "market", "market_noise", "elo", "dixon_coles", "table_context", "meta_logit", "team_goals", "sharp_reference",
-        "conditions", "lineup_absences",
+        "conditions", "lineup_absences", "popular_teams",
     ]  # fmt: skip
     params: dict[str, Any] = Field(default_factory=dict)
 
@@ -165,6 +166,10 @@ def build_model(spec: ModelSpec, method: DevigMethod) -> Model:
         from intellisports.forecasting.lineups import LineupModel
 
         return LineupModel(**spec.params)
+    if spec.name == "popular_teams":
+        from intellisports.forecasting.popular_teams import PopularTeamsModel
+
+        return PopularTeamsModel()
     if spec.name == "sharp_reference":
         # A chance justa da Pinnacle de sexta como "modelo": não é controle (soma no N), porque a regra de aposta
         # contra outras casas é uma estratégia de verdade (a casa lenta que demora a copiar a Pinnacle).

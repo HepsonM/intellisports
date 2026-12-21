@@ -1,0 +1,13 @@
+{
+  "name": "Estratégia 7: contra os times populares (viés da torcida)",
+  "hypothesis": "As casas encurtam a odd dos clubes de maior torcida, porque o torcedor aposta por paixão, e o adversário fica com odd maior do que deveria (Levitt, 2004). Regra: em todo jogo em que só um dos times é popular, apostar no adversário dele vencer (1X2), na odd de sexta/terça (média das casas), odd 1,40–5,00, aposta fixa. Lista fixada em 21/12/2026 pela torcida, antes de qualquer cruzamento com resultados: Premier League (Man United, Liverpool, Arsenal, Chelsea, Man City, Tottenham), La Liga (Real Madrid, Barcelona, Atlético de Madrid), Serie A (Juventus, Milan, Inter, Napoli, Roma), Bundesliga (Bayern, Dortmund, Schalke), Ligue 1 (PSG, Marseille), Eredivisie (Ajax, Feyenoord, PSV), Portugal (Benfica, Porto, Sporting) e Turquia (Galatasaray, Fenerbahçe, Beşiktaş). Temporadas 2016/17 a 2025/26 (2026/27 fica de fora: sem fechamento da Pinnacle no football-data.co.uk). Brasileirão de fora: sem odd de sexta. Critério padrão: 300+ apostas, CLV médio > 0 contra a Pinnacle com p < 0,05, Sharpe deflacionado ≥ 0,95 e ROI positivo em 60%+ das temporadas. Descritivo, declarado antes e sem critério: em todos esses jogos (sem filtro de odd), quanto os populares venceram contra o que o fechamento da Pinnacle sem margem previa, e se a média das casas põe mais margem no lado do popular.",
+  "expected_result": "Palpite honesto antes de rodar (21/12/2026): sem valor. A literatura é dividida (no futebol espanhol, Forrest e Simmons acharam o contrário: casas dando odd melhor aos populares para atrair apostas), e a Pinnacle, que é a referência, aceita profissionais que corrigem esse viés. Na média das casas, o CLV deve ficar negativo pela margem (~4,5%), perto do controle 'zebra' (−6,1%), porque os adversários dos grandes são quase sempre azarões. Se houver efeito, deve ser menor que a margem.",
+  "config": {
+    "kind": "strategy",
+    "model": {"name": "popular_teams"},
+    "leagues": ["EPL", "LA_LIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1", "EREDIVISIE", "PRIMEIRA_LIGA", "SUPER_LIG"],
+    "evaluation_seasons": ["2016/17", "2017/18", "2018/19", "2019/20", "2020/21", "2021/22", "2022/23", "2023/24", "2024/25", "2025/26"],
+    "betting": {"markets": ["1x2"], "rule": "pick"},
+    "criteria": {"primary": "clv", "clv_reference": "pinnacle"}
+  }
+}

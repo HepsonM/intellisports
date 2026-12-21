@@ -1608,3 +1608,21 @@ resultado. Registrar soma 10 no N.
   comparar as duas entradas do Hack Over HT (Sydney: 74% de posse e 1 chute no gol, perdeu; Frosinone: 45% e 4, ganhou),
   regras 65 a 74 ("Hack+PC ..."): as 45 a 54 com posse de 55%+ e 3+ chutes no gol no 1º tempo ou 5+ no fim, do mesmo
   time, mesmo critério. Hack, Hack+P e Hack+PC seguem ativos para comparar. **N de tentativas: 142.**
+
+## 64. Estratégia 7: contra os times populares (21/12/2026, pedido do usuário)
+
+- **Hipótese** (Levitt, 2004): as casas encurtam a odd dos clubes de maior torcida, e o adversário fica caro demais.
+  Regra: em jogo com só um time popular, apostar no adversário vencer (1X2), odd de sexta (média das casas), 1,40–5,00,
+  aposta fixa. Lista fixada pela torcida antes de olhar resultados (`forecasting/popular_teams.py`): 27 clubes em 8
+  ligas europeias, 2016/17 a 2025/26 (`trials/estrategia_7_contra_populares.json`).
+- **Reprovada:** 881 apostas, acerto 26,1% (odd média 3,66), ROI −11,3% (IC −21,3% a −1,2%), CLV −6,5% contra a
+  Pinnacle (p = 1,0), banca quebrada na 4ª temporada. Pior que o controle "zebra".
+- **Descritivo declarado antes** (`scripts/describe_popular_teams.py`, todos os 7.986 jogos com fechamento da Pinnacle,
+  sem filtro de odd): o popular venceu **66,6%** contra **63,7%** previstos (z = 5,65), em 7 das 8 ligas (só a
+  Bundesliga abaixo). É o **contrário** da hipótese. As casas comuns põem mais margem no lado do **adversário** (média
+  das casas: +8,3% contra +4,4% no popular; BetVictor igual nos dois lados), o desenho do viés favorito–azarão, não o
+  de encurtar o popular.
+- **Não é achado:** o "a favor do popular" foi visto depois, pode ser só o viés favorito–azarão (os populares são quase
+  sempre favoritos) e o controle "favorito" teve CLV −3,8%. Testar exige pré-registro novo em jogos que ainda não
+  aconteceram (o histórico com fechamento da Pinnacle já foi todo usado nesta pergunta).
+- **N de tentativas: 185.**

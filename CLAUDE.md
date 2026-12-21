@@ -1175,3 +1175,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   casa comum e diferença, e marca o que o estudo já anotou. Só descreve preços: sem resultado do estudo (lacrado), fora
   do N e da banca. 726 testes no backend. Rota nova no painel de desenvolvimento só aparece depois de reiniciar o
   `web-dev`.
+- **21/12/2026, Estratégia 7: contra os times populares** (`docs/fase-9-observacao.md`, seção 64; pedido do usuário):
+  apostar no adversário dos clubes de maior torcida (27 clubes em 8 ligas, lista fixada antes; 2016/17–2025/26, odd de
+  sexta). **Reprovada:** 881 apostas, ROI −11,3%, CLV −6,5% contra a Pinnacle, banca quebrada. No descritivo declarado
+  antes, o popular venceu 66,6% contra 63,7% previstos pelo fechamento da Pinnacle (7.986 jogos, z = 5,65): o contrário
+  da hipótese, compatível com o viés favorito–azarão; as casas põem mais margem no adversário. Visto depois, não é
+  achado. **N de tentativas: 185.**
