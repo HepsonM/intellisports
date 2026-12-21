@@ -1651,3 +1651,21 @@ resultado. Registrar soma 10 no N.
 - **Leitura honesta:** o mercado parece subestimar um pouco os clubes de grande torcida quando são muito favoritos, mas
   o efeito não aparece na faixa de odds permitida nem nos jogos recentes, e não dá lucro nas casas comuns. Não gera
   sinal nem aposta. **N de tentativas: 186.**
+
+## 66. Múltipla de valor (21/12/2026, pedido do usuário)
+
+- **Ideia:** a versão do método do usuário ("pequenas múltiplas para somar odd 2") em que as pernas não são escolhidas
+  por frequência, e sim pelo valor contra a casa. A múltipla só multiplica o que cada perna tem: margem (−5% por perna
+  vira −10% na dupla) ou vantagem.
+- **Regra** (`services/multiples.py`, família `value`; registro `multiple_value_v1`, código `8b3d69ab`, 15:00 de
+  Brasília; `scripts/register_value_multiple.py`): perna = entrada do Diário do sistema já congelada (+5 pts, odd
+  1,40–5,00, uma por família por jogo, calibração v2), de jogo que ainda não começou; dupla de jogos diferentes com
+  odd total até 3,00, a de maior chance combinada; cada jogo em uma múltipla só; 1 unidade fixa; liquidação como a
+  casa (meia vitória ou meia derrota no handicap entra pelo fator da perna).
+- **Por que até 3,00:** as pernas do Diário começam em 1,40, então uma dupla nunca fica abaixo de 1,96. Na simulação
+  das duas semanas anteriores (só odds, sem resultado), até 3,00 daria ~1 dupla por dia (odd média ~2,5); até 4,00,
+  ~1,6; até 6,00, ~2,5.
+- **Critério:** 100 múltiplas liquidadas, lucro médio > 0 com teste t unilateral p < 0,05 e acerto acima da chance
+  combinada da casa sem margem; prazo 31/05/2027. Resultado de cada múltipla à mostra.
+- **Não é independente** do Diário nem do estudo do Diário de cartões (mesmas entradas). A revisão semanal não corta
+  nem ajusta esta múltipla enquanto ela corre. **N de tentativas: 187.**

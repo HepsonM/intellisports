@@ -66,9 +66,15 @@ MULTIPLE_FAMILY = {
     "corners": "escanteios",
     "team_scores": "gols",
     "over15": "gols",
+    "value": "cartoes",  # as pernas vêm do Diário (hoje quase todas de cartões; também escanteios)
 }
 # Nome próprio quando a família da múltipla não basta para distinguir (as duas de gols).
-MULTIPLE_LABEL = {"team_scores": "Time marca", "over15": "Gols no jogo", "over25": "Mais de 2,5 gols"}
+MULTIPLE_LABEL = {
+    "team_scores": "Time marca",
+    "over15": "Gols no jogo",
+    "over25": "Mais de 2,5 gols",
+    "value": "Valor do Diário",
+}
 
 # Tipo de entrada: nome na interface e explicação em uma frase de leigo.
 ENTRY_KINDS: dict[str, dict[str, Any]] = {

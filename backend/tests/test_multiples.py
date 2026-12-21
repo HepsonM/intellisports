@@ -114,7 +114,7 @@ def test_likely_but_badly_priced_combination_is_not_value():
 
 
 def test_only_corner_and_frequency_multiples_while_the_goal_model_is_rejected():
-    assert multiples.ACTIVE == ("corners", "team_scores", "over15", "over25")
+    assert multiples.ACTIVE == ("corners", "team_scores", "over15", "over25", "value")
 
 
 def _team_game(db, n, kickoff, home_scored, away_scored, home_odds=(1.30, 3.40), away_odds=(1.45, 2.70)):
@@ -248,3 +248,61 @@ def test_over25_v2_has_its_own_registration_and_no_odds_limit(session_factory, m
         assert multiples._over15_leg_options(db, game, (2.5,)) == []  # com a faixa 1,15–1,40 e 80%, ficaria de fora
         assert multiples.MIN_RATE_OF["over25"] == 0.65
         assert multiples.best_team_combo([*legs, {**legs[0], "match_id": 99}], multiples.TOTAL_ODDS_OF["over25"])
+
+
+def _journal(db, n, kickoff, odd, model, market="cards_ah"):
+    from intellisports.models import PreliveJournalEntry
+
+    home, away = Team(country="England", name=f"VH{n}"), Team(country="England", name=f"VA{n}")
+    db.add_all([home, away])
+    db.flush()
+    m = Match(league="EPL", season="2026/27", kickoff_utc=kickoff, home_team_id=home.id, away_team_id=away.id,
+              status="scheduled", source="football_data_org")  # fmt: skip
+    db.add(m)
+    db.flush()
+    db.add(PreliveJournalEntry(match_id=m.id, market=market, line=-0.5, side="home", selection_label="x", odd=odd,
+                               book="pinnacle", model=model, market_prob=model - 0.06, edge=0.06, kickoff=kickoff,
+                               decided_at=kickoff - timedelta(minutes=70)))  # fmt: skip
+    db.flush()
+    return m
+
+
+def test_value_multiple_uses_frozen_journal_legs_after_registration(session_factory):
+    from intellisports.models import User
+
+    with session_factory() as db:
+        a = _journal(db, 1, NOW + timedelta(minutes=50), odd=1.50, model=0.70)
+        b = _journal(db, 2, NOW + timedelta(minutes=65), odd=1.80, model=0.62)
+        _journal(db, 3, NOW + timedelta(minutes=40), odd=2.20, model=0.55)  # com qualquer outra, passa de 3,00
+        _journal(db, 4, NOW - timedelta(minutes=5), odd=1.45, model=0.72)  # já começou
+        db.commit()
+        assert multiples._combo(db, "value", NOW) is None  # sem registro, nada
+        user = User(email="v@x.com", password_hash="x", adult_confirmed_at=NOW)
+        db.add(user)
+        db.flush()
+        assert multiples.register_value(db, user.id, NOW - timedelta(days=1))
+        assert not multiples.register_value(db, user.id, NOW)
+        assert multiples.freeze(db, NOW) == 1
+        row = db.query(MultipleEntry).filter_by(family="value").one()
+        assert {leg["match_id"] for leg in row.legs} == {a.id, b.id}
+        assert row.odd == pytest.approx(1.50 * 1.80, abs=1e-3)
+        assert multiples.freeze(db, NOW + timedelta(minutes=1)) == 0  # cada jogo em uma múltipla só
+
+
+def test_value_multiple_settles_like_the_house_with_half_results():
+    row = MultipleEntry(family="value", decided_at=NOW, first_kickoff=NOW, legs=[], odd=2.7, model_prob=0.4,
+                        market_prob=0.35)  # fmt: skip
+    half_won = [{"odd": 1.5, "result": "won", "factor": 1.25}, {"odd": 1.8, "result": "won", "factor": 1.8}]
+    assert multiples._settle_by_factor(row, half_won, NOW) == 1
+    assert row.profit == pytest.approx(1.25 * 1.8 - 1)
+    row = MultipleEntry(family="value", decided_at=NOW, first_kickoff=NOW, legs=[], odd=2.7, model_prob=0.4,
+                        market_prob=0.35)  # fmt: skip
+    half_lost = [{"odd": 1.5, "result": "lost", "factor": 0.5}, {"odd": 1.8, "result": None}]
+    assert multiples._settle_by_factor(row, half_lost, NOW) == 0  # meia derrota: espera a outra perna
+    half_lost[1].update(result="won", factor=1.8)
+    assert multiples._settle_by_factor(row, half_lost, NOW) == 1
+    assert row.profit == pytest.approx(0.5 * 1.8 - 1)
+    row = MultipleEntry(family="value", decided_at=NOW, first_kickoff=NOW, legs=[], odd=2.7, model_prob=0.4,
+                        market_prob=0.35)  # fmt: skip
+    assert multiples._settle_by_factor(row, [{"odd": 1.5, "result": "lost", "factor": 0.0}, {"odd": 1.8}], NOW) == 1
+    assert row.profit == -1.0

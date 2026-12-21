@@ -41,6 +41,15 @@ formato da "Time marca", sem modelo, "com a mesma régua" em todas as pernas:
 - múltipla: 2 ou 3 jogos com apito dentro de 1 h, odd total 2,00–3,00; a de maior chance combinada da casa sem margem;
 - 1 unidade fixa, congelada 70 min antes do primeiro apito.
 A análise do mesmo dia (`explore_high_chance_overs_v1`) não achou vantagem: as pernas acertam o que a casa prevê.
+
+Múltipla de valor (pedido do usuário em 21/12/2026; soma 1 no N, registro `multiple_value_v1`): a versão do método
+do usuário ("pequenas múltiplas para somar odd 2") em que as pernas não são escolhidas por frequência, e sim pelo
+valor contra a casa sem margem. A múltipla só multiplica a vantagem ou a margem de cada perna:
+- perna: uma entrada do Diário do sistema (a regra dele em vigor: +5 pts sobre a casa sem margem, odd 1,40–5,00, uma
+  por família por jogo, calibração v2), já congelada (70 min antes do apito), de jogo que ainda não começou;
+- múltipla: 2 pernas de jogos diferentes, odd total até 3,00; entre as possíveis, a de maior chance combinada pela
+  calibração; cada jogo em uma múltipla só; jogos com apito depois do registro;
+- liquidação como a casa: perna de handicap com meia vitória ou meia derrota entra pelo fator (1 + lucro da perna).
 """
 
 import itertools
@@ -51,7 +60,16 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from intellisports.models import LiveSnapshot, Match, MultipleEntry, PrematchOdds, ProtocolRegistration, Team, as_utc
+from intellisports.models import (
+    LiveSnapshot,
+    Match,
+    MultipleEntry,
+    PreliveJournalEntry,
+    PrematchOdds,
+    ProtocolRegistration,
+    Team,
+    as_utc,
+)
 from intellisports.services import calibration, frequencies, grid_lines, lines, prelive_journal
 
 FAMILIES = {
@@ -61,10 +79,11 @@ FAMILIES = {
     "team_scores": "Múltipla time marca",
     "over15": "Múltipla gols no jogo (+0,5 / +1,5)",
     "over25": "Múltipla mais de 2,5 gols",
+    "value": "Múltipla de valor (Diário)",
 }
 # Gols e vitória usam o modelo de gols por time, reprovado no histórico: sem múltiplas novas desde 30/11/2026 (as
 # registradas continuam na avaliação). Volta quando um modelo de gols passar no Avaliador.
-ACTIVE = ("corners", "team_scores", "over15", "over25")
+ACTIVE = ("corners", "team_scores", "over15", "over25", "value")
 TEAM_SCORES_KEY = "multiple_team_scores_v1"
 TEAM_MIN_SCORED = 9  # de 10 jogos no mesmo mando
 TEAM_LEG_ODDS = (1.20, 2.30)
@@ -194,6 +213,39 @@ OVER25_V2_PROTOCOL: dict[str, Any] = {
     ),
     "note": "Substitui o v1 (multiple_over25_v1, odd 1,15–1,40 e total 2,00–3,00), encerrado sem nenhuma múltipla.",
 }
+VALUE_KEY = "multiple_value_v1"  # gitleaks:allow (identificador do protocolo, não é segredo)
+VALUE_MAX_ODD = 3.00
+VALUE_PROTOCOL: dict[str, Any] = {
+    "key": VALUE_KEY,
+    "version": 1,
+    "counts_in_n": True,
+    "name": "Múltipla de valor: duplas com pernas do Diário do sistema",
+    "hypothesis": (
+        "Duplas pequenas (odd total até 3,00) montadas só com pernas que o Diário do sistema marca com valor contra a "
+        "casa sem margem ganham mais do que a chance combinada da casa prevê e dão lucro. A múltipla multiplica a "
+        "vantagem de cada perna, se houver; montada por frequência, só multiplica a margem."
+    ),
+    "rule": (
+        "Perna: entrada do Diário do sistema (a regra dele em vigor: +5 pts sobre a casa sem margem, odd 1,40–5,00, "
+        "uma por família por jogo, calibração v2), já congelada 70 min antes do apito, de jogo que ainda não começou. "
+        f"Múltipla: 2 pernas de jogos diferentes, odd total até {VALUE_MAX_ODD:.2f}".replace(".", ",")
+        + ", a de maior chance combinada pela calibração; cada jogo em uma múltipla só; jogos com apito depois do "
+        "registro. Liquidação como a casa (meia vitória ou meia derrota no handicap entra pelo fator da perna)."
+    ),
+    "stake": "1 unidade fixa por múltipla, sem progressão (regra 5).",
+    "criterion": (
+        f"Com {TEAM_TARGET} múltiplas liquidadas: lucro médio > 0 com teste t unilateral p < 0,05 e acerto acima da "
+        "chance combinada da casa sem margem."
+    ),
+    "stop_rule": f"{TEAM_TARGET} múltiplas liquidadas; sem isso até 31/05/2027, inconclusivo.",
+    "visibility": "Resultado de cada múltipla visível, como as outras múltiplas.",
+    "note": (
+        "Não é independente do Diário nem do estudo do Diário de cartões (journal_cards_v1): as pernas são as mesmas "
+        "entradas. Se a revisão semanal cortar uma família do Diário, ela deixa de dar pernas (a perna é o que o "
+        "Diário anotar). A revisão não corta nem ajusta esta múltipla enquanto ela corre."
+    ),
+    "deadline": TEAM_DEADLINE,
+}
 NO_LIMIT = (1.01, 1000.0)
 LEG_ODDS_OF = {"over15": OVER15_LEG_ODDS, "over25": NO_LIMIT}
 MIN_RATE_OF = {"over15": OVER15_MIN_RATE, "over25": 0.65}  # média dos dois clubes (pedido do usuário)
@@ -251,7 +303,7 @@ def _leg_options(
     return out
 
 
-REGISTRATION_KEY = {"team_scores": TEAM_SCORES_KEY, "over15": OVER15_KEY, "over25": OVER25_V2_KEY}
+REGISTRATION_KEY = {"team_scores": TEAM_SCORES_KEY, "over15": OVER15_KEY, "over25": OVER25_V2_KEY, "value": VALUE_KEY}
 OVER_LINES = {"over15": (0.5, 1.5), "over25": (2.5,)}
 
 
@@ -393,7 +445,56 @@ def best_team_combo(
     return None
 
 
+def value_legs(db: Session, now: datetime, exclude: set[int]) -> list[dict[str, Any]]:
+    """Entradas do Diário do sistema já congeladas, de jogos depois do registro que ainda não começaram."""
+    registered = _registered_at(db, "value")
+    if registered is None:
+        return []
+    rows = db.scalars(
+        select(PreliveJournalEntry).where(
+            PreliveJournalEntry.method == "system",
+            PreliveJournalEntry.kickoff > max(now, registered),
+            PreliveJournalEntry.void.is_(None),
+        )
+    ).all()
+    return sorted(
+        (
+            {
+                "match_id": r.match_id,
+                "kickoff": as_utc(r.kickoff).isoformat(),
+                "market": r.market,
+                "line": r.line,
+                "side": r.side,
+                "selection_label": r.selection_label,
+                "odd": float(r.odd),
+                "model": float(r.model),
+                "market_prob": float(r.market_prob),
+                "book": r.book,
+                "journal_id": r.id,
+            }
+            for r in rows
+            if r.match_id not in exclude
+        ),
+        key=lambda o: (o["kickoff"], o["journal_id"]),
+    )
+
+
+def best_value_combo(options: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """Dupla de jogos diferentes com odd total até 3,00; a de maior chance combinada (calibrada)."""
+    best: tuple[float, int, list[dict[str, Any]]] | None = None
+    for a, b in itertools.combinations(options, 2):
+        if a["match_id"] == b["match_id"] or a["odd"] * b["odd"] > VALUE_MAX_ODD:
+            continue
+        prob = a["model"] * b["model"]
+        tie = -min(a["journal_id"], b["journal_id"])  # empate: as entradas mais antigas do Diário
+        if best is None or (prob, tie) > best[:2]:
+            best = (prob, tie, sorted([a, b], key=lambda o: o["kickoff"]))
+    return best[2] if best is not None else None
+
+
 def _combo(db: Session, family: str, now: datetime) -> list[dict[str, Any]] | None:
+    if family == "value":
+        return best_value_combo(value_legs(db, now, _used(db, family, now)))
     options = legs(db, family, now, _used(db, family, now))
     if family == "team_scores":
         return best_team_combo(options)
@@ -473,14 +574,15 @@ def freeze(db: Session, now: datetime) -> int:
 
     added = 0
     for family in ACTIVE:
-        if strategy_review.is_cut(db, f"multiple:{family}"):
+        studied = family == "value"  # pré-registrada: a revisão não corta nem ajusta enquanto o estudo corre
+        if not studied and strategy_review.is_cut(db, f"multiple:{family}"):
             continue  # cortada pela revisão: acerto abaixo da casa com 100+ múltiplas; volta só pelo usuário
         combo = _combo(db, family, now)
         if combo is None:
             continue
         summary = _summary(combo)
-        if not strategy_review.allows(strategy_review.adjustments(db, f"multiple:{family}"), odd=summary["odd"],
-                                      edge=summary["model_prob"] - summary["market_prob"]):  # fmt: skip
+        adj = {} if studied else strategy_review.adjustments(db, f"multiple:{family}")
+        if not strategy_review.allows(adj, odd=summary["odd"], edge=summary["model_prob"] - summary["market_prob"]):
             continue
         first = datetime.fromisoformat(combo[0]["kickoff"])
         if first > now + FREEZE_BEFORE:
@@ -522,6 +624,7 @@ def _leg_result(db: Session, leg: dict[str, Any], now: datetime) -> str | None:
             if live is not None:
                 count = {"home_goals": live[0], "away_goals": live[1]}.get(leg["market"], live[0] + live[1])
                 if count > float(leg["line"]):
+                    leg["factor"] = float(leg["odd"])
                     return "won"
         return None
     if snap is not None and snap.status in ("AET", "PEN"):
@@ -536,6 +639,7 @@ def _leg_result(db: Session, leg: dict[str, Any], now: datetime) -> str | None:
     profit = calibration.profit(db, match, leg["market"], float(leg["line"] or 0.0), leg["side"], leg["odd"])
     if profit is None:
         return "void" if now > kickoff + GIVE_UP_AFTER else None
+    leg["factor"] = round(1 + profit, 4)  # meia vitória, devolução ou meia derrota no handicap
     return "won" if profit > 0 else "lost"
 
 
@@ -551,6 +655,9 @@ def settle(db: Session, now: datetime) -> int:
                 leg["result"] = result
         row.legs = legs_now
         results = [leg.get("result") for leg in legs_now]
+        if row.family == "value":
+            changed += _settle_by_factor(row, legs_now, now)
+            continue
         if "lost" in results:
             row.profit, row.settled_at = -1.0, now
             changed += 1
@@ -564,6 +671,41 @@ def settle(db: Session, now: datetime) -> int:
             changed += 1
     db.commit()
     return changed
+
+
+def _settle_by_factor(row: MultipleEntry, legs_now: list[dict[str, Any]], now: datetime) -> int:
+    """Como a casa liquida: cada perna multiplica pelo fator (0 perdeu, 0,5 meia derrota, 1 devolvida, odd ganhou)."""
+    if any(leg.get("result") == "lost" and float(leg.get("factor", 0.0)) <= 0 for leg in legs_now):
+        row.profit, row.settled_at = -1.0, now
+        return 1
+    if any(leg.get("result") is None for leg in legs_now):
+        return 0
+    factors = [1.0 if leg.get("result") == "void" else float(leg.get("factor", leg["odd"])) for leg in legs_now]
+    if all(leg.get("result") == "void" for leg in legs_now):
+        row.void, row.settled_at = "todas as pernas anuladas", now
+    else:
+        row.profit, row.settled_at = round(math.prod(factors) - 1, 4), now
+    return 1
+
+
+def register_value(db: Session, user_id: Any, now: datetime) -> bool:
+    """Registra a múltipla de valor (soma 1 no N). False se já registrada."""
+    from intellisports.services.observation import protocol_hash  # tardia: a observação importa muitos serviços
+
+    if _registered_at(db, "value") is not None:
+        return False
+    db.add(
+        ProtocolRegistration(
+            user_id=user_id,
+            key=VALUE_KEY,
+            registered_at=now,
+            protocol=VALUE_PROTOCOL,
+            protocol_hash=protocol_hash(VALUE_PROTOCOL),
+            result={},
+        )  # fmt: skip
+    )
+    db.commit()
+    return True
 
 
 def run(db: Session, now: datetime) -> str:

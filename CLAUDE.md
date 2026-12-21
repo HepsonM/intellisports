@@ -1187,3 +1187,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   65,3% contra 62,8% previstos pela Pinnacle (p = 0,0006), +1,9% na odd de fechamento da Pinnacle. Ressalvas: 2026/27
   sozinho sem sobra (212 jogos); na faixa 1,40–5,00, p = 0,085; o controle tem favoritos mais fracos; não passa numa
   correção pelas 186 tentativas; nas casas comuns a margem come a sobra. Não gera sinal. **N de tentativas: 186.**
+- **21/12/2026, múltipla de valor** (`docs/fase-9-observacao.md`, seção 66; pedido do usuário): registrada às 15:00 de
+  Brasília (`multiple_value_v1`, código `8b3d69ab`). Duplas de jogos diferentes com odd total até 3,00, pernas só do
+  Diário do sistema (entradas já congeladas, de jogos que ainda não começaram), a de maior chance combinada;
+  liquidação como a casa (meio handicap pelo fator). Critério de 100 múltiplas (lucro médio > 0 com p < 0,05 e acerto
+  acima da casa), prazo 31/05/2027. Não é independente do Diário nem do estudo dos cartões. **N de tentativas: 187.**
+  734 testes no backend.
