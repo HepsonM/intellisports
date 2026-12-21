@@ -127,10 +127,16 @@ def freeze(db: Session, now: datetime) -> int:
             Match.status == "scheduled", Match.kickoff_utc > now, Match.kickoff_utc <= now + FREEZE_BEFORE
         )
     ).all()
+    from intellisports.services import cards_journal_protocol as cards_study
     from intellisports.services import strategy_review  # tardia: a revisão lê o diário
 
     added = logged = 0
     table = calibration.corrections(db)
+    # Estudo do Diário de cartões aberto (pré-registro): calibração dos cartões congelada no registro, e a revisão
+    # semanal não corta nem ajusta a família enquanto ele corre.
+    frozen = cards_study.frozen_table(db)
+    if frozen is not None:
+        table = {**table, **frozen}
     families = {f: (strategy_review.is_cut(db, f"journal:{f}"), strategy_review.adjustments(db, f"journal:{f}"))
                 for f in markets.FAMILIES}  # fmt: skip
     for match in soon:
@@ -158,6 +164,8 @@ def freeze(db: Session, now: datetime) -> int:
                 continue
             # Família cortada pela revisão (acerto abaixo da casa com 100+ entradas) ou ajustes aprovados pelo usuário.
             cut, adj = families.get(markets.family_of(key) or "", (False, {}))
+            if frozen is not None and cards_study.is_card_market(key):
+                cut, adj = False, {}
             best = [
                 p
                 for p in best
@@ -332,9 +340,12 @@ def run(db: Session, now: datetime) -> str:
     settled = settle(db, now)
     predictions = calibration.settle(db, now)
     second = user_method.run_v2(db, now)
+    from intellisports.services import cards_journal_protocol
+
+    cards = cards_journal_protocol.run(db, now)
     return (
         f"{frozen} entradas decididas (+{mine} do método do usuário, {second}), {settled} liquidadas; "
-        f"{predictions} previsões liquidadas (calibração)"
+        f"{predictions} previsões liquidadas (calibração); estudo dos cartões: {cards}"
     )
 
 

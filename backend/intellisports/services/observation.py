@@ -651,8 +651,15 @@ def report(db: Session, obs: Observation, now: datetime, final: bool = False) ->
         "slow_book": _slow_book_section(db, obs.user_id, now),
         "player_shots": _player_shots_section(db, obs.user_id, now),
         "user_method": _user_method_section(db, obs.user_id),
+        "cards_journal": _cards_journal_section(db, obs.user_id),
         "alerts": alerts_section(db, obs),
     }
+
+
+def _cards_journal_section(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
+    from intellisports.services import cards_journal_protocol  # tardia: o protocolo usa este módulo
+
+    return cards_journal_protocol.section(db, user_id)
 
 
 def _user_method_section(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
@@ -876,5 +883,12 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
         detail = f"{method.get('games', 0)} jogos decididos" + (f", {pending} aguardando resultado" if pending else "")
         add("user_method", "Seu método (últimos 10 jogos), 400 entradas", int(method.get("collected") or 0),
             int(method.get("target") or 400), "entradas", "linhas", method, detail)  # fmt: skip
+        out[-1]["href"] = "/diario-pre"
+    cards = rep.get("cards_journal") or {}
+    if cards.get("registered"):
+        pending = int(cards.get("pending") or 0)
+        detail = f"{cards.get('games', 0)} jogos decididos" + (f", {pending} aguardando resultado" if pending else "")
+        add("cards_journal", "Diário de cartões contra a casa, 300 entradas", int(cards.get("collected") or 0),
+            int(cards.get("target") or 300), "entradas decididas", "linhas", cards, detail)  # fmt: skip
         out[-1]["href"] = "/diario-pre"
     return out

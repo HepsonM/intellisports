@@ -70,6 +70,13 @@ STUDY_TEXT: dict[str, dict[str, str]] = {
         "why": "O primeiro teste deu lucro em 100 entradas, mas pouco para descartar sorte. Este repete com 400.",
         "judged_by": "Em 400 entradas novas, acertar mais do que a casa previa e ter lucro difícil de ser sorte.",
     },
+    "cards_journal": {
+        "question": "O Diário de cartões acerta mais do que a casa previa?",
+        "why": "Foi a única estratégia que o medidor de consistência mostrou acima da casa (56% contra 47%), mas com "
+        "~18 estratégias medidas uma passar por acaso é esperado. Este repete com entradas novas e a regra congelada.",
+        "judged_by": "Em 300 entradas novas decididas, acertar mais do que a casa previa, além da margem de erro, e "
+        "lucro médio positivo.",
+    },
     "observation": {
         "question": "As apostas no papel e os seus palpites batem o fechamento?",
         "why": "É a observação de 91 dias combinada no início da Fase 9.",
