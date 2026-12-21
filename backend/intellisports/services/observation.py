@@ -652,8 +652,15 @@ def report(db: Session, obs: Observation, now: datetime, final: bool = False) ->
         "player_shots": _player_shots_section(db, obs.user_id, now),
         "user_method": _user_method_section(db, obs.user_id),
         "cards_journal": _cards_journal_section(db, obs.user_id),
+        "popular": _popular_section(db, obs.user_id),
         "alerts": alerts_section(db, obs),
     }
+
+
+def _popular_section(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
+    from intellisports.services import popular_protocol  # tardia: o protocolo usa este módulo
+
+    return popular_protocol.section(db, user_id)
 
 
 def _cards_journal_section(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
@@ -891,4 +898,8 @@ def progress(rep: dict[str, Any]) -> list[dict[str, Any]]:
         add("cards_journal", "Diário de cartões contra a casa, 300 entradas", int(cards.get("collected") or 0),
             int(cards.get("target") or 300), "entradas decididas", "linhas", cards, detail)  # fmt: skip
         out[-1]["href"] = "/diario-pre"
+    popular = rep.get("popular") or {}
+    if popular.get("registered"):
+        add("popular", "A favor dos times populares, contra a Pinnacle", int(popular.get("collected") or 0),
+            int(popular.get("target") or 500), "jogos", "linhas", popular)  # fmt: skip
     return out

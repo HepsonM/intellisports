@@ -77,6 +77,13 @@ STUDY_TEXT: dict[str, dict[str, str]] = {
         "judged_by": "Em 300 entradas novas decididas, acertar mais do que a casa previa, além da margem de erro, e "
         "lucro médio positivo.",
     },
+    "popular": {
+        "question": "Os times de grande torcida vencem mais do que a Pinnacle prevê?",
+        "why": "No histórico de 2016 a 2026 o popular venceu 66,6% contra 63,7% previstos, mas isso foi visto depois "
+        "de um teste que apostava contra eles. Este repete a pergunta em 2012–2016 e 2026/27, nunca olhados.",
+        "judged_by": "Em 500 jogos ou mais, vencer mais do que a Pinnacle previa, além da margem de erro, e lucro "
+        "médio positivo na odd da Pinnacle.",
+    },
     "observation": {
         "question": "As apostas no papel e os seus palpites batem o fechamento?",
         "why": "É a observação de 91 dias combinada no início da Fase 9.",

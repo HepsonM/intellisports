@@ -1626,3 +1626,28 @@ resultado. Registrar soma 10 no N.
   sempre favoritos) e o controle "favorito" teve CLV −3,8%. Testar exige pré-registro novo em jogos que ainda não
   aconteceram (o histórico com fechamento da Pinnacle já foi todo usado nesta pergunta).
 - **N de tentativas: 185.**
+
+## 65. A favor dos times populares, em jogos nunca olhados (21/12/2026, pedido do usuário)
+
+- **Por quê:** no descritivo da Estratégia 7 (seção 64), o popular venceu 66,6% contra 63,7% previstos pela Pinnacle
+  em 2016/17–2025/26, visto depois. O usuário pediu uma resposta pelo histórico, não pelos próximos meses.
+- **Amostra limpa:** 2012/13 a 2015/16 das 8 ligas (32 CSVs do football-data.co.uk com o fechamento da Pinnacle,
+  baixados um a cada 4 s e lidos direto do arquivo, **sem gravar no banco**) e 2026/27 já disputados com fechamento da
+  OddsPapi. Antes do registro, só cabeçalhos e nomes foram conferidos.
+- **Registrado às 14:47 de Brasília** (`popular_favorites_v1`, código `828dfa18`; `services/popular_protocol.py`,
+  `scripts/register_popular_favorites.py`) e rodado uma vez: o popular vence (1X2) na odd de fechamento da Pinnacle,
+  sem filtro de odd; aprovação com 500+ jogos, vitórias acima do previsto (p < 0,05) e lucro médio > 0.
+- **Aprovado:** 3.589 jogos, o popular venceu **65,3%** contra **62,8%** previstos (z = 3,23, p = 0,0006), lucro médio
+  **+1,9%** na odd da Pinnacle. 2012–2016: 65,6% contra 63,0% (3.377 jogos, z = 3,27, +2,5%).
+- **Ressalvas (descritivo declarado antes):**
+  - 2026/27 sozinho: 61,3% contra 60,6% (212 jogos, z = 0,22), ROI −6,3%. Pouca amostra, mas sem sinal recente.
+  - Na faixa do Agente de Risco (odd 1,40–5,00): 55,4% contra 54,0% (2.302 jogos, p = 0,085), +1,3%. A sobra está
+    sobretudo nos favoritos muito fortes (odd < 1,40), que o Agente de Risco não deixa apostar.
+  - Controle (favoritos não populares, 7.500 jogos): 47,5% contra 48,1%, sem sobra. Mas a chance média do controle
+    (48%) é bem menor que a dos populares (63%): o controle não separa por completo popularidade de favorito forte.
+  - Com 186 tentativas, p = 0,0006 não passa numa correção total (0,05 ÷ 186 ≈ 0,0003).
+  - O lucro é na odd de fechamento da Pinnacle (inacessível do Brasil). Nas casas comuns, a margem no lado do popular
+    (~4,4%) é maior que a sobra.
+- **Leitura honesta:** o mercado parece subestimar um pouco os clubes de grande torcida quando são muito favoritos, mas
+  o efeito não aparece na faixa de odds permitida nem nos jogos recentes, e não dá lucro nas casas comuns. Não gera
+  sinal nem aposta. **N de tentativas: 186.**

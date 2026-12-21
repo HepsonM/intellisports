@@ -1181,3 +1181,9 @@ Wizard com barra de progresso, progresso salvo por usuário:
   antes, o popular venceu 66,6% contra 63,7% previstos pelo fechamento da Pinnacle (7.986 jogos, z = 5,65): o contrário
   da hipótese, compatível com o viés favorito–azarão; as casas põem mais margem no adversário. Visto depois, não é
   achado. **N de tentativas: 185.**
+- **21/12/2026, a favor dos times populares** (`docs/fase-9-observacao.md`, seção 65; pedido do usuário): pré-registro
+  às 14:47 de Brasília (`popular_favorites_v1`, código `828dfa18`) em jogos nunca olhados: 2012/13–2015/16 das 8 ligas
+  (CSVs lidos do arquivo, fora do banco) e 2026/27 com fechamento da OddsPapi. **Aprovado no critério:** 3.589 jogos,
+  65,3% contra 62,8% previstos pela Pinnacle (p = 0,0006), +1,9% na odd de fechamento da Pinnacle. Ressalvas: 2026/27
+  sozinho sem sobra (212 jogos); na faixa 1,40–5,00, p = 0,085; o controle tem favoritos mais fracos; não passa numa
+  correção pelas 186 tentativas; nas casas comuns a margem come a sobra. Não gera sinal. **N de tentativas: 186.**
