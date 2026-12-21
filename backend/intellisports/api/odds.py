@@ -1,6 +1,7 @@
 """Fotos de odds atuais (The Odds API) dos jogos dos próximos dias e a coleta por liga."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel
@@ -10,6 +11,7 @@ from sqlalchemy.orm import aliased
 from intellisports.api.deps import DbDep, SettingsDep, UserDep, fail
 from intellisports.models import Match, Team, as_utc
 from intellisports.risk_limits import MAX_ODDS_AGE_MINUTES
+from intellisports.services import slow_book_board
 from intellisports.services import the_odds_api as toa
 from intellisports.services.credentials import MissingCredentialError, load_secret
 from intellisports.services.leagues import LEAGUES
@@ -134,6 +136,12 @@ def upcoming(user: UserDep, db: DbDep, days: int = Query(default=7, ge=1, le=14)
             )
         )
     return UpcomingOdds(credits_remaining=toa.credits_remaining(db), leagues=leagues, matches=matches)
+
+
+@router.get("/slow-book")
+def slow_book(user: UserDep, db: DbDep) -> dict[str, Any]:
+    """Próximos jogos (48 h) em que uma casa comum paga acima do preço justo da Pinnacle (só descreve preços)."""
+    return slow_book_board.board(db, user.id, datetime.now(UTC))
 
 
 @router.post("/refresh")

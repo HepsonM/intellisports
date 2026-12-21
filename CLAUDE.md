@@ -1168,3 +1168,10 @@ Wizard com barra de progresso, progresso salvo por usuário:
   Aprovação em 300 decididas: acertos acima da casa sem margem com p < 0,05 (z) **e** lucro médio > 0; CLV só
   descritivo; prazo 31/05/2027. Não é independente da casa lenta (handicap de cartões contra a Pinnacle).
   **N de tentativas: 184.** 725 testes no backend.
+- **21/12/2026, tela Casa lenta** (`/casa-lenta`, aba de Futebol; `services/slow_book_board.py`,
+  `/api/odds/slow-book`; pedido do usuário): jogos das próximas 48 h em que Bet365, William Hill ou BetVictor pagam
+  acima do preço justo da Pinnacle, pela foto antecipada mais recente (~3 h), em todas as competições. Mesma conta do
+  estudo `slow_book_pinnacle_v1` (+2%, odd 1,40–5,00; "quase lá" de −1% a +2% opcional); mostra odd da Pinnacle, justa,
+  casa comum e diferença, e marca o que o estudo já anotou. Só descreve preços: sem resultado do estudo (lacrado), fora
+  do N e da banca. 726 testes no backend. Rota nova no painel de desenvolvimento só aparece depois de reiniciar o
+  `web-dev`.
