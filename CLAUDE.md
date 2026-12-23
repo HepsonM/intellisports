@@ -1193,3 +1193,4 @@ Wizard com barra de progresso, progresso salvo por usuário:
   liquidação como a casa (meio handicap pelo fator). Critério de 100 múltiplas (lucro médio > 0 com p < 0,05 e acerto
   acima da casa), prazo 31/05/2027. Não é independente do Diário nem do estudo dos cartões. **N de tentativas: 187.**
   734 testes no backend.
+- **22/12/2026, backup fora do notebook** (pedido do usuário): o serviço `backup` copia o dump do dia, 1x por semana, para `OFFSITE_BACKUP_DIR` (no `.env`; aqui, uma pasta do OneDrive, que sincroniza com a nuvem) e guarda 4 cópias (~470 MB). O dump leva senhas em hash e o cofre criptografado; a chave mestra fica só no `.env`. Primeira cópia conferida com `pg_restore --list` (192 tabelas). Sem a variável, não copia nada.

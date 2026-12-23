@@ -40,8 +40,12 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_DB: ${POSTGRES_DB:-intellisports}
+      OFFSITE_BACKUP_DIR: ${OFFSITE_BACKUP_DIR:-}
     volumes:
       - "./backups:/backups"
+      # Cópia fora do notebook (ex.: pasta do OneDrive, que sincroniza com a nuvem), 1x por semana, 4 cópias.
+      # Sem OFFSITE_BACKUP_DIR no .env, não copia nada (o volume cai na própria pasta de backups e fica sem uso).
+      - "${OFFSITE_BACKUP_DIR:-./backups}:/offsite"
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -53,6 +57,18 @@ services:
             mv "$$f.tmp" "$$f" && rm -f /backups/ultimo-erro.txt
             ls -1t /backups/*.dump | tail -n +8 | xargs -r rm --
             echo "backup ok: $$f"
+            if [ -n "$$OFFSITE_BACKUP_DIR" ]; then
+              last=$$(ls -1t /offsite/intellisports-*.dump 2>/dev/null | head -n 1)
+              if [ -z "$$last" ] || [ -n "$$(find "$$last" -mmin +10000)" ]; then
+                o="/offsite/$$(basename "$$f")"
+                if cp "$$f" "$$o.tmp" && mv "$$o.tmp" "$$o"; then
+                  ls -1t /offsite/intellisports-*.dump | tail -n +5 | xargs -r rm --
+                  echo "copia semanal ok: $$o"
+                else
+                  rm -f "$$o.tmp"; echo "copia semanal falhou"
+                fi
+              fi
+            fi
           else
             rm -f "$$f.tmp"; echo "backup falhou (ver backups/ultimo-erro.txt)"
           fi
