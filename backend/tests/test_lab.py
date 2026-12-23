@@ -85,6 +85,7 @@ def add_game(db, n, kickoff, scorer="home"):
 @pytest.fixture
 def world(session_factory, monkeypatch):
     monkeypatch.setattr(lab, "LAB_DATA_START", T0 - timedelta(days=30))
+    monkeypatch.setattr(lab, "NEW_CYCLES_PAUSED_UNTIL", T0 - timedelta(days=1))  # pausa já passou nestes testes
     for key, value in (("min_training_games", 3), ("min_training_entries", 2), ("validation_entries", 3)):
         monkeypatch.setitem(lab.PROTOCOL, key, value)
     with session_factory() as db:
@@ -112,6 +113,29 @@ def test_waits_for_enough_games(world):
         db.commit()
         assert "aguardando dados: 1 de 3" in lab.run(db, T0)
         assert db.query(LabCycle).count() == 0
+
+
+def test_pause_blocks_new_cycles_but_not_the_running_validation(world, monkeypatch):
+    factory, user_id = world
+    with factory() as db:
+        for i in range(3):
+            add_game(db, i, T0 - timedelta(days=3 - i))
+        db.commit()
+        monkeypatch.setattr(lab, "NEW_CYCLES_PAUSED_UNTIL", T0 + timedelta(days=30))
+        before = trial_count(db, user_id)
+        assert "pausa" in lab.run(db, T0)
+        assert db.query(LabCycle).count() == 0 and trial_count(db, user_id) == before  # nada novo no N
+
+        # Um ciclo aberto antes da pausa segue validando e encerra normalmente.
+        monkeypatch.setattr(lab, "NEW_CYCLES_PAUSED_UNTIL", T0 - timedelta(days=1))
+        lab.run(db, T0)
+        monkeypatch.setattr(lab, "NEW_CYCLES_PAUSED_UNTIL", T0 + timedelta(days=30))
+        for i in range(3):
+            add_game(db, 10 + i, T0 + timedelta(days=1 + i))
+        db.commit()
+        assert "encerrado" in lab.run(db, T0 + timedelta(days=5))
+        assert "pausa" in lab.run(db, T0 + timedelta(days=6))  # e o próximo não começa
+        assert db.query(LabCycle).count() == 1
 
 
 def test_full_cycle_trains_on_past_validates_on_new_games_and_counts_in_n(world, monkeypatch):

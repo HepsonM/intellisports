@@ -1669,3 +1669,19 @@ resultado. Registrar soma 10 no N.
   combinada da casa sem margem; prazo 31/05/2027. Resultado de cada múltipla à mostra.
 - **Não é independente** do Diário nem do estudo do Diário de cartões (mesmas entradas). A revisão semanal não corta
   nem ajusta esta múltipla enquanto ela corre. **N de tentativas: 187.**
+
+## 67. Pausa das ideias novas, árbitro e régua do CLV (22/12/2026, decisões do usuário)
+
+- **Pausa até 23/02/2027:** com 187 tentativas no N, nenhuma regra, estratégia ou modelo novo até o relatório da
+  observação, salvo decisão explícita do usuário. Estudos e regras ativas seguem. O laboratório não abre ciclo novo
+  durante a pausa (`lab.NEW_CYCLES_PAUSED_UNTIL`, fora do protocolo para não mudar o hash); o ciclo 1 segue a
+  validação registrada.
+- **Árbitro nos cartões:** perna de cartões decidida sem árbitro anunciado (ex.: Chelsea × Aston Villa, 21/12) fica sem
+  o fator mais forte do modelo. Anotado para a versão 2 do Diário de cartões, depois da regra de parada do estudo; a
+  regra atual não muda.
+- **Régua do CLV (descritivo, 87 entradas do Diário desde 13/12 com as duas fotos):** a odd mudou desde a decisão em
+  14% das entradas na foto de 1 h e em 22% na de ~5 min; CLV médio −0,04% e +0,09%. Pinnacle: mexe em 27% até os 5 min
+  (nas 19 que mexeram, 58% caíram; CLV +0,43%, amostra pequena). **Bet365: não mexeu em nenhuma das 15**, então o CLV
+  dessas entradas não mede nada; só o acerto contra a casa conta. Julgar a foto de 5 min com ~300 entradas da Pinnacle.
+- **Placar do calendário:** atraso de até 1 h (tarefa de hora em hora); nenhum jogo preso nos últimos 10 dias. Sem
+  mudança.

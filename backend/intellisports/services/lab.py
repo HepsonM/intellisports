@@ -65,6 +65,10 @@ PROTOCOL: dict[str, Any] = {
     "approval": "teste t unilateral do lucro por entrada > 0, p < alpha / candidatos",
 }
 LAB_DATA_START = datetime(2026, 11, 25, tzinfo=UTC)  # início das odds ao vivo gravadas
+# Pausa das ideias novas (decisão do usuário em 22/12/2026, com 187 tentativas no N): até o relatório da observação,
+# nenhum ciclo novo começa sozinho (cada ciclo gera variações que somam no N). O ciclo em andamento segue a validação
+# registrada. Fora do PROTOCOL para não mudar o hash dos ciclos.
+NEW_CYCLES_PAUSED_UNTIL = datetime(2027, 2, 23, 3, 0, tzinfo=UTC)  # 23/02/2027, 00:00 de Brasília
 
 
 def protocol_hash(protocol: dict[str, Any]) -> str:
@@ -260,6 +264,9 @@ def run(db: Session, now: datetime) -> str:
     for user in db.scalars(select(User)):
         cycle = active_cycle(db, user.id)
         if cycle is None:
+            if now < NEW_CYCLES_PAUSED_UNTIL:
+                lines.append("pausa de ideias novas até 23/02/2027: nenhum ciclo novo")
+                continue
             created = start_cycle(db, user.id, now)
             if created is None:
                 games = games_with_live_odds(db, now)

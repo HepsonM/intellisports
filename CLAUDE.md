@@ -1194,3 +1194,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
   acima da casa), prazo 31/05/2027. Não é independente do Diário nem do estudo dos cartões. **N de tentativas: 187.**
   734 testes no backend.
 - **22/12/2026, backup fora do notebook** (pedido do usuário): o serviço `backup` copia o dump do dia, 1x por semana, para `OFFSITE_BACKUP_DIR` (no `.env`; aqui, uma pasta do OneDrive, que sincroniza com a nuvem) e guarda 4 cópias (~470 MB). O dump leva senhas em hash e o cofre criptografado; a chave mestra fica só no `.env`. Primeira cópia conferida com `pg_restore --list` (192 tabelas). Sem a variável, não copia nada.
+- **22/12/2026, pausa das ideias novas até 23/02/2027** (decisão do usuário; `docs/fase-9-observacao.md`, seção 67):
+  nenhuma regra, estratégia ou modelo novo até o relatório, salvo decisão explícita do usuário; o laboratório não
+  abre ciclo novo (`lab.NEW_CYCLES_PAUSED_UNTIL`). Árbitro não anunciado nas pernas de cartões: anotado para a versão
+  2 do Diário de cartões. Régua do CLV: a Bet365 não mexeu a odd em nenhuma de 15 entradas (CLV sem sentido nela).
+  **N de tentativas: 187.** 735 testes no backend.
