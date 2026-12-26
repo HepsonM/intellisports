@@ -463,6 +463,12 @@ def refresh_plan(db: Session, api_key: str, now: datetime, fetch: Callable[..., 
     row.plan_name, row.plan_end, row.plan_checked_at = plan, end, now
     if limit:
         row.limit_day = limit
+        # O saldo do dia também vem aqui: sem isso, o saldo gravado antes de uma renovação (ex.: 79 do plano grátis)
+        # travava todas as chamadas na reserva até a cota virar à meia-noite UTC.
+        raw_req = response.body.get("response", {}).get("requests") if isinstance(response.body, dict) else None
+        used = raw_req.get("current") if isinstance(raw_req, dict) else None
+        if isinstance(used, int):
+            row.remaining, row.updated_at = max(limit - used, 0), now
     db.merge(row)
     db.commit()
     days = (end.date() - now.date()).days if end else None

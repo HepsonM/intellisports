@@ -32,3 +32,13 @@ def test_refresh_and_warning_window(session_factory):
         view = api_football.plan_view(db, NOW)
         assert view["days_left"] == 10 and view["paid"] is True and view["warn"] is True
         assert api_football.plan_view(db, datetime(2026, 12, 1, tzinfo=UTC))["warn"] is False  # 24 dias: sem aviso
+
+
+def test_refresh_replaces_stale_quota_after_renewal(session_factory):
+    """Renovou no meio do dia: o saldo de 79 do plano grátis não pode travar as chamadas até a meia-noite UTC."""
+    with session_factory() as db:
+        db.merge(SourceQuota(source=api_football.SOURCE, remaining=79, limit_day=100, updated_at=NOW))
+        db.commit()
+        api_football.refresh_plan(db, "chave", NOW, lambda url, headers=None: HttpResponse(200, BODY, {}))
+        assert api_football.quota_left(db, NOW) == 7500 - 120
+        assert api_football.paid_plan(db, NOW) is True

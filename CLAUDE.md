@@ -1199,3 +1199,4 @@ Wizard com barra de progresso, progresso salvo por usuário:
   abre ciclo novo (`lab.NEW_CYCLES_PAUSED_UNTIL`). Árbitro não anunciado nas pernas de cartões: anotado para a versão
   2 do Diário de cartões. Régua do CLV: a Bet365 não mexeu a odd em nenhuma de 15 entradas (CLV sem sentido nela).
   **N de tentativas: 187.** 735 testes no backend.
+- **25/12/2026, API-Football Pro renovada pelo usuário** (venceu e voltou ao grátis em 25/12; Pro até 25/01/2027, ~R$ 100/mês). O saldo de 79 do plano grátis travava todas as chamadas na reserva até a meia-noite UTC; agora a checagem do plano (`refresh_plan`, `/status` sem cota) grava também o saldo do dia. Agenda, odds antecipadas (75 de 75 jogos) e histórico dos times voltaram às 19:14 de Brasília. 736 testes no backend.
