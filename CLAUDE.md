@@ -1200,3 +1200,12 @@ Wizard com barra de progresso, progresso salvo por usuário:
   2 do Diário de cartões. Régua do CLV: a Bet365 não mexeu a odd em nenhuma de 15 entradas (CLV sem sentido nela).
   **N de tentativas: 187.** 735 testes no backend.
 - **25/12/2026, API-Football Pro renovada pelo usuário** (venceu e voltou ao grátis em 25/12; Pro até 25/01/2027, ~R$ 100/mês). O saldo de 79 do plano grátis travava todas as chamadas na reserva até a meia-noite UTC; agora a checagem do plano (`refresh_plan`, `/status` sem cota) grava também o saldo do dia. Agenda, odds antecipadas (75 de 75 jogos) e histórico dos times voltaram às 19:14 de Brasília. 736 testes no backend.
+- **26/12/2026, aviso pessoal no WhatsApp pela Stevo** (pedido do usuário; `services/whatsapp.py`, migração 0044):
+  cada entrada ao vivo, o Diário do sistema (um resumo por rodada de decisões), as múltiplas e os resultados chegam no
+  WhatsApp do próprio usuário, enviados pelo coletor no momento do registro. **Só para ele** (número dele ou grupo só
+  dele, confirmado pelo usuário; regra 10), com "estudo no papel, não é recomendação" em toda mensagem. Chave, ID da
+  instância e destino no cofre (Conexões > WhatsApp (Stevo)); envio pela API geral da Stevo com `Idempotency-Key`,
+  até 8 mensagens por volta com 3 s entre elas, só entradas dos últimos 30 min e resultado só do que foi avisado.
+  A Stevo conecta pelo QR Code (não oficial): usar instância e chave próprias, nunca as de clientes. Também: as vigias
+  de resultado rodavam dentro da API e não morriam ao expirar (5 cópias travaram o painel às 13:28); agora o aviso
+  é do próprio sistema. 743 testes no backend.

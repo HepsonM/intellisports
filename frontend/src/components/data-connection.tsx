@@ -14,16 +14,33 @@ import { Label } from "@/components/ui/label";
 import { api, formatDateTime } from "@/lib/api";
 import type { Connection, ConnectionTest } from "@/lib/types";
 
-const FIELD_LABELS: Record<string, string> = { api_token: "Token da API", api_key: "Chave da API" };
+const FIELD_LABELS: Record<string, string> = {
+  api_token: "Token da API",
+  api_key: "Chave da API",
+  instance_id: "ID da instância",
+  to: "Destino (seu número com DDI e DDD, ou o id do grupo)",
+};
 const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
 const ANTHROPIC_KEY = /^sk-ant-[A-Za-z0-9_-]{20,250}$/;
+const STEVO_KEY = /^stevo_sk_[A-Za-z0-9_-]{8,200}$/;
+const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const WHATSAPP_TO = /^(\d{10,15}|\d{10,30}(-\d{6,15})?@g\.us)$/;
 
 export function useConnections() {
   return useQuery({ queryKey: ["connections"], queryFn: () => api<Connection[]>("/api/connections") });
 }
 
-function validate(provider: string, value: string): string | null {
+function validate(provider: string, field: string, value: string): string | null {
   if (!value) return "Preencha este campo.";
+  if (provider === "stevo") {
+    if (field === "instance_id") {
+      return UUID.test(value) ? null : "Use o ID (código) da instância na Stevo, não o nome.";
+    }
+    if (field === "to") {
+      return WHATSAPP_TO.test(value) ? null : "Seu número só com dígitos, com DDI e DDD (ex.: 5511999999999).";
+    }
+    return STEVO_KEY.test(value) ? null : "Cole a chave inteira: ela começa com stevo_sk_ e não tem espaços.";
+  }
   if (provider === "anthropic") {
     return ANTHROPIC_KEY.test(value) ? null : "Cole a chave inteira: ela começa com sk-ant- e não tem espaços.";
   }
@@ -112,7 +129,7 @@ export function DataConnection({ provider, onConnected }: { provider: string; on
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = Object.fromEntries(connection!.fields.map((f) => [f, (values[f] ?? "").trim()]));
-    const problem = connection!.fields.map((f) => validate(provider, trimmed[f])).find(Boolean) ?? null;
+    const problem = connection!.fields.map((f) => validate(provider, f, trimmed[f])).find(Boolean) ?? null;
     setFieldError(problem);
     if (!problem) save.mutate(trimmed);
   }

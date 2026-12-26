@@ -51,3 +51,20 @@ def load_secret(db: Session, settings: Settings, provider: str, user_id: uuid.UU
     if not value:
         raise MissingCredentialError(f"Cadastre a chave de {provider} em Configurações > Conexões.")
     return value
+
+
+def load_values(db: Session, settings: Settings, provider: str) -> dict[str, str] | None:
+    """Todos os campos de uma integração com mais de um (ex.: WhatsApp: chave, instância e destino), só do cofre.
+    None se não estiver cadastrada. Quem chama nunca registra os valores em log."""
+    row = db.scalar(
+        select(Credential)
+        .where(Credential.provider == provider, Credential.ciphertext.is_not(None))
+        .order_by(Credential.last_tested_at.desc().nulls_last())
+        .limit(1)
+    )
+    if row is None or not row.ciphertext:
+        return None
+    values: dict[str, str] = CredentialVault(settings.credentials_encryption_key.get_secret_value()).decrypt(
+        row.ciphertext
+    )
+    return values

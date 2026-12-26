@@ -1685,3 +1685,20 @@ resultado. Registrar soma 10 no N.
   dessas entradas não mede nada; só o acerto contra a casa conta. Julgar a foto de 5 min com ~300 entradas da Pinnacle.
 - **Placar do calendário:** atraso de até 1 h (tarefa de hora em hora); nenhum jogo preso nos últimos 10 dias. Sem
   mudança.
+
+## 68. Aviso pessoal no WhatsApp pela Stevo (26/12/2026, pedido do usuário)
+
+- **Para quem:** só o usuário (o número dele ou um grupo em que só ele está; confirmado em 26/12). Publicar sinais
+  continua proibido (regra 10, MP 1.394/2026). Toda mensagem leva "estudo no papel, não é recomendação".
+- **O que vai:** entrada ao vivo (uma mensagem cada: jogo, minuto, placar, regra, mercado e odd) e o resultado; o
+  Diário do sistema num resumo por rodada de decisões; cada múltipla e o resultado. Só entradas registradas nos
+  últimos 30 min; resultado só das entradas avisadas (ligar o aviso não despeja o histórico).
+- **Como:** o coletor (`workers/live.py`) chama `whatsapp.run_safely` depois das fotos ao vivo e depois das tarefas
+  (Diário e múltiplas). `POST https://openapi.stevo.chat/v1/instances/{id}/messages` com `to` e `text`,
+  `Authorization: Bearer stevo_sk_…` e `Idempotency-Key`. A tabela `whatsapp_sent` guarda a chave de cada aviso
+  (nunca o texto). Rede, limite (429) e instância desconectada (409): tenta na volta seguinte. Chave ou destino
+  recusados: anotado, não repete. No máximo 8 mensagens por volta, 3 s entre elas.
+- **Cadastro:** Conexões > WhatsApp (Stevo): chave da conta (`stevo_sk_`, permissões `messages:send` e
+  `instances:read`, só a instância do usuário), ID da instância e destino. O teste consulta a conexão e não envia.
+- **Risco:** a Stevo SM v2 conecta pelo QR Code do WhatsApp Web (não oficial); o número pode ser bloqueado.
+  Usar um número próprio, de preferência secundário, e nunca a instância de um cliente.

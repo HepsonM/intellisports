@@ -1,7 +1,9 @@
 """Catálogo de integrações e teste das conexões.
 
-Só fontes de **dados** entram aqui. Nenhuma integração com casas de apostas ou exchanges: além da regra de banca
-fictícia, a MP 1.394/2026 proíbe as apostas de quota fixa no Brasil (docs/fase-0-fundamentos.md).
+Só fontes de **dados** entram aqui, mais o aviso pessoal no WhatsApp (Stevo, 26/12/2026), que só envia mensagens ao
+próprio usuário. Nenhuma integração com casas de apostas ou exchanges: além da regra de banca fictícia, a MP
+1.394/2026 proíbe as apostas de quota fixa no Brasil (docs/fase-0-fundamentos.md). Nada de publicar sinais (regra 10):
+o destino do WhatsApp é o número do usuário ou um grupo só dele.
 """
 
 import re
@@ -19,6 +21,8 @@ ODDSPAPI = "oddspapi"
 API_FOOTBALL = "api_football"
 SPORTMONKS = "sportmonks"
 ANTHROPIC = "anthropic"
+STEVO = "stevo"
+STEVO_BASE_URL = "https://openapi.stevo.chat/v1"
 DATA_PROVIDERS = frozenset({FOOTBALL_DATA_ORG, THE_ODDS_API, ODDSPAPI, API_FOOTBALL, SPORTMONKS})
 
 # O teste usa o modelo mais barato e poucos tokens: custa uma fração de centavo.
@@ -59,6 +63,10 @@ THE_ODDS_API_LEAGUES = {
 
 _TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 _ANTHROPIC_KEY_PATTERN = re.compile(r"^sk-ant-[A-Za-z0-9_-]{20,250}$")
+_STEVO_KEY_PATTERN = re.compile(r"^stevo_sk_[A-Za-z0-9_-]{8,200}$")
+_UUID_PATTERN = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+# Destino: telefone com DDI e DDD (só dígitos) ou o id de um grupo do WhatsApp.
+_STEVO_TO_PATTERN = re.compile(r"^(\d{10,15}|\d{10,30}(-\d{6,15})?@g\.us)$")
 
 
 @dataclass(frozen=True)
@@ -120,6 +128,16 @@ PROVIDERS: dict[str, Provider] = {
             notice="O teste lista as ligas do seu plano (1 requisição de 3.000 por hora).",
         ),
         Provider(ANTHROPIC, "API do Claude", "Agentes de Notícias e Professor (Fase 6).", ("api_key",), 1),
+        Provider(
+            STEVO,
+            "WhatsApp (Stevo)",
+            "Aviso pessoal no seu WhatsApp: cada entrada ao vivo, do Diário e das múltiplas, e o resultado. Só para "
+            "você (seu número ou um grupo só seu): publicar sinais é proibido (regra 10). Use uma chave só deste "
+            "sistema, com as permissões messages:send e instances:read e só a sua instância.",
+            ("api_key", "instance_id", "to"),
+            1,
+            notice="O teste consulta a conexão da instância; não envia mensagem.",
+        ),
     )
 }
 
@@ -165,6 +183,15 @@ def validate_fields(provider: Provider, values: dict[str, str]) -> None:
     if provider.id == ANTHROPIC:
         if not _ANTHROPIC_KEY_PATTERN.fullmatch(values["api_key"]):
             raise ValueError("Formato inválido: a chave da Anthropic começa com sk-ant- e não tem espaços.")
+    elif provider.id == STEVO:
+        if not _STEVO_KEY_PATTERN.fullmatch(values["api_key"]):
+            raise ValueError("Formato inválido: a chave da Stevo começa com stevo_sk_ e não tem espaços.")
+        if not _UUID_PATTERN.fullmatch(values["instance_id"]):
+            raise ValueError("O ID da instância é o código da instância na Stevo (ex.: 3f2a…-…), não o nome.")
+        if not _STEVO_TO_PATTERN.fullmatch(values["to"]):
+            raise ValueError(
+                "Destino: seu número só com dígitos, com DDI e DDD (ex.: 5511999999999), ou o id do grupo."
+            )
     elif not all(_TOKEN_PATTERN.fullmatch(value) for value in values.values()):
         raise ValueError("Formato inválido: a chave tem só letras, números, hífen ou sublinhado, sem espaços.")
 
@@ -336,6 +363,43 @@ def test_anthropic(api_key: str) -> ConnectionResult:
     return ConnectionResult(ok=True, code="ok", message="Chave validada.", facts=facts)
 
 
+def test_stevo(values: dict[str, str], fetch: Callable[..., HttpResponse] = get_json) -> ConnectionResult:
+    """Estado da conexão da instância (`GET /instances/{id}/connection`): não envia mensagem. O número da instância
+    não sai daqui (só se está conectada)."""
+    url = f"{STEVO_BASE_URL}/instances/{urllib.parse.quote(values['instance_id'])}/connection"
+    try:
+        response = fetch(url, headers={"Authorization": f"Bearer {values['api_key']}"})
+    except HttpNetworkError:
+        return failure("network")
+    if response.status == 404:
+        return ConnectionResult(ok=False, code="unknown", message="A Stevo não achou essa instância para esta chave.")
+    if response.status == 409:
+        return ConnectionResult(
+            ok=False, code="unknown", message="A instância ainda não tem WhatsApp conectado: leia o QR Code na Stevo."
+        )
+    if response.status != 200:
+        return _http_failure(response)
+    data = response.body.get("data") if isinstance(response.body, dict) else None
+    if not isinstance(data, dict):
+        return failure("unexpected_response")
+    connected = bool(data.get("connected")) and data.get("logged_in") is not False
+    facts = {
+        "Instância": str(data.get("name") or "?"),
+        "Motor": "API não oficial (QR Code)" if data.get("engine") == "smv2" else "API Oficial (Meta)",
+        "WhatsApp conectado": "sim" if connected else "não",
+    }
+    if "x-ratelimit-remaining" in response.headers:
+        facts["Requisições restantes neste minuto"] = response.headers["x-ratelimit-remaining"]
+    if not connected:
+        return ConnectionResult(
+            ok=False,
+            code="unknown",
+            message="Chave aceita, mas o WhatsApp da instância está desconectado.",
+            facts=facts,
+        )
+    return ConnectionResult(ok=True, code="ok", message="Instância conectada.", facts=facts)
+
+
 def run_test(provider_id: str, values: dict[str, str]) -> ConnectionResult:
     if provider_id == FOOTBALL_DATA_ORG:
         return test_football_data_org(values["api_token"])
@@ -349,4 +413,6 @@ def run_test(provider_id: str, values: dict[str, str]) -> ConnectionResult:
         return test_sportmonks(values["api_token"])
     if provider_id == ANTHROPIC:
         return test_anthropic(values["api_key"])
+    if provider_id == STEVO:
+        return test_stevo(values)
     raise ValueError("Integração sem teste de conexão.")

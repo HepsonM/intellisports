@@ -12,8 +12,17 @@ TOKEN = "abcdef0123456789abcdef0123456789"  # gitleaks:allow (valor falso de tes
 
 
 def test_catalog_has_only_data_sources_and_claude(client, auth_headers):
+    """Nenhuma casa de apostas ou exchange. O WhatsApp (Stevo) é só o aviso pessoal ao próprio usuário."""
     providers = {item["provider"] for item in client.get("/api/connections", headers=auth_headers).json()}
-    assert providers == {"football_data_org", "the_odds_api", "oddspapi", "api_football", "sportmonks", "anthropic"}
+    assert providers == {
+        "football_data_org",
+        "the_odds_api",
+        "oddspapi",
+        "api_football",
+        "sportmonks",
+        "anthropic",
+        "stevo",
+    }
 
 
 def test_save_never_returns_or_stores_plain_secret(client, auth_headers, session_factory):

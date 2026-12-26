@@ -27,7 +27,16 @@ from sqlalchemy.orm import Session, sessionmaker
 from intellisports.config import get_settings
 from intellisports.logging_config import configure_logging
 from intellisports.models import JobRun, as_utc
-from intellisports.services import automation, collection, health, live, live_feed, observation, sportmonks
+from intellisports.services import (
+    automation,
+    collection,
+    health,
+    live,
+    live_feed,
+    observation,
+    sportmonks,
+    whatsapp,
+)
 
 TICK_SECONDS = 15
 WATCHDOG = timedelta(minutes=20)
@@ -105,9 +114,12 @@ def main() -> None:
                 live_feed.recover_finals(db, settings, now)  # antes das tarefas: a liquidação já usa a foto final
                 taken += live_feed.poll_due(db, settings, now)
                 taken += sportmonks.poll_due(db, settings, now)
+                whatsapp.run_safely(db, settings, now)  # logo depois das fotos: as entradas ao vivo saem na hora
                 placed = automation.run_auto(db, settings, now)
                 automation.check_components(db, now)
                 jobs = collection.run_due(db, settings, now)
+                if jobs:  # Diário e múltiplas são congelados pelas tarefas: avisa sem esperar a próxima volta
+                    whatsapp.run_safely(db, settings, datetime.now(UTC))
             if taken:
                 logger.info("fotos ao vivo gravadas", extra={"n": taken})
             if placed:

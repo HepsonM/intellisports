@@ -44,6 +44,30 @@ def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = D
         raise HttpNetworkError from None
 
 
+def post_json(
+    url: str, body: dict[str, Any], headers: dict[str, str] | None = None, timeout: float = DEFAULT_TIMEOUT_SECONDS
+) -> HttpResponse:
+    """POST com corpo JSON (usado só pelo aviso no WhatsApp). Mesmas garantias do `get_json`: só HTTPS e nada da URL
+    ou dos cabeçalhos nas exceções."""
+    if not url.startswith("https://"):
+        raise ValueError("Somente HTTPS.")
+    request = urllib.request.Request(  # noqa: S310
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        method="POST",
+        headers={"User-Agent": USER_AGENT, "Content-Type": "application/json", **(headers or {})},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (só https, checado acima)
+            raw = _decode(response.read(), response.headers.get("Content-Encoding"))
+            return HttpResponse(response.status, _parse(raw), _lower(dict(response.headers)))
+    except urllib.error.HTTPError as error:
+        raw = _decode(error.read(), error.headers.get("Content-Encoding") if error.headers else None)
+        return HttpResponse(error.code, _parse(raw), _lower(dict(error.headers or {})))
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise HttpNetworkError from None
+
+
 def _decode(raw: bytes, encoding: str | None) -> bytes:
     if encoding and encoding.lower() == "gzip":
         try:
