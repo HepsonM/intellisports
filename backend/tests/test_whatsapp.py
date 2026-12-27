@@ -131,8 +131,8 @@ def test_live_entry_goes_once_then_the_result_edits_it(world, settings):
         # A entrada sai pelo servidor da instância, marcando todos do grupo.
         assert url == f"{SERVER}/send/text" and headers == {"apikey": "tok-123"}
         assert body["number"] == VALUES["to"] and body["mentionAll"] is True
-        assert body["text"].startswith("🟢 *Entrada ao vivo* @all")
-        assert "Bolton 0 × 0 Burnley · 55'" in body["text"] and "@ 2,20" in body["text"]
+        assert body["text"].startswith("🟢 *ENTRADA AO VIVO* @all")
+        assert "Bolton 0 × 0 Burnley" in body["text"] and "⏱️ 55'" in body["text"] and "Odd 2,20" in body["text"]
         assert "não é recomendação" in body["text"]
         entry_id = body["id"]
         assert entry_id.startswith("3EB0") and len(entry_id) == 22
@@ -142,7 +142,7 @@ def test_live_entry_goes_once_then_the_result_edits_it(world, settings):
         url, body, headers = send.calls[1]
         assert url == f"{SERVER}/message/edit" and headers == {"apikey": "tok-123"}
         assert body["messageId"] == entry_id and body["chat"] == VALUES["to"]
-        assert "Entrada ao vivo" in body["message"] and "Ganhou" in body["message"] and "+1,20 u" in body["message"]
+        assert "ENTRADA AO VIVO" in body["message"] and "Ganhou" in body["message"] and "+1,20 u" in body["message"]
         assert body["message"].endswith("não é recomendação._")
         assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None, fetch=instance) == 0
         assert len(send.calls) == 2
@@ -159,7 +159,7 @@ def test_late_result_replies_quoting_the_entry(world, settings):
         assert whatsapp.run(db, settings, later, send=send, sleep=lambda s: None, fetch=instance) == 1
         url, body, _ = send.calls[1]
         assert url == f"{SERVER}/send/text" and body["quoted"] == {"messageId": entry_id, "fromMe": True}
-        assert body["text"].startswith("✅ *Ganhou* +1,20 u") and "Entrada ao vivo" not in body["text"]
+        assert body["text"].startswith("✅ *Ganhou* +1,20 u") and "ENTRADA AO VIVO" not in body["text"]
         assert "@all" in body["text"].split("\n")[0] and body["mentionAll"] is True
         assert db.get(WhatsappSent, f"alert_result:{event.id}").detail == "citada"
 
@@ -206,13 +206,13 @@ def test_journal_entries_go_in_one_summary(world, settings):
     send = Recorder()
     decided = KICKOFF - timedelta(minutes=70)
     with factory() as db:
-        for market, label in (("cards_ah", "Mandante +1"), ("corners_ah", "Visitante 0")):
+        for market, label, side in (("cards_ah", "Mandante +1", "home"), ("corners_ah", "Visitante 0", "away")):
             db.add(
                 PreliveJournalEntry(
                     match_id=match_id,
                     market=market,
                     line=1.0,
-                    side="home",
+                    side=side,
                     selection_label=label,
                     odd=1.8,
                     book="pinnacle",
@@ -224,9 +224,13 @@ def test_journal_entries_go_in_one_summary(world, settings):
                 )
             )
         db.commit()
-        assert whatsapp.run(db, settings, decided + timedelta(seconds=30), send=send, sleep=lambda s: None) == 1
-        text = send.calls[0][1]["text"]
-        assert "2 entradas registradas" in text and "Bolton +1" in text and "Burnley 0" in text
+        assert whatsapp.run(db, settings, decided + timedelta(seconds=30), send=send, sleep=lambda s: None) == 2
+        cards, corners = (c[1]["text"] for c in send.calls)
+        assert "ENTRADA PRÉ-JOGO" in cards and "CARTÕES" in cards and "ESCANTEIOS" in corners
+        # "Mandante +1": empata ou tem mais (1 atrás devolve); "Visitante 0": tem mais (empate devolve).
+        assert "Bolton empata ou tem mais cartões que Burnley" in cards and "Se ficar 1 atrás, devolve." in cards
+        assert "Handicap asiático de cartões · Bolton +1" in cards
+        assert "Burnley tem mais escanteios que Bolton" in corners and "Se empatar, devolve." in corners
         assert db.query(WhatsappSent).filter(WhatsappSent.key.like("journal:%")).count() == 2
 
 
@@ -269,3 +273,22 @@ def test_stevo_test_reports_disconnected_instance():
 
     result = connections.test_stevo(VALUES, fetch)
     assert result.ok is False and result.facts["WhatsApp conectado"] == "não"
+
+
+@pytest.mark.parametrize(
+    ("line", "phrase", "note"),
+    [
+        (0.0, "A tem mais escanteios que B", "Se empatar, devolve."),
+        (-0.5, "A tem mais escanteios que B", None),
+        (0.5, "A empata ou tem mais escanteios que B", None),
+        (-1.0, "A tem 2 ou mais escanteios a mais que B", "Se tiver exatamente 1 a mais, devolve."),
+        (-1.5, "A tem 2 ou mais escanteios a mais que B", None),
+        (1.0, "A empata ou tem mais escanteios que B", "Se ficar 1 atrás, devolve."),
+        (2.0, "A fica no máximo 1 escanteio atrás de B", "Se ficar exatamente 2 atrás, devolve."),
+        (2.5, "A fica no máximo 2 escanteios atrás de B", None),
+    ],
+)
+def test_handicap_phrases(line, phrase, note):
+    from intellisports.services.whatsapp_text import handicap_phrase
+
+    assert handicap_phrase("A", "B", line, "escanteios", "escanteio") == (phrase, note)

@@ -44,7 +44,7 @@ from intellisports.models import (
     WhatsappSent,
     as_utc,
 )
-from intellisports.services import alerts, journal, multiples, prelive_journal
+from intellisports.services import alerts, journal, multiples, prelive_journal, whatsapp_text
 from intellisports.services.connections import STEVO, STEVO_BASE_URL
 from intellisports.services.credentials import load_values
 from intellisports.services.http import HttpNetworkError, HttpResponse, get_json, post_json
@@ -160,7 +160,7 @@ def _alert_entry_text(event: AlertEvent, rule: str, names: tuple[str, str], resu
 
 def _live_entries(db: Session, now: datetime) -> list[Message]:
     rows = db.execute(
-        select(AlertEvent, AlertRule.name)
+        select(AlertEvent, AlertRule)
         .join(AlertRule, AlertRule.id == AlertEvent.rule_id)
         .where(AlertEvent.at >= now - WINDOW)
         .order_by(AlertEvent.id)
@@ -168,14 +168,14 @@ def _live_entries(db: Session, now: datetime) -> list[Message]:
     sent = _sent_keys(db, [f"alert:{event.id}" for event, _ in rows])
     fresh = [(event, rule) for event, rule in rows if f"alert:{event.id}" not in sent]
     names = _names(db, {event.match_id for event, _ in fresh})
-    return [
-        Message(
-            (f"alert:{event.id}",),
-            _alert_entry_text(event, rule, names.get(event.match_id, ("?", "?"))),
-            mention_all=True,
+    messages = []
+    for event, rule in fresh:
+        teams = names.get(event.match_id, ("?", "?"))
+        text = whatsapp_text.live_entry_text(db, event, rule.name, rule.config, teams, None)
+        messages.append(
+            Message((f"alert:{event.id}",), text or _alert_entry_text(event, rule.name, teams), mention_all=True)
         )
-        for event, rule in fresh
-    ]
+    return messages
 
 
 RESULT_ICON = {"ganhou": "✅", "meio ganho": "✅", "perdeu": "❌", "meia perda": "❌", "devolvida": "↩️"}
@@ -190,7 +190,7 @@ def _live_results(db: Session, now: datetime) -> list[Message]:
     if not waiting:
         return []
     rows = db.execute(
-        select(AlertEvent, AlertRule.name, AlertRule.user_id)
+        select(AlertEvent, AlertRule, AlertRule.user_id)
         .join(AlertRule, AlertRule.id == AlertEvent.rule_id)
         .where(AlertEvent.id.in_(waiting))
     ).all()
@@ -219,7 +219,10 @@ def _live_results(db: Session, now: datetime) -> list[Message]:
                 result = f"{icon} *{entry.status.capitalize()}* {_units(entry.profit)}" + (
                     f"\n{entry.decided_text}" if entry.decided_text else ""
                 )
-                edited = _alert_entry_text(event, rule, names.get(event.match_id, ("?", "?")), result)
+                teams = names.get(event.match_id, ("?", "?"))
+                edited = whatsapp_text.live_entry_text(
+                    db, event, rule.name, rule.config, teams, result
+                ) or _alert_entry_text(event, rule.name, teams, result)
                 messages.append(Message(keys, edited, edit=mid, reply_to=mid, reply_text=text))
             else:
                 messages.append(Message(keys, text, reply_to=mid))
@@ -242,17 +245,18 @@ def _journal_entries(db: Session, now: datetime) -> list[Message]:
     if not fresh:
         return []
     names = _names(db, {row.match_id for row in fresh})
-    lines = []
-    for row in fresh:
+    messages = []
+    for row in fresh:  # uma mensagem por entrada (pedido do usuário, 27/12/2026): cada uma fala de um mercado só
         teams = names.get(row.match_id, ("?", "?"))
-        market = prelive_journal.market_name(row.market)
-        lines.append(
-            f"• {_hour(row.kickoff)} {teams[0]} × {teams[1]}\n"
-            f"   {market}: {_sides(row.selection_label, teams)} @ {_num(row.odd)} ({row.book})"
-        )
-    title = "📋 *Diário: entrada registrada*" if len(fresh) == 1 else f"📋 *Diário: {len(fresh)} entradas registradas*"
-    text = f"{title}\n1 unidade cada\n\n" + "\n".join(lines) + f"\n\n{DISCLAIMER}"
-    return [Message(tuple(f"journal:{row.id}" for row in fresh), text)]
+        text = whatsapp_text.prelive_entry_text(db, row, teams, _hour(row.kickoff))
+        if text is None:
+            market = prelive_journal.market_name(row.market)
+            text = (
+                f"📋 *Diário: entrada registrada*\n• {_hour(row.kickoff)} {teams[0]} × {teams[1]}\n"
+                f"   {market}: {_sides(row.selection_label, teams)} @ {_num(row.odd)}\n\n{DISCLAIMER}"
+            )
+        messages.append(Message((f"journal:{row.id}",), text))
+    return messages
 
 
 def _journal_results(db: Session, now: datetime) -> list[Message]:
@@ -271,22 +275,23 @@ def _journal_results(db: Session, now: datetime) -> list[Message]:
     if not fresh:
         return []
     names = _names(db, {row.match_id for row in fresh})
-    lines, total = [], 0.0
-    for row in fresh:
+    origins = _origins(db, [f"journal:{row.id}" for row in fresh])
+    messages = []
+    for row in fresh:  # um resultado por entrada, respondendo em cima da mensagem dela
         teams = names.get(row.match_id, ("?", "?"))
+        profit = row.profit or 0.0
         if row.void:
-            icon, result = "↩️", "devolvida"
+            result = "↩️ *DEVOLVIDA* 0 u"
+        elif profit > 0:
+            result = f"✅ *GANHOU* {_units(profit)}"
+        elif profit < 0:
+            result = f"❌ *PERDEU* {_units(profit)}"
         else:
-            icon = "✅" if (row.profit or 0) > 0 else ("❌" if (row.profit or 0) < 0 else "↩️")
-            result = _units(row.profit)
-        total += row.profit or 0.0
-        lines.append(f"{icon} {teams[0]} × {teams[1]}: {_sides(row.selection_label, teams)} · {result}")
-    head = "📋 *Diário: resultado*" if len(fresh) == 1 else f"📋 *Diário: {len(fresh)} resultados*"
-    text = f"{head}\n\n" + "\n".join(lines) + f"\n\nNesta leva: {_units(total)}\n\n{DISCLAIMER}"
-    # Cita o resumo em que a primeira destas entradas foi avisada (as de uma leva quase sempre vêm do mesmo resumo).
-    origin = _origins(db, [f"journal:{fresh[0].id}"]).get(f"journal:{fresh[0].id}")
-    reply_to = origin.message_id if origin else None
-    return [Message(tuple(f"journal_result:{row.id}" for row in fresh), text, reply_to=reply_to)]
+            result = "↩️ *DEVOLVIDA* 0 u"
+        text = whatsapp_text.prelive_result_text(db, row, teams, result)
+        origin = origins.get(f"journal:{row.id}")
+        messages.append(Message((f"journal_result:{row.id}",), text, reply_to=origin.message_id if origin else None))
+    return messages
 
 
 # --- múltiplas -------------------------------------------------------------------------------------------------------

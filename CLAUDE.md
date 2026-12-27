@@ -1229,3 +1229,11 @@ Wizard com barra de progresso, progresso salvo por usuário:
   mensagem simples, como antes. **A marcação não notifica enquanto a instância for o número do próprio usuário** (o
   WhatsApp não notifica quem enviou): para notificar, instância num segundo número e o número principal no grupo. A
   instância da Stevo vence em 08/01/2027. 745 testes no backend.
+- **27/12/2026, mensagens do WhatsApp redesenhadas** (pedido do usuário; `services/whatsapp_text.py`): Diário com uma
+  mensagem por entrada (múltipla segue numa só). Cada entrada diz o mercado com emoji, a frase em português (handicap
+  vira "tem 2 ou mais a mais", "fica no máximo 1 atrás"; devolução explicada) e o tipo embaixo; "Por quê" com a média
+  dos últimos 10 jogos no mesmo mando, o árbitro (cartões), o esperado pelo modelo e "💡 Por que vale" (odd contra a
+  justa estimada; fica porque, sem ela, a média podia parecer o contrário da entrada). Sem casa nem "modelo × casa".
+  Ao vivo: condições da regra no minuto do disparo (`alerts.progress` com as fotos até ali) e os números desse minuto.
+  Resultado de cada entrada responde em cima dela, com a contagem final. Só descreve: regras, critérios e N não mudam.
+  753 testes no backend.
