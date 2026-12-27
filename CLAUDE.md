@@ -125,7 +125,8 @@ Orçamento inicial do usuário: **R$ 1.000** para começar (21/11/2026). Gastar 
   - Odds atuais e fechamento daqui para frente: The Odds API grátis. O sistema grava cada foto no próprio banco.
   - **Descartadas:**
     - APIs de casas e exchanges (Betfair, Matchbook, Pinnacle), porque exigem conta numa casa de apostas, inviável
-      com a MP 1.394;
+      com a MP 1.394. **Exceção decidida pelo usuário em 27/12/2026:** a API da Stake, com o token da conta dele,
+      só para leitura (ver Status);
     - revendedores que raspam sites.
   - Itens a testar no início da Fase 2:
     - IDs das ligas na OddsPapi;
@@ -1209,3 +1210,14 @@ Wizard com barra de progresso, progresso salvo por usuário:
   A Stevo conecta pelo QR Code (não oficial): usar instância e chave próprias, nunca as de clientes. Também: as vigias
   de resultado rodavam dentro da API e não morriam ao expirar (5 cópias travaram o painel às 13:28); agora o aviso
   é do próprio sistema. 743 testes no backend.
+- **27/12/2026, regra das APIs de casas alterada pelo usuário** ("podemos mudar a regra, pode registrar"): a API da
+  Stake, com o token da conta do próprio usuário, passa a ser permitida **só para leitura** (ver o que a fonte
+  mostra: odds, mercados, feed público). Continuam valendo:
+  - regra 1: nenhuma aposta enviada pelo sistema (o cliente só faz consultas e recusa qualquer operação de escrita);
+  - regra 2: token só no cofre, criptografado e mascarado;
+  - regra 10: nada publicado, nenhum link ou logo.
+
+  Riscos avisados antes da decisão: o token é a chave da conta (aposta e talvez saque); a liminar da Stake foi
+  suspensa pelo TRF3 em out/2026 e nenhuma ação contra a MP tinha liminar em vigor no fim de outubro (verificado em
+  27/12/2026). Conta como decisão explícita sobre a pausa de ideias novas, mas só para a fonte: estratégia que use a
+  Stake continua precisando de pré-registro e soma no N.
