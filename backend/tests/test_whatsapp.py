@@ -25,6 +25,8 @@ VALUES = {"api_key": "stevo_sk_teste1234", "instance_id": "3f2a1b4c-0000-4000-80
 @pytest.fixture
 def world(session_factory, monkeypatch):
     monkeypatch.setattr(whatsapp, "load_values", lambda db, settings, provider: VALUES)
+    # Sem `fetch` nos testes, o servidor da instância "não responde": nada sai para a rede de verdade.
+    monkeypatch.setattr(whatsapp, "get_json", lambda url, headers=None: HttpResponse(403, {}, {}))
     with session_factory() as db:
         user = User(email="w@exemplo.com", password_hash="x", adult_confirmed_at=KICKOFF)
         home, away = Team(country="England", name="Bolton"), Team(country="England", name="Burnley")
@@ -110,24 +112,84 @@ def _alert(db, rule_id, match_id, minute=55):
     return event
 
 
-def test_live_entry_goes_once_then_the_result(world, settings):
+SERVER = "https://sm-teste.stevo.chat"
+
+
+def instance(url, headers=None):
+    assert url.endswith(f"/instances/{VALUES['instance_id']}")
+    return HttpResponse(200, {"data": {"engine": "SM v2", "server_url": SERVER, "token": "tok-123"}}, {})
+
+
+def test_live_entry_goes_once_then_the_result_edits_it(world, settings):
     factory, rule_id, match_id = world
     send = Recorder()
     with factory() as db:
         event = _alert(db, rule_id, match_id)
         now = event.at + timedelta(minutes=1)
-        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None) == 1
+        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None, fetch=instance) == 1
         url, body, headers = send.calls[0]
-        assert url.endswith(f"/instances/{VALUES['instance_id']}/messages")
-        assert body["to"] == VALUES["to"] and headers["Authorization"] == f"Bearer {VALUES['api_key']}"
+        # A entrada sai pelo servidor da instância, marcando todos do grupo.
+        assert url == f"{SERVER}/send/text" and headers == {"apikey": "tok-123"}
+        assert body["number"] == VALUES["to"] and body["mentionAll"] is True
+        assert body["text"].startswith("🟢 *Entrada ao vivo* @all")
         assert "Bolton 0 × 0 Burnley · 55'" in body["text"] and "@ 2,20" in body["text"]
         assert "não é recomendação" in body["text"]
-        assert headers["Idempotency-Key"].startswith("intellisports-")
-        # A mesma entrada não sai de novo; o resultado (gol do Bolton aos 72') sai na volta seguinte.
-        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None) == 1
-        assert "Ganhou" in send.calls[1][1]["text"] and "+1,20 u" in send.calls[1][1]["text"]
-        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None) == 0
+        entry_id = body["id"]
+        assert entry_id.startswith("3EB0") and len(entry_id) == 22
+        assert db.get(WhatsappSent, f"alert:{event.id}").message_id == entry_id
+        # A mesma entrada não sai de novo; o resultado (gol do Bolton aos 72') edita a mensagem dela (até 14 min).
+        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None, fetch=instance) == 1
+        url, body, headers = send.calls[1]
+        assert url == f"{SERVER}/message/edit" and headers == {"apikey": "tok-123"}
+        assert body["messageId"] == entry_id and body["chat"] == VALUES["to"]
+        assert "Entrada ao vivo" in body["message"] and "Ganhou" in body["message"] and "+1,20 u" in body["message"]
+        assert body["message"].endswith("não é recomendação._")
+        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None, fetch=instance) == 0
         assert len(send.calls) == 2
+
+
+def test_late_result_replies_quoting_the_entry(world, settings):
+    factory, rule_id, match_id = world
+    send = Recorder()
+    with factory() as db:
+        event = _alert(db, rule_id, match_id)
+        whatsapp.run(db, settings, event.at + timedelta(minutes=1), send=send, sleep=lambda s: None, fetch=instance)
+        entry_id = send.calls[0][1]["id"]
+        later = event.at + timedelta(minutes=20)  # passou da janela de edição do WhatsApp
+        assert whatsapp.run(db, settings, later, send=send, sleep=lambda s: None, fetch=instance) == 1
+        url, body, _ = send.calls[1]
+        assert url == f"{SERVER}/send/text" and body["quoted"] == {"messageId": entry_id, "fromMe": True}
+        assert body["text"].startswith("✅ *Ganhou* +1,20 u") and "Entrada ao vivo" not in body["text"]
+        assert "@all" in body["text"].split("\n")[0] and body["mentionAll"] is True
+        assert db.get(WhatsappSent, f"alert_result:{event.id}").detail == "citada"
+
+
+def test_refused_edit_falls_back_to_quote_and_no_server_to_plain(world, settings):
+    factory, rule_id, match_id = world
+    with factory() as db:
+        event = _alert(db, rule_id, match_id)
+        now = event.at + timedelta(minutes=1)
+        whatsapp.run(db, settings, now, send=Recorder(), sleep=lambda s: None, fetch=instance)
+
+        class EditRefused(Recorder):
+            def __call__(self, url, body, headers=None):
+                super().__call__(url, body, headers)
+                return HttpResponse(400 if url.endswith("/message/edit") else 200, {}, {})
+
+        send = EditRefused()
+        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None, fetch=instance) == 1
+        assert [c[0].rsplit("/", 2)[-2:] for c in send.calls] == [["message", "edit"], ["send", "text"]]
+        assert send.calls[1][1]["text"].startswith("✅ *Ganhou*")
+
+    with factory() as db:  # sem o servidor da instância: sai como mensagem simples, como antes
+        db.query(WhatsappSent).filter(WhatsappSent.key.like("alert_result:%")).delete()
+        db.commit()
+        plain = Recorder()
+        assert whatsapp.run(db, settings, now, send=plain, sleep=lambda s: None) == 1
+        url, body, headers = plain.calls[0]
+        assert url.endswith(f"/instances/{VALUES['instance_id']}/messages") and body["text"].startswith("✅ *Ganhou*")
+        assert headers["Authorization"] == f"Bearer {VALUES['api_key']}"
+        assert headers["Idempotency-Key"].startswith("intellisports-")
 
 
 def test_old_entries_are_not_sent_nor_their_results(world, settings):

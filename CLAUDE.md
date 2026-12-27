@@ -1221,3 +1221,11 @@ Wizard com barra de progresso, progresso salvo por usuário:
   suspensa pelo TRF3 em out/2026 e nenhuma ação contra a MP tinha liminar em vigor no fim de outubro (verificado em
   27/12/2026). Conta como decisão explícita sobre a pausa de ideias novas, mas só para a fonte: estratégia que use a
   Stake continua precisando de pré-registro e soma no N.
+- **27/12/2026, WhatsApp: resultado junto da entrada e "@all"** (pedidos do usuário; migração 0045): cada envio leva um
+  id escolhido pelo sistema e guardado em `whatsapp_sent.message_id`. O resultado de uma entrada ao vivo **edita** a
+  mensagem dela quando sai em até 14 min (o WhatsApp só edita até 15); depois disso, e no Diário e nas múltiplas, vai
+  como **resposta citando** a entrada. Toda mensagem leva "@all" (marca todos). Edição, citação e marcação usam o
+  servidor da instância (SM v2; endereço e token lidos da API geral a cada volta, nunca gravados); se falhar, sai a
+  mensagem simples, como antes. **A marcação não notifica enquanto a instância for o número do próprio usuário** (o
+  WhatsApp não notifica quem enviou): para notificar, instância num segundo número e o número principal no grupo. A
+  instância da Stevo vence em 08/01/2027. 745 testes no backend.

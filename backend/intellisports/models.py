@@ -1114,7 +1114,8 @@ class MatchEventHistory(Base):
 class WhatsappSent(Base):
     """Mensagens já enviadas ao WhatsApp do usuário (aviso pessoal, 26/12/2026): uma linha por aviso, pela chave do
     que foi avisado (ex.: "alert:308", "alert_result:308", "journal:2026-12-26T14:50"). Garante que nada sai duas vezes,
-    mesmo com o coletor reiniciado. O texto da mensagem não é guardado."""
+    mesmo com o coletor reiniciado. O texto da mensagem não é guardado; o id dela no WhatsApp sim (27/12/2026), para
+    editar a entrada ao vivo com o resultado ou responder citando a entrada."""
 
     __tablename__ = "whatsapp_sent"
 
@@ -1122,3 +1123,4 @@ class WhatsappSent(Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ok: Mapped[bool] = mapped_column(Boolean)
     detail: Mapped[str] = mapped_column(String(80), default="")
+    message_id: Mapped[str | None] = mapped_column(String(64))

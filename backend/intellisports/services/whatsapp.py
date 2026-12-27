@@ -13,6 +13,11 @@ WhatsApp do próprio usuário, na hora em que o sistema registra.
   permanente (chave recusada, destino inválido) é anotado e não repete. Chave e destino nunca vão para o log.
 - **Pouco volume:** no máximo 8 mensagens por volta, com 3 s entre elas (envio não oficial: rajadas aumentam o risco de
   bloqueio do número).
+- **Resultado junto da entrada** (pedido do usuário, 27/12/2026): cada envio leva um id escolhido por nós e guardado.
+  O resultado de uma entrada ao vivo **edita** a mensagem dela quando sai até 14 min depois (o WhatsApp só deixa editar
+  até 15 min); depois disso, e no Diário e nas múltiplas, vai como **resposta citando** a entrada. Editar e citar usam
+  o servidor da instância (SM v2), com o endereço e o token lidos da API geral da Stevo a cada volta que precisa
+  (nunca gravados nem no log). Se isso falhar, o resultado sai como mensagem simples, como antes.
 """
 
 import logging
@@ -20,7 +25,7 @@ import time
 import urllib.parse
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -42,7 +47,7 @@ from intellisports.models import (
 from intellisports.services import alerts, journal, multiples, prelive_journal
 from intellisports.services.connections import STEVO, STEVO_BASE_URL
 from intellisports.services.credentials import load_values
-from intellisports.services.http import HttpNetworkError, HttpResponse, post_json
+from intellisports.services.http import HttpNetworkError, HttpResponse, get_json, post_json
 
 logger = logging.getLogger("intellisports.whatsapp")
 
@@ -54,12 +59,30 @@ DISCLAIMER = "_Estudo no papel, não é recomendação._"
 BR = ZoneInfo("America/Sao_Paulo")
 # Erros que não adianta repetir: a chave, a instância ou o destino estão errados.
 PERMANENT = {400, 401, 403, 404, 422}
+EDIT_WINDOW = timedelta(minutes=14)  # o WhatsApp só aceita editar até 15 min depois do envio
 
 
 @dataclass(frozen=True)
 class Message:
     keys: tuple[str, ...]  # tudo o que esta mensagem avisa (um resumo do Diário avisa várias entradas)
     text: str
+    edit: str | None = None  # id da mensagem a editar: `text` vira o novo texto dela
+    reply_to: str | None = None  # id da mensagem a citar
+    reply_text: str | None = None  # texto da resposta quando a edição não for possível (sem ele, `text`)
+    mention_all: bool = False  # marca todos do grupo (entradas ao vivo, pedido do usuário em 27/12/2026)
+
+
+def message_id(keys: tuple[str, ...]) -> str:
+    """Id da mensagem no formato do WhatsApp Web ("3EB0" + 18 hex), sempre o mesmo para as mesmas chaves: repetir o
+    envio depois de uma falha não cria outra mensagem."""
+    return "3EB0" + uuid.uuid5(uuid.NAMESPACE_URL, "|".join(keys)).hex[:18].upper()
+
+
+def _origins(db: Session, keys: list[str]) -> dict[str, WhatsappSent]:
+    if not keys:
+        return {}
+    rows = db.scalars(select(WhatsappSent).where(WhatsappSent.key.in_(keys), WhatsappSent.ok.is_(True)))
+    return {row.key: row for row in rows}
 
 
 def _num(value: float, places: int = 2) -> str:
@@ -117,7 +140,8 @@ def _ok_keys(db: Session, prefix: str, since: datetime) -> set[str]:
 # --- ao vivo -------------------------------------------------------------------------------------------------------
 
 
-def _alert_entry_text(event: AlertEvent, rule: str, names: tuple[str, str]) -> str:
+def _alert_entry_text(event: AlertEvent, rule: str, names: tuple[str, str], result: str | None = None) -> str:
+    """Texto da entrada ao vivo; com `result`, o mesmo texto com o resultado embaixo (a edição da mensagem)."""
     market = alerts.TARGETS.get(event.market or "", event.market or "mercado")
     detail = market
     if event.line is not None:
@@ -125,11 +149,12 @@ def _alert_entry_text(event: AlertEvent, rule: str, names: tuple[str, str]) -> s
     if event.side in ("home", "away") and event.market in alerts.SIDE_TARGETS:
         detail += f": {names[0] if event.side == 'home' else names[1]}"
     odd = f" @ {_num(event.odd)}" if event.odd else ""
+    outcome = f"\n\n{result}" if result else ""
     return (
-        f"🟢 *Entrada ao vivo*\n"
+        f"🟢 *Entrada ao vivo* @all\n"  # marca todos (só vira menção pelo servidor da instância)
         f"{names[0]} {event.home_goals} × {event.away_goals} {names[1]} · {event.minute}'\n"
         f"{rule}\n"
-        f"{detail}{odd}\n\n{DISCLAIMER}"
+        f"{detail}{odd}{outcome}\n\n{DISCLAIMER}"
     )
 
 
@@ -144,7 +169,11 @@ def _live_entries(db: Session, now: datetime) -> list[Message]:
     fresh = [(event, rule) for event, rule in rows if f"alert:{event.id}" not in sent]
     names = _names(db, {event.match_id for event, _ in fresh})
     return [
-        Message((f"alert:{event.id}",), _alert_entry_text(event, rule, names.get(event.match_id, ("?", "?"))))
+        Message(
+            (f"alert:{event.id}",),
+            _alert_entry_text(event, rule, names.get(event.match_id, ("?", "?"))),
+            mention_all=True,
+        )
         for event, rule in fresh
     ]
 
@@ -161,15 +190,18 @@ def _live_results(db: Session, now: datetime) -> list[Message]:
     if not waiting:
         return []
     rows = db.execute(
-        select(AlertEvent.at, AlertRule.user_id)
+        select(AlertEvent, AlertRule.name, AlertRule.user_id)
         .join(AlertRule, AlertRule.id == AlertEvent.rule_id)
         .where(AlertEvent.id.in_(waiting))
     ).all()
     if not rows:
         return []
-    since = min(as_utc(at) for at, _ in rows) - timedelta(minutes=1)
+    events = {event.id: (event, rule) for event, rule, _ in rows}
+    names = _names(db, {event.match_id for event, _, _ in rows})
+    origins = _origins(db, [f"alert:{event_id}" for event_id in events])
+    since = min(as_utc(event.at) for event, _, _ in rows) - timedelta(minutes=1)
     messages = []
-    for user_id in {uid for _, uid in rows}:
+    for user_id in {uid for _, _, uid in rows}:
         for entry in journal.entries(db, user_id, since=since, limit=500):
             if entry.id not in waiting or entry.status in ("pendente", "sem odd"):
                 continue
@@ -179,7 +211,18 @@ def _live_results(db: Session, now: datetime) -> list[Message]:
                 f"{entry.home} × {entry.away}\n"
                 f"{entry.rule}\n" + (f"{entry.decided_text}\n" if entry.decided_text else "") + f"\n{DISCLAIMER}"
             )
-            messages.append(Message((f"alert_result:{entry.id}",), text))
+            keys = (f"alert_result:{entry.id}",)
+            origin = origins.get(f"alert:{entry.id}")
+            mid = origin.message_id if origin else None
+            if origin is not None and mid and now - as_utc(origin.sent_at) <= EDIT_WINDOW:
+                event, rule = events[entry.id]
+                result = f"{icon} *{entry.status.capitalize()}* {_units(entry.profit)}" + (
+                    f"\n{entry.decided_text}" if entry.decided_text else ""
+                )
+                edited = _alert_entry_text(event, rule, names.get(event.match_id, ("?", "?")), result)
+                messages.append(Message(keys, edited, edit=mid, reply_to=mid, reply_text=text))
+            else:
+                messages.append(Message(keys, text, reply_to=mid))
     return messages
 
 
@@ -240,7 +283,10 @@ def _journal_results(db: Session, now: datetime) -> list[Message]:
         lines.append(f"{icon} {teams[0]} × {teams[1]}: {_sides(row.selection_label, teams)} · {result}")
     head = "📋 *Diário: resultado*" if len(fresh) == 1 else f"📋 *Diário: {len(fresh)} resultados*"
     text = f"{head}\n\n" + "\n".join(lines) + f"\n\nNesta leva: {_units(total)}\n\n{DISCLAIMER}"
-    return [Message(tuple(f"journal_result:{row.id}" for row in fresh), text)]
+    # Cita o resumo em que a primeira destas entradas foi avisada (as de uma leva quase sempre vêm do mesmo resumo).
+    origin = _origins(db, [f"journal:{fresh[0].id}"]).get(f"journal:{fresh[0].id}")
+    reply_to = origin.message_id if origin else None
+    return [Message(tuple(f"journal_result:{row.id}" for row in fresh), text, reply_to=reply_to)]
 
 
 # --- múltiplas -------------------------------------------------------------------------------------------------------
@@ -284,6 +330,7 @@ def _multiples_results(db: Session, now: datetime) -> list[Message]:
         db.scalars(select(MultipleEntry).where(MultipleEntry.id.in_(announced), MultipleEntry.settled_at.is_not(None)))
     )
     done = _sent_keys(db, [f"multiple_result:{row.id}" for row in rows])
+    origins = _origins(db, [f"multiple:{row.id}" for row in rows])
     messages = []
     for row in rows:
         if f"multiple_result:{row.id}" in done:
@@ -296,16 +343,32 @@ def _multiples_results(db: Session, now: datetime) -> list[Message]:
             head = (
                 f"{icon} *{'Ganhou' if (row.profit or 0) > 0 else 'Perdeu'}* {_units(row.profit)} · {family} #{row.id}"
             )
-        messages.append(Message((f"multiple_result:{row.id}",), f"{head}\nOdd {_num(row.odd)}\n\n{DISCLAIMER}"))
+        origin = origins.get(f"multiple:{row.id}")
+        messages.append(
+            Message(
+                (f"multiple_result:{row.id}",),
+                f"{head}\nOdd {_num(row.odd)}\n\n{DISCLAIMER}",
+                reply_to=origin.message_id if origin else None,
+            )
+        )
     return messages
 
 
 # --- envio ------------------------------------------------------------------------------------------------------------
 
 
+def _with_all(text: str | None) -> str | None:
+    """ "@all" no fim da primeira linha: marca todos do grupo (pedido do usuário, 27/12/2026)."""
+    if text is None or "@all" in text.split("\n", 1)[0]:
+        return text
+    head, _, rest = text.partition("\n")
+    return f"{head} @all\n{rest}" if rest else f"{head} @all"
+
+
 def pending(db: Session, now: datetime) -> list[Message]:
-    """O que ainda não foi avisado, na ordem: entradas ao vivo primeiro (o minuto importa), depois os resultados."""
-    return [
+    """O que ainda não foi avisado, na ordem: entradas ao vivo primeiro (o minuto importa), depois os resultados.
+    Toda mensagem marca todos do grupo."""
+    messages = [
         *_live_entries(db, now),
         *_multiples_entries(db, now),
         *_journal_entries(db, now),
@@ -313,28 +376,100 @@ def pending(db: Session, now: datetime) -> list[Message]:
         *_journal_results(db, now),
         *_multiples_results(db, now),
     ]
+    return [
+        replace(m, text=_with_all(m.text) or m.text, reply_text=_with_all(m.reply_text), mention_all=True)
+        for m in messages
+    ]
+
+
+def instance_server(values: dict[str, str], fetch: Callable[..., HttpResponse] | None = None) -> tuple[str, str] | None:
+    """(endereço, token) do servidor da instância (SM v2), pela API geral da Stevo (escopo `instances:read`). É por ele
+    que se edita e se cita uma mensagem. None se não der (rede, escopo, outro motor): o resultado sai sem citar."""
+    url = f"{STEVO_BASE_URL}/instances/{urllib.parse.quote(values['instance_id'])}"
+    try:
+        response = (fetch or get_json)(url, headers={"Authorization": f"Bearer {values['api_key']}"})
+    except HttpNetworkError:
+        return None
+    data = response.body.get("data") if response.status == 200 and isinstance(response.body, dict) else None
+    if not isinstance(data, dict):
+        return None
+    server, token = data.get("server_url"), data.get("token")
+    if not (isinstance(server, str) and server.startswith("https://") and isinstance(token, str) and token):
+        return None
+    return server.rstrip("/"), token
+
+
+def _direct(send: Callable[..., HttpResponse], url: str, body: dict[str, Any], token: str) -> bool | None:
+    """True = aceito; False = recusado; None = rede (o envio pode ter saído)."""
+    try:
+        response = send(url, body, headers={"apikey": token})
+    except HttpNetworkError:
+        return None
+    return response.status in (200, 201)
 
 
 def deliver(
-    values: dict[str, str], message: Message, send: Callable[..., HttpResponse] = post_json
-) -> tuple[bool | None, str]:
-    """(enviado?, detalhe). None = falha passageira (tentar na próxima volta)."""
+    values: dict[str, str],
+    message: Message,
+    send: Callable[..., HttpResponse] = post_json,
+    server: tuple[str, str] | None = None,
+) -> tuple[bool | None, str, str | None]:
+    """(enviado?, detalhe, id da mensagem). None = falha passageira (tentar na próxima volta).
+
+    Com o servidor da instância: edita a entrada (`edit`) e, se não der, responde citando (`reply_to`); se nada disso
+    der, cai no envio simples pela API geral."""
+    mid = message_id(message.keys)
+    if server is not None and message.mention_all and not (message.edit or message.reply_to):
+        body = {"number": values["to"], "text": message.text, "id": mid, "mentionAll": True}
+        ok = _direct(send, f"{server[0]}/send/text", body, server[1])
+        if ok is None:
+            return None, "rede", None
+        if ok:
+            return True, "enviada", mid
+    if server is not None and (message.edit or message.reply_to):
+        base, token = server
+        if message.edit:
+            ok = _direct(
+                send,
+                f"{base}/message/edit",
+                {"chat": values["to"], "messageId": message.edit, "message": message.text},
+                token,
+            )
+            if ok is None:
+                return None, "rede", None
+            if ok:
+                return True, "editada", message.edit
+        quoted = message.reply_to or message.edit
+        text = message.reply_text or message.text
+        body = {
+            "number": values["to"],
+            "text": text,
+            "id": mid,
+            "quoted": {"messageId": quoted, "fromMe": True},
+            "mentionAll": message.mention_all,
+        }
+        ok = _direct(send, f"{base}/send/text", body, token)
+        if ok is None:
+            return None, "rede", None
+        if ok:
+            return True, "citada", mid
+    text = message.reply_text if message.edit and message.reply_text else message.text
     url = f"{STEVO_BASE_URL}/instances/{urllib.parse.quote(values['instance_id'])}/messages"
     idem = "intellisports-" + str(uuid.uuid5(uuid.NAMESPACE_URL, "|".join(message.keys)))
     try:
         response = send(
             url,
-            {"to": values["to"], "text": message.text},
+            {"to": values["to"], "text": text, "id": mid},
             headers={"Authorization": f"Bearer {values['api_key']}", "Idempotency-Key": idem},
         )
     except HttpNetworkError:
-        return None, "rede"
+        return None, "rede", None
     if response.status in (200, 201):
-        return True, "enviada"
+        return True, "enviada", mid
     code = str((response.body or {}).get("error", {}).get("code", "")) if isinstance(response.body, dict) else ""
     if response.status in PERMANENT:
-        return False, f"recusada {response.status} {code}"[:80]
-    return None, f"falha {response.status} {code}"[:80]  # 409 desconectada, 429 limite, 5xx: tenta de novo
+        return False, f"recusada {response.status} {code}"[:80], None
+    return None, f"falha {response.status} {code}"[:80], None  # 409 desconectada, 429 limite, 5xx: tenta de novo
 
 
 def run(
@@ -343,21 +478,24 @@ def run(
     now: datetime,
     send: Callable[..., HttpResponse] = post_json,
     sleep: Callable[[float], None] = time.sleep,
+    fetch: Callable[..., HttpResponse] | None = None,
 ) -> int:
     """Envia o que estiver pendente. Devolve quantas mensagens saíram."""
     values = load_values(db, settings, STEVO)
     if not values or not all(values.get(k) for k in ("api_key", "instance_id", "to")):
         return 0
+    batch = pending(db, now)[:MAX_PER_RUN]
+    server = instance_server(values, fetch) if any(m.edit or m.reply_to or m.mention_all for m in batch) else None
     sent = 0
-    for index, message in enumerate(pending(db, now)[:MAX_PER_RUN]):
+    for index, message in enumerate(batch):
         if index:
             sleep(SPACING_SECONDS)
-        ok, detail = deliver(values, message, send)
+        ok, detail, mid = deliver(values, message, send, server)
         if ok is None:
             logger.warning("aviso no WhatsApp adiado", extra={"detail": detail})
             break
         for key in message.keys:
-            db.merge(WhatsappSent(key=key, sent_at=now, ok=ok, detail=detail))
+            db.merge(WhatsappSent(key=key, sent_at=now, ok=ok, detail=detail, message_id=mid))
         db.commit()
         sent += int(ok)
         if not ok:
