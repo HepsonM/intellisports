@@ -120,6 +120,10 @@ class RuleConfig(BaseModel):
     # Acumulado do jogo até o minuto, do time em foco (o "funil" do usuário, 06/12/2026).
     min_shots_on_total: int = Field(default=0, ge=0, le=40)
     min_possession_total: float = Field(default=0.0, ge=0, le=100)
+    # "Jogo aberto" (27/12/2026): posse do time em foco no jogo no máximo X% e time em foco que não é o favorito das
+    # odds pré-jogo (sem favorito conhecido, não entra).
+    max_possession_total: float | None = Field(default=None, ge=0, le=100)
+    focus_not_favorite: bool = False
     # APPM próprio do time em foco (live_insights.danger por minuto): no jogo e nos últimos 10 minutos.
     min_appm_total: float = Field(default=0.0, ge=0, le=5)
     min_appm_10: float = Field(default=0.0, ge=0, le=5)
@@ -232,6 +236,7 @@ def explain(c: RuleConfig) -> list[str]:
         out.append(focus + ".")
     team = [
         (c.min_possession_total, "posse no jogo {}%+"),
+        (c.max_possession_total or 0, "posse no jogo de até {}%"),
         (c.min_shots_on_total, "{}+ chutes no gol no jogo"),
         (c.min_cg_total, "CG (chutes + escanteios não seguidos) {}+ no jogo"),
         (c.min_appm_total, "APPM próprio {}+ no jogo"),
@@ -250,6 +255,8 @@ def explain(c: RuleConfig) -> list[str]:
         parts.append(f"{c.min_corner_lead_ht}+ escanteios a mais que o adversário no intervalo")
     if c.min_peak_pressure_ht:
         parts.append(f"pico de pressão {_num(c.min_peak_pressure_ht)}+ no 1º tempo")
+    if c.focus_not_favorite:
+        parts.append("não é o favorito pelas odds pré-jogo")
     if c.focus_score == "level_or_behind":
         parts.insert(0, "empatando ou perdendo (nunca ganhando)")
     if c.focus_score == "level_or_behind_1":
@@ -835,6 +842,11 @@ def goal_between(snapshots: list[LiveSnapshot], minute_from: int, minute_to: int
     return max(s.home_goals + s.away_goals for s in inside) > start
 
 
+def needs_favorite(config: RuleConfig) -> bool:
+    """A regra precisa saber o favorito das odds pré-jogo."""
+    return bool(config.scenarios) or config.pressure_side == "favorite" or config.focus_not_favorite
+
+
 def favorite_of(db: Session, match: Match) -> str | None:
     """O favorito pela média das casas no pré-jogo (foto de 1 h antes; sem ela, a antecipada). None se não houver."""
     for source in ("api_football", "api_football_early"):
@@ -930,6 +942,13 @@ def check(
         if int(team.get("shots_on", 0) or 0) < config.min_shots_on_total:
             continue
         if config.min_possession_total > 0 and float(team.get("possession", 0) or 0) < config.min_possession_total:
+            continue
+        if (
+            config.max_possession_total is not None
+            and float(team.get("possession", 0) or 0) > config.max_possession_total
+        ):
+            continue
+        if config.focus_not_favorite and (favorite not in ("home", "away") or favorite == side):
             continue
         if config.min_appm_total > 0 or config.min_appm_10 > 0:
             if not live_insights.has_danger(snapshots):
@@ -1133,6 +1152,15 @@ def progress(
                     float(team.get("possession", 0) or 0) >= config.min_possession_total,
                 )
             )
+        if config.max_possession_total is not None:
+            items.append(
+                (
+                    f"Posse de até {_num(config.max_possession_total)}%",
+                    float(team.get("possession", 0) or 0) <= config.max_possession_total,
+                )
+            )
+        if config.focus_not_favorite:
+            items.append(("Não é o favorito pelas odds pré-jogo", favorite in ("home", "away") and favorite != side))
         if config.min_appm_total > 0 or config.min_appm_10 > 0:
             danger_ok = live_insights.has_danger(snapshots)
             if config.min_appm_total > 0:
@@ -1292,7 +1320,7 @@ def evaluate(
         if is_prelive(rule.config):
             continue  # avaliada antes do apito (services/prelive.py)
         config = RuleConfig.model_validate(rule.config)
-        if (config.scenarios or config.pressure_side == "favorite") and favorite is None:
+        if needs_favorite(config) and favorite is None:
             favorite = favorite_of(db, match) or "unknown"
         result = check(config, snapshots, points, events, favorite=favorite)
         if not result.ok:

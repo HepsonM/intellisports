@@ -277,6 +277,8 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.min_possession_5) parts.push(`e ${c.min_possession_5}%+ de posse nos últimos 5 min`);
   if (c.min_shots_on_total) parts.push(`e ${c.min_shots_on_total}+ chutes no gol no jogo`);
   if (c.min_possession_total) parts.push(`e ${c.min_possession_total}%+ de posse no jogo`);
+  if (c.max_possession_total != null) parts.push(`e no máximo ${c.max_possession_total}% de posse no jogo`);
+  if (c.focus_not_favorite) parts.push("e não é o favorito pelas odds pré-jogo");
   if (c.min_appm_10) parts.push(`e APPM próprio ${c.min_appm_10.toLocaleString("pt-BR")}+ nos últimos 10 min`);
   if (c.min_appm_total) parts.push(`e APPM próprio ${c.min_appm_total.toLocaleString("pt-BR")}+ no jogo`);
   if (c.min_cg_total) parts.push(`e CG ${c.min_cg_total}+ no jogo`);

@@ -813,7 +813,7 @@ def _rules_progress(
     out = []
     for rule in rules:
         config = alerts.RuleConfig.model_validate(rule.config)
-        if (config.scenarios or config.pressure_side == "favorite") and favorite is None:
+        if alerts.needs_favorite(config) and favorite is None:
             favorite = alerts.favorite_of(db, match) or "unknown"
         state = alerts.progress(config, data.snapshots, data.pressure, data.events, favorite=favorite)
         if state is None:

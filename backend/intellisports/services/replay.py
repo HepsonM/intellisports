@@ -152,7 +152,7 @@ def replay_steps(db: Session, config: alerts.RuleConfig, match: Match, steps: li
         return
     result.games += 1
     last_fired: int | None = None
-    needs_favorite = bool(config.scenarios) or config.pressure_side == "favorite"
+    needs_favorite = alerts.needs_favorite(config)
     favorite = (alerts.favorite_of(db, match) or "unknown") if needs_favorite else None
     for step in steps:
         snap = step.snap

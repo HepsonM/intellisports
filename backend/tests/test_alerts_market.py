@@ -5,7 +5,17 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from intellisports.models import AlertEvent, AlertRule, LiveEvent, LiveOdds, LiveSnapshot, Match, Team, User
+from intellisports.models import (
+    AlertEvent,
+    AlertRule,
+    LiveEvent,
+    LiveOdds,
+    LiveSnapshot,
+    Match,
+    PrematchOdds,
+    Team,
+    User,
+)
 from intellisports.services import alerts
 
 KICKOFF = datetime(2026, 11, 25, 20, 0, tzinfo=UTC)
@@ -85,6 +95,44 @@ def test_new_conditions_and_market_recorded_at_trigger(game):
         assert event.side == "home" and event.market == "next_goal_side" and event.odd == 2.0
         assert 0.45 < event.fair < 0.5 and "odd 2.00" in event.message
         assert too_much.id and red.id
+
+
+def test_open_game_conditions_max_possession_and_not_favorite(game):
+    """Jogo aberto (27/12/2026): posse do time em foco no máximo X% e time em foco que não é o favorito."""
+    factory, user_id, match_id = game
+    with factory() as db:
+        match = db.get(Match, match_id)
+        base = {"pressure_side": "either", "pressure_min": 30}
+        too_much_ball = rule(db, user_id, **base, max_possession_total=60)  # o mandante tem 62%
+        ok_ball = rule(db, user_id, **base, max_possession_total=65)
+        underdog = rule(db, user_id, **base, focus_not_favorite=True)
+        fired = {e.rule_id for e in alerts.evaluate(db, user_id, match, KICKOFF + timedelta(minutes=70))}
+        assert ok_ball.id in fired and too_much_ball.id not in fired
+        assert underdog.id not in fired  # sem odds pré-jogo não há favorito conhecido: não entra
+        config = alerts.RuleConfig.model_validate(underdog.config)
+        assert alerts.needs_favorite(config)
+        snaps = list(db.query(LiveSnapshot).filter_by(match_id=match_id).order_by(LiveSnapshot.captured_at))
+        from intellisports.services import pressure
+
+        points = pressure.series(pressure.snapshot_points(snaps))
+        assert not alerts.check(config, snaps, points, [], None, "home").ok  # o mandante pressiona e é o favorito
+        assert alerts.check(config, snaps, points, [], None, "away").ok
+        progress = alerts.progress(config, snaps, points, [], None, "home")
+        assert progress is not None and ("Não é o favorito pelas odds pré-jogo", False) in progress.items
+        db.add(
+            PrematchOdds(
+                match_id=match_id,
+                source="api_football",
+                captured_at=KICKOFF - timedelta(hours=1),
+                books=5,
+                prices={"market_avg": {"1x2": {"home": 3.5, "draw": 3.4, "away": 2.1}}},
+            )
+        )
+        db.commit()
+        assert alerts.favorite_of(db, match) == "away"
+        text = " ".join(alerts.explain(alerts.RuleConfig.model_validate(ok_ball.config)))
+        assert "posse no jogo de até 65%" in text
+        assert "não é o favorito pelas odds pré-jogo" in " ".join(alerts.explain(config))
 
 
 def test_settle_next_goal_and_over_line(game):

@@ -724,6 +724,8 @@ export type AlertRuleConfig = {
   scenarios?: ("level" | "favorite_behind_by_1" | "leader_down_by_1")[];
   min_shots_on_total?: number;
   min_possession_total?: number;
+  max_possession_total?: number | null;
+  focus_not_favorite?: boolean;
   min_appm_total?: number;
   min_appm_10?: number;
   min_cg_total?: number;

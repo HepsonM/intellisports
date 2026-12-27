@@ -96,6 +96,8 @@ export function RuleVisual({ c }: { c: AlertRuleConfig }) {
   if (c.min_shots_5) rows.push(["👟", `${c.min_shots_5}+ chute do time em foco nos últimos 5 min`]);
   if (c.min_corners_10) rows.push(["🚩", `${c.min_corners_10}+ escanteios nos últimos 10 min`]);
   if (c.min_possession_total) rows.push(["⚽", `Posse de ${c.min_possession_total}%+ no jogo`]);
+  if (c.max_possession_total != null) rows.push(["↔️", `Posse de até ${c.max_possession_total}% no jogo`]);
+  if (c.focus_not_favorite) rows.push(["🐶", "Time em foco não é o favorito pelas odds pré-jogo"]);
   if (c.min_shots_on_total) rows.push(["🎯", `${c.min_shots_on_total}+ chutes no gol no jogo`]);
   if (c.min_cg_total) rows.push(["📈", `CG ${c.min_cg_total}+ (chutes + escanteios no jogo)`]);
   if (c.min_appm_total) rows.push(["📊", `APPM ${num(c.min_appm_total)}+ no jogo`]);

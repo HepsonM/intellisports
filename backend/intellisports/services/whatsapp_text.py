@@ -343,7 +343,7 @@ def live_context(db: Session, event: AlertEvent, rule_config: dict[str, Any]) ->
     reasons: list[str] = []
     try:
         config = alerts.RuleConfig.model_validate(rule_config)
-        favorite = alerts.favorite_of(db, match) if (config.scenarios or config.pressure_side == "favorite") else None
+        favorite = alerts.favorite_of(db, match) if alerts.needs_favorite(config) else None
         state = alerts.progress(config, snapshots, points, events, favorite=favorite or "unknown")
         if state is not None:
             reasons = [f"{'✅' if ok else '▫️'} {text}" for text, ok in state.items]
