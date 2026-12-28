@@ -158,6 +158,29 @@ def test_focus_behind_only_when_losing(game):
         db.rollback()
 
 
+def test_focus_ahead_only_when_winning(game):
+    """Quem pressiona ganhando (28/12/2026): `focus_score: ahead` só deixa entrar o time que está ganhando, por
+    qualquer diferença; empatando ou perdendo, não."""
+    from intellisports.services import pressure
+
+    factory, _user_id, match_id = game
+    with factory() as db:
+        snaps = list(db.query(LiveSnapshot).filter_by(match_id=match_id).order_by(LiveSnapshot.captured_at))
+        points = pressure.series(pressure.snapshot_points(snaps))
+        config = alerts.RuleConfig.model_validate(
+            {"pressure_side": "favorite", "pressure_min": 0, "focus_score": "ahead", "minute_from": 1, "minute_to": 95}
+        )
+        last = snaps[-1]
+        for home, away, home_ok in [(1, 0, True), (0, 1, False), (1, 1, False), (3, 0, True)]:
+            last.home_goals, last.away_goals = home, away
+            assert alerts.check(config, snaps, points, [], None, "home").ok is home_ok
+            assert alerts.check(config, snaps, points, [], None, "away").ok is (away > home)
+            progress = alerts.progress(config, snaps, points, [], None, "home")
+            assert progress is not None and ("Ganhando", home_ok) in progress.items
+        assert "ganhando (por qualquer diferença)" in " ".join(alerts.explain(config))
+        db.rollback()
+
+
 def test_settle_next_goal_and_over_line(game):
     factory, user_id, match_id = game
     with factory() as db:

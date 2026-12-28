@@ -287,6 +287,7 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.focus_score === "level_or_behind_1") parts.push("e time em foco empatando ou perdendo por 1");
   if (c.focus_score === "level_or_behind") parts.push("e time em foco empatando ou perdendo");
   if (c.focus_score === "behind") parts.push("e time em foco perdendo");
+  if (c.focus_score === "ahead") parts.push("e time em foco ganhando");
   if (c.min_peak_pressure_ht) parts.push(`e pico de pressão ${c.min_peak_pressure_ht}+ no 1º tempo`);
   if (c.min_corner_lead_ht) parts.push(`e ${c.min_corner_lead_ht}+ escanteios a mais que o adversário no intervalo`);
   if (c.recent_shots_on_or || c.recent_appm_or)

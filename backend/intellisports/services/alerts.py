@@ -135,7 +135,8 @@ class RuleConfig(BaseModel):
     # recente com "ou": N+ chutes no gol OU APPM próprio X+ nos últimos 10 min (basta um dos dois).
     # level_or_behind (19/12/2026): empatando ou perdendo por qualquer diferença.
     # behind (28/12/2026): perdendo por qualquer diferença (favorito perdendo no fim, escanteios).
-    focus_score: Literal["level_or_behind_1", "level_or_behind", "behind"] | None = None
+    # ahead (28/12/2026): ganhando por qualquer diferença (quem pressiona já ganhando no fim, gols).
+    focus_score: Literal["level_or_behind_1", "level_or_behind", "behind", "ahead"] | None = None
     recent_shots_on_or: int = Field(default=0, ge=0, le=20)
     recent_appm_or: float = Field(default=0.0, ge=0, le=5)
     # Escanteios do time em foco nos últimos 5 minutos (regras de escanteio do Hack v2, pedido do usuário, 19/12/2026).
@@ -264,6 +265,8 @@ def explain(c: RuleConfig) -> list[str]:
         parts.insert(0, "empatando ou perdendo por 1 (nunca ganhando nem perdendo por 2+)")
     if c.focus_score == "behind":
         parts.insert(0, "perdendo (por qualquer diferença)")
+    if c.focus_score == "ahead":
+        parts.insert(0, "ganhando (por qualquer diferença)")
     recent = []
     if c.recent_shots_on_or:
         recent.append(f"{c.recent_shots_on_or}+ chutes no gol")
@@ -1013,6 +1016,10 @@ def check(
             mine, theirs = (hg, ag) if side == "home" else (ag, hg)
             if mine >= theirs:
                 continue
+        if config.focus_score == "ahead":
+            mine, theirs = (hg, ag) if side == "home" else (ag, hg)
+            if mine <= theirs:
+                continue
         if config.recent_shots_on_or or config.recent_appm_or:
             shots_ok = bool(config.recent_shots_on_or) and (
                 _window_sum(snapshots, side, "shots_on", minute) >= config.recent_shots_on_or
@@ -1239,6 +1246,8 @@ def progress(
             items.append(("Empatando ou perdendo", mine <= theirs))
         if config.focus_score == "behind":
             items.append(("Perdendo", mine < theirs))
+        if config.focus_score == "ahead":
+            items.append(("Ganhando", mine > theirs))
         if config.recent_shots_on_or or config.recent_appm_or:
             shots_ok = bool(config.recent_shots_on_or) and (
                 _window_sum(snapshots, side, "shots_on", minute) >= config.recent_shots_on_or
