@@ -729,7 +729,7 @@ export type AlertRuleConfig = {
   min_appm_total?: number;
   min_appm_10?: number;
   min_cg_total?: number;
-  focus_score?: "level_or_behind_1" | "level_or_behind" | null;
+  focus_score?: "level_or_behind_1" | "level_or_behind" | "behind" | null;
   recent_shots_on_or?: number;
   recent_appm_or?: number;
   min_corners_5?: number;

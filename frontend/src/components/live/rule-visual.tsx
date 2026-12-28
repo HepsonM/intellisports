@@ -72,6 +72,7 @@ export function RuleVisual({ c }: { c: AlertRuleConfig }) {
   if (c.focus_score === "level_or_behind_1")
     rows.push(["⚖️", "Time em foco empatando ou perdendo por 1 (nunca 2 gols de diferença; total de gols livre)"]);
   if (c.focus_score === "level_or_behind") rows.push(["⚖️", "Time em foco empatando ou perdendo (nunca ganhando)"]);
+  if (c.focus_score === "behind") rows.push(["⚖️", "Time em foco perdendo (por qualquer diferença)"]);
   if (c.pressure_side === "favorite") rows.push(["⭐", "Time em foco: o favorito pelas odds pré-jogo"]);
   if (c.min_peak_pressure_ht) rows.push(["🔥", `Pico de pressão ${num(c.min_peak_pressure_ht)}+ no 1º tempo`]);
   if (c.max_line_ahead)
