@@ -659,6 +659,29 @@ def test_coach_card_is_not_counted(game):
         assert alerts.settle(db, alert) == pytest.approx(-1.0)  # 1 cartão de jogador: não passou de 1,5
 
 
+def test_cards_dropped_by_incomplete_roster_come_back_from_team_stats():
+    """Elenco incompleto na fonte (Plymouth × Mansfield, 19/12/2026): o cartão do jogador fora do elenco gravado volta
+    até completar a estatística do time na foto final; o do técnico continua fora (a estatística não conta). O segundo
+    amarelo volta com o vermelho (a estatística só conta o vermelho; a casa soma 1 + 2)."""
+    from intellisports.models import LiveEvent
+
+    def card(i: int, side: str, who: str, detail: str = "Yellow Card") -> LiveEvent:
+        return LiveEvent(id=i, minute=10 * i, extra=0, side=side, type="Card", detail=detail, player=who)
+
+    kept = [card(1, "home", "Antonio Galeano")]
+    missing = card(2, "home", "Jared Rendle")  # jogador fora do elenco gravado
+    coach = card(3, "home", "Thiago Carpini Barbosa")
+    first, red = card(4, "away", "Baily Cargill"), card(5, "away", "Baily Cargill", "Red Card")
+    events = [*kept, missing, coach, first, red]
+    stats = {"home": {"yellow": 2, "red": 0}, "away": {"yellow": 0, "red": 1}}
+    out = alerts.restore_by_team_stats(events, kept, stats)
+    assert [e.id for e in out] == [1, 2, 4, 5]
+    assert alerts.card_points([e for e in out if e.side == "home"]) == 2
+    assert alerts.card_points([e for e in out if e.side == "away"]) == 3
+    # Estatística igual ao que sobrou: nada volta (o técnico segue fora).
+    assert alerts.restore_by_team_stats(events, kept, {"home": {"yellow": 1}, "away": {"yellow": 0, "red": 0}}) == kept
+
+
 @pytest.mark.parametrize(("away", "expected"), [({"yellow": 0, "red": 0}, (0, 0)), ({"yellow": 1}, None)])
 def test_cards_without_events_count_zero_only_when_final_shows_none(game, away, expected):
     """Jogo de copa sem nenhum cartão (sem eventos e sem CSV): a foto final com 0 cartões liquida como 0 × 0 (antes,

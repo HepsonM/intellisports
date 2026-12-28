@@ -742,7 +742,43 @@ def _card_events(db: Session, match_id: int) -> list[LiveEvent]:
     words = {w for n in names for w in _name_words(n)}
     if not words:
         return events
-    return [e for e in events if _name_words(e.player) & words]
+    kept = [e for e in events if _name_words(e.player) & words]
+    final = last[0] if last and last[0].status == "FT" else None
+    if final is None or len(kept) == len(events):
+        return kept
+    return restore_by_team_stats(events, kept, final.stats or {})
+
+
+def restore_by_team_stats(events: list[LiveEvent], kept: list[LiveEvent], stats: dict[str, Any]) -> list[LiveEvent]:
+    """Devolve cartões que o filtro de técnico/banco tirou quando a estatística do time na foto final mostra mais
+    cartões do que sobraram. Nas ligas menores a fonte manda o elenco incompleto (Plymouth × Mansfield, 19/12/2026:
+    31 nomes, sem os três jogadores que levaram amarelo), e o cartão de jogador sumia. A estatística não conta o
+    técnico nem o primeiro amarelo de quem sai por dois amarelos (auditoria de 27/12/2026, 519 jogos)."""
+    kept_ids = {e.id for e in kept}
+    out = list(kept)
+    for side in ("home", "away"):
+        team = stats.get(side) or {}
+        if "yellow" not in team and "red" not in team:
+            continue
+        want_yellow, want_red = int(float(team.get("yellow", 0) or 0)), int(float(team.get("red", 0) or 0))
+        mine = [e for e in kept if e.side == side]
+        reds = [e for e in mine if _card_value(e) == CARD_POINTS["red"]]
+        dropped = [e for e in events if e.side == side and e.id not in kept_ids]
+        for e in dropped:
+            if _card_value(e) == CARD_POINTS["red"] and len(reds) < want_red:
+                out.append(e)
+                reds.append(e)
+        sent_off = {e.player for e in reds}
+        yellows = [e for e in mine if _card_value(e) == CARD_POINTS["yellow"] and e.player not in sent_off]
+        for e in dropped:
+            if _card_value(e) != CARD_POINTS["yellow"]:
+                continue
+            if e.player in sent_off:  # primeiro amarelo de quem foi expulso: a estatística não conta, a casa conta
+                out.append(e)
+            elif len(yellows) < want_yellow:
+                out.append(e)
+                yellows.append(e)
+    return sorted(out, key=lambda e: (e.minute, e.extra, e.id))
 
 
 _LETTERS = str.maketrans(
