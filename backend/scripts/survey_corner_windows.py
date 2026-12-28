@@ -46,6 +46,10 @@ def last_k(prefix: list[Any], side: str, key: str, minutes: int) -> float:
     return stat(last, side, key) - (stat(before[-1], side, key) if before else 0.0)
 
 
+def pct(value: float | None) -> str:
+    return "-" if value is None else f"{value:.0%}"
+
+
 def bucket(value: float, cuts: list[float], labels: list[str]) -> str:
     for cut, label in zip(cuts, labels, strict=False):
         if value < cut:
@@ -191,10 +195,9 @@ def main() -> None:
                 rate = sum(r["n"] >= 1 for r in rs) / m
                 e = sum(r["n"] >= 1 for r in early) / len(early) if early else None
                 lt = sum(r["n"] >= 1 for r in late) / len(late) if late else None
-                fmt = lambda x: "-" if x is None else f"{x:.0%}"  # noqa: E731
                 print(
                     f"    {value:28} n {m:3} | saiu {rate:.0%} | 2+ {sum(r['n'] >= 2 for r in rs) / m:.0%} | "
-                    f"média {sum(r['n'] for r in rs) / m:.2f} | até 11/12 {fmt(e)} ({len(early)}) · depois {fmt(lt)} "
+                    f"média {sum(r['n'] for r in rs) / m:.2f} | até 11/12 {pct(e)} ({len(early)}) · depois {pct(lt)} "
                     f"({len(late)})"
                 )
                 section["idx"][key][value] = {"n": m, "any": rate, "early": e, "late": lt}
