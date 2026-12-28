@@ -44,7 +44,7 @@ from intellisports.models import (
     WhatsappSent,
     as_utc,
 )
-from intellisports.services import alerts, journal, multiples, prelive_journal, whatsapp_text
+from intellisports.services import alerts, host_status, journal, multiples, prelive_journal, whatsapp_text
 from intellisports.services.connections import STEVO, STEVO_BASE_URL
 from intellisports.services.credentials import load_values
 from intellisports.services.http import HttpNetworkError, HttpResponse, get_json, post_json
@@ -370,10 +370,38 @@ def _with_all(text: str | None) -> str | None:
     return f"{head} @all\n{rest}" if rest else f"{head} @all"
 
 
+def _host_messages(db: Session, now: datetime) -> list[Message]:
+    """Tomada, bateria e internet do notebook (`host_status`), uma mensagem por mudança."""
+    events = host_status.recent_events(host_status.read(), now)
+    sent = _sent_keys(db, [host_status.key_of(e) for e in events])
+    out = []
+    for event in events:
+        key = host_status.key_of(event)
+        if key in sent:
+            continue
+        games = None
+        start, end = host_status.when(event.get("from")), host_status.when(event.get("to"))
+        if event.get("kind") == "offline" and start and end:
+            games = len(
+                db.scalars(
+                    select(Match.id).where(
+                        Match.api_football_id.is_not(None),
+                        Match.kickoff_utc >= start - timedelta(hours=2),
+                        Match.kickoff_utc <= end,
+                    )
+                ).all()
+            )
+        text = host_status.text_of(event, games)
+        if text:
+            out.append(Message(keys=(key,), text=text))
+    return out
+
+
 def pending(db: Session, now: datetime) -> list[Message]:
     """O que ainda não foi avisado, na ordem: entradas ao vivo primeiro (o minuto importa), depois os resultados.
     Toda mensagem marca todos do grupo."""
     messages = [
+        *_host_messages(db, now),
         *_live_entries(db, now),
         *_multiples_entries(db, now),
         *_journal_entries(db, now),

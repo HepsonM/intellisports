@@ -15,7 +15,7 @@ from intellisports.models import (
     User,
     WhatsappSent,
 )
-from intellisports.services import connections, whatsapp
+from intellisports.services import connections, host_status, whatsapp
 from intellisports.services.http import HttpNetworkError, HttpResponse
 
 KICKOFF = datetime(2026, 12, 26, 15, 0, tzinfo=UTC)
@@ -23,8 +23,9 @@ VALUES = {"api_key": "stevo_sk_teste1234", "instance_id": "3f2a1b4c-0000-4000-80
 
 
 @pytest.fixture
-def world(session_factory, monkeypatch):
+def world(session_factory, monkeypatch, tmp_path):
     monkeypatch.setattr(whatsapp, "load_values", lambda db, settings, provider: VALUES)
+    monkeypatch.setattr(host_status, "STATUS_FILE", tmp_path / "host_status.json")  # nunca o arquivo do notebook
     # Sem `fetch` nos testes, o servidor da instância "não responde": nada sai para a rede de verdade.
     monkeypatch.setattr(whatsapp, "get_json", lambda url, headers=None: HttpResponse(403, {}, {}))
     with session_factory() as db:
@@ -292,3 +293,32 @@ def test_handicap_phrases(line, phrase, note):
     from intellisports.services.whatsapp_text import handicap_phrase
 
     assert handicap_phrase("A", "B", line, "escanteios", "escanteio") == (phrase, note)
+
+
+def test_notebook_battery_and_internet_notices_go_once(world, settings, tmp_path):
+    """Monitor do Windows (28/12/2026): saiu da tomada, bateria baixa e internet que caiu viram um aviso cada, uma vez
+    só; queda curta (menos de 3 min) e evento antigo (mais de 12 h) não são avisados."""
+    import json
+
+    factory, _rule_id, match_id = world
+    now = KICKOFF + timedelta(hours=3)
+    iso = lambda moment: moment.isoformat()  # noqa: E731
+    events = [
+        {"kind": "unplugged", "at": iso(now - timedelta(minutes=40)), "percent": 85},
+        {"kind": "low", "at": iso(now - timedelta(minutes=10)), "percent": 28},
+        {"kind": "offline", "from": iso(KICKOFF - timedelta(hours=1)), "to": iso(now - timedelta(minutes=5))},
+        {"kind": "offline", "from": iso(now - timedelta(minutes=4)), "to": iso(now - timedelta(minutes=2))},
+        {"kind": "plugged", "at": iso(now - timedelta(hours=13)), "percent": 20},
+    ]
+    (tmp_path / "host_status.json").write_text(json.dumps({"events": events}), encoding="utf-8-sig")
+    send = Recorder()
+    with factory() as db:
+        db.get(Match, match_id).api_football_id = 101  # jogo acompanhado, rolando durante a queda
+        db.commit()
+        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None) == 3
+        texts = [body["text"] for _url, body, _headers in send.calls]
+        assert texts[0].startswith("🔋 *Notebook fora da tomada* (bateria em 85%)")
+        assert texts[1].startswith("🪫 *Bateria baixa* (bateria em 28%)")
+        assert "ficou sem internet* de 26/12 11:00 a 26/12 14:55 (3 h 55 min)" in texts[2]
+        assert "Jogos que estavam rolando nesse período: 1" in texts[2]
+        assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None) == 0
