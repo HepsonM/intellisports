@@ -181,6 +181,35 @@ def test_focus_ahead_only_when_winning(game):
         db.rollback()
 
 
+def test_activity_10_needs_shot_or_corner(game):
+    """Sinal de vida (regra 101, 30/12/2026): `min_activity_10` exige chute ou escanteio do time em foco nos últimos 10
+    minutos; com o jogo parado (mesmos números de 10 minutos atrás), não entra."""
+    import copy
+
+    from intellisports.services import pressure
+
+    factory, _user_id, match_id = game
+    with factory() as db:
+        snaps = list(db.query(LiveSnapshot).filter_by(match_id=match_id).order_by(LiveSnapshot.captured_at))
+        points = pressure.series(pressure.snapshot_points(snaps))
+        config = alerts.RuleConfig.model_validate(
+            {"pressure_side": "favorite", "pressure_min": 0, "min_activity_10": 1, "minute_from": 1, "minute_to": 95}
+        )
+        last = snaps[-1]
+        base = [s for s in snaps if s.minute <= last.minute - 10][-1]
+        frozen = copy.deepcopy(base.stats)
+        last.stats = frozen
+        assert alerts.check(config, snaps, points, [], None, "home").ok is False
+        progress = alerts.progress(config, snaps, points, [], None, "home")
+        assert progress is not None and ("1+ chute ou escanteio em 10 min", False) in progress.items
+        alive = copy.deepcopy(frozen)
+        alive["home"]["corners"] = float(alive["home"].get("corners", 0)) + 1
+        last.stats = alive
+        assert alerts.check(config, snaps, points, [], None, "home").ok is True
+        assert "1+ chutes ou escanteios nos últimos 10 min" in " ".join(alerts.explain(config))
+        db.rollback()
+
+
 def test_settle_next_goal_and_over_line(game):
     factory, user_id, match_id = game
     with factory() as db:

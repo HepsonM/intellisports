@@ -284,6 +284,7 @@ function liveSummary(c: AlertRuleConfig, name: string) {
   if (c.min_cg_total) parts.push(`e CG ${c.min_cg_total}+ no jogo`);
   if (c.min_corners_5) parts.push(`e ${c.min_corners_5}+ escanteios do time em foco nos últimos 5 min`);
   if (c.min_shots_5) parts.push(`e ${c.min_shots_5}+ chutes do time em foco nos últimos 5 min`);
+  if (c.min_activity_10) parts.push(`e ${c.min_activity_10}+ chute ou escanteio do time em foco nos últimos 10 min`);
   if (c.focus_score === "level_or_behind_1") parts.push("e time em foco empatando ou perdendo por 1");
   if (c.focus_score === "level_or_behind") parts.push("e time em foco empatando ou perdendo");
   if (c.focus_score === "behind") parts.push("e time em foco perdendo");

@@ -143,6 +143,8 @@ class RuleConfig(BaseModel):
     min_corners_5: int = Field(default=0, ge=0, le=10)
     # Chutes do time em foco nos últimos 5 min (qualquer chute; pedido do usuário, 20/12/2026).
     min_shots_5: int = Field(default=0, ge=0, le=15)
+    # Chutes + escanteios do time em foco nos últimos 10 min ("sinal de vida"; regra 101, 30/12/2026).
+    min_activity_10: int = Field(default=0, ge=0, le=20)
     race_n: int = Field(default=5, ge=2, le=15)  # corrida: a quantos escanteios
     # Jogo todo: escanteios já batidos (somando os dois times) e diferença máxima de gols no placar.
     min_total_corners: int = Field(default=0, ge=0, le=30)
@@ -249,6 +251,7 @@ def explain(c: RuleConfig) -> list[str]:
         (c.min_corners_10, "{}+ escanteios nos últimos 10 min"),
         (c.min_corners_5, "{}+ escanteios nos últimos 5 min"),
         (c.min_shots_5, "{}+ chutes nos últimos 5 min"),
+        (c.min_activity_10, "{}+ chutes ou escanteios nos últimos 10 min"),
         (c.min_xg_10, "xG {}+ nos últimos 10 min"),
         (c.min_possession_5, "posse {}%+ nos últimos 5 min"),
     ]
@@ -695,6 +698,11 @@ def _window_sum(snapshots: list[LiveSnapshot], side: str, key: str, minute: int,
     return max(0.0, float(current) - float(base))
 
 
+def _activity(snapshots: list[LiveSnapshot], side: str, minute: int) -> float:
+    """Chutes + escanteios do time nos últimos 10 minutos ("sinal de vida" da regra 101)."""
+    return _window_sum(snapshots, side, "shots", minute) + _window_sum(snapshots, side, "corners", minute)
+
+
 @dataclass(frozen=True)
 class Check:
     ok: bool
@@ -1038,6 +1046,8 @@ def check(
             continue
         if config.min_shots_5 and _window_sum(snapshots, side, "shots", minute, 5) < config.min_shots_5:
             continue
+        if config.min_activity_10 and _activity(snapshots, side, minute) < config.min_activity_10:
+            continue
         if _window_sum(snapshots, side, "shots", minute) < config.min_shots_10:
             continue
         if _window_sum(snapshots, side, "xg", minute) < config.min_xg_10:
@@ -1278,6 +1288,13 @@ def progress(
                 (
                     f"{config.min_shots_5}+ chute em 5 min",
                     _window_sum(snapshots, side, "shots", minute, 5) >= config.min_shots_5,
+                )
+            )
+        if config.min_activity_10:
+            items.append(
+                (
+                    f"{config.min_activity_10}+ chute ou escanteio em 10 min",
+                    _activity(snapshots, side, minute) >= config.min_activity_10,
                 )
             )
         if config.min_shots_10:
