@@ -225,6 +225,7 @@ Wizard com barra de progresso, progresso salvo por usuário:
 - Erros da API: `{"detail": {"code", "message"}}` com mensagem em português; nunca repassar texto de exceções externas.
 - Configuração via `get_settings()`; segredos como `SecretStr`.
 - Horários gravados em UTC; exibidos em Brasília.
+- **Horário de Brasília (UTC−3) em tudo o que o usuário lê**: conversa, Status deste arquivo, `docs/`, WhatsApp e painel. Ao citar um horário, conferir a hora certa no banco (`select now() at time zone 'America/Sao_Paulo'`) ou com `date -u -d '-3 hours'`; no Git Bash, `TZ=America/Sao_Paulo date` devolve UTC sem avisar. Horários técnicos em UTC (tarefas, cortes de código) levam o sufixo "UTC" e, quando importarem ao usuário, o equivalente em Brasília.
 - Features e rótulos nunca usam dados futuros; todo split é temporal (por data do jogo).
 - Windows: o caminho do projeto tem espaços. Sempre usar aspas em scripts e volumes do Docker.
 
