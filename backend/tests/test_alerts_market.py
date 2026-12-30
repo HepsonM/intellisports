@@ -324,6 +324,50 @@ def test_alert_without_price_does_not_fire(game):
         assert len(fired) == 1 and fired[0].odd is not None
 
 
+def test_blocked_alerts_are_recorded_once_per_reason(game):
+    """Registro dos bloqueios (30/12/2026): regra que cumpre as condições sem preço válido não dispara, mas fica em
+    `alert_blocks`, uma linha por regra, jogo e motivo, somando as voltas; o disparo guarda a chance do modelo v2."""
+    from intellisports.models import AlertBlock
+
+    factory, user_id, match_id = game
+    with factory() as db:
+        match = db.get(Match, match_id)
+        db.query(LiveOdds).update({LiveOdds.blocked: True})
+        db.commit()
+        r = rule(db, user_id, pressure_side="home", pressure_min=30)
+        high = rule(db, user_id, pressure_side="home", pressure_min=30, min_odd=3.0)  # a odd do mandante é 2,00
+        for _ in range(2):
+            assert alerts.evaluate(db, user_id, match, KICKOFF + timedelta(minutes=70)) == []
+        rows = db.query(AlertBlock).filter_by(rule_id=r.id).all()
+        assert [(b.reason, b.count, b.first_minute, b.odd) for b in rows] == [("odds_blocked", 2, 70, None)]
+        assert rows[0].market == "next_goal_side" and rows[0].side == "home"
+        db.query(LiveOdds).update({LiveOdds.blocked: False})
+        db.commit()
+        fired = alerts.evaluate(db, user_id, match, KICKOFF + timedelta(minutes=70))
+        assert [e.rule_id for e in fired] == [r.id]
+        assert fired[0].model_p is not None and 0 < fired[0].model_p < 1
+        low = db.query(AlertBlock).filter_by(rule_id=high.id, reason="odd_below_min").one()
+        assert low.odd == 2.0 and low.fair is not None and low.model_p == fired[0].model_p
+
+
+def test_model_chance_only_for_goal_markets():
+    """A chance do v2 só existe nos mercados de gols que ele sabe precificar."""
+    from intellisports.services import live_model
+
+    args = (1.5, 1.1, "2H", 70, None, 1, 1)
+    ft = live_model.model_chance("goals_limit_ft", None, 2.5, *args)
+    assert ft is not None and 0.2 < ft < 0.8
+    assert live_model.model_chance("over_main", None, 2.5, *args) == ft  # linha principal = placar + 0,5
+    assert live_model.model_chance("over_main", None, 3.5, *args) is None
+    assert live_model.model_chance("goals_limit_ht", None, 2.5, *args) is None  # já no 2º tempo
+    ht = live_model.model_chance("goals_limit_ht", None, 2.5, 1.5, 1.1, "1H", 30, None, 1, 1)
+    assert ht is not None and ht < ft
+    home = live_model.model_chance("next_goal_side", "home", None, *args)
+    away = live_model.model_chance("next_goal_side", "away", None, *args)
+    assert home is not None and away is not None and home > away and home + away == pytest.approx(ft, abs=1e-6)
+    assert live_model.model_chance("corners_asian_main", "home", 9.5, *args) is None
+
+
 def test_parse_corner_markets():
     from intellisports.services import live_feed
 

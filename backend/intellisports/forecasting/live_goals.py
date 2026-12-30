@@ -280,6 +280,30 @@ def fit(games: Iterable[GameEvents]) -> tuple[Params, dict[str, Any]]:
     return params, {"goals": float(y.sum()), "cells": len(keys)}
 
 
+def goal_until(
+    p: Params,
+    lambda_home: float,
+    lambda_away: float,
+    start: int,
+    end: int,
+    home_goals: int,
+    away_goals: int,
+    red_home: int = 0,
+    red_away: int = 0,
+) -> float:
+    """Chance de sair ao menos um gol do passo `start` até `end` (exclusivo). Sem gol o placar não muda, então a chance
+    de nenhum gol é exp(−soma das taxas dos dois times no placar atual): a mesma conta de `outlook`."""
+    diff = np.array(home_goals - away_goals)
+    reds_h = math.exp(p.red_own * red_home + p.red_opp * red_away)
+    reds_a = math.exp(p.red_own * red_away + p.red_opp * red_home)
+    total = 0.0
+    for step in STEPS[start:end]:
+        base = math.exp(p.bucket[step.bucket]) * step.exposure / 90.0
+        total += lambda_home * base * reds_h * float(_state_matrix(p, step.period, diff))
+        total += lambda_away * base * reds_a * float(_state_matrix(p, step.period, -diff))
+    return 1.0 - math.exp(-total)
+
+
 def window_goal_probabilities(
     p: Params,
     lambda_home: float,

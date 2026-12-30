@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from intellisports.evaluation import settlement
 from intellisports.models import (
+    AlertBlock,
     AlertEvent,
     AlertRule,
     LiveEvent,
@@ -43,7 +44,7 @@ from intellisports.models import (
     Team,
     as_utc,
 )
-from intellisports.services import live_insights, notifications, odds_math, pressure
+from intellisports.services import live_insights, live_model, notifications, odds_math, pressure
 
 logger = logging.getLogger("intellisports.alerts")
 
@@ -1377,15 +1378,20 @@ def evaluate(
     live_odds = db.scalar(
         select(LiveOdds).where(LiveOdds.match_id == match.id).order_by(LiveOdds.captured_at.desc()).limit(1)
     )
-    if live_odds is not None and (
-        live_odds.blocked or abs(as_utc(live_odds.captured_at) - as_utc(last.captured_at)) > MARKET_MAX_AGE
-    ):
-        live_odds = None
+    odds_state: str | None = None  # por que a foto de odds não vale (vai para o registro de bloqueios)
+    if live_odds is None:
+        odds_state = "odds_missing"
+    elif live_odds.blocked:
+        odds_state, live_odds = "odds_blocked", None
+    elif abs(as_utc(live_odds.captured_at) - as_utc(last.captured_at)) > MARKET_MAX_AGE:
+        odds_state, live_odds = "odds_stale", None
+    chance = _ModelChance(db, match, last, events)
     names = {
         "home": (db.get(Team, match.home_team_id) or Team(name="Mandante")).name,
         "away": (db.get(Team, match.away_team_id) or Team(name="Visitante")).name,
     }
     created = []
+    blocked = False
     favorite: str | None = None  # lido só se alguma regra usa cenários de placar
     for rule in rules:
         if is_prelive(rule.config):
@@ -1406,9 +1412,21 @@ def evaluate(
         if odd is None:
             # Sem preço do mercado-alvo (casa travou, foto velha ou mercado inexistente no jogo): não dispara. Uma
             # entrada sem odd não mede nada e só enchia o Diário; a regra pode disparar no minuto seguinte com preço.
+            record_block(
+                db, rule, match, odds_state or "market_missing", now, last, result.side, config.target,
+                None, None, None, chance(config.target, result.side, None),
+            )  # fmt: skip
+            blocked = True
             continue
         if not price_ok(config, odd):
-            continue  # odd abaixo da mínima da regra: espera o minuto em que ela chega lá
+            # Odd fora da faixa da regra: espera o minuto em que ela chega lá (e fica no registro de bloqueios).
+            reason = "odd_below_min" if config.min_odd is not None and odd < config.min_odd else "odd_above_max"
+            record_block(
+                db, rule, match, reason, now, last, result.side, config.target,
+                line, odd, fair, chance(config.target, result.side, line),
+            )  # fmt: skip
+            blocked = True
+            continue
         price = f" Mercado agora: odd {odd:.2f} ({fair:.0%} sem a margem)." if fair else ""
         event = AlertEvent(
             side=result.side,
@@ -1416,6 +1434,7 @@ def evaluate(
             line=line,
             odd=odd,
             fair=fair,
+            model_p=chance(config.target, result.side, line),
             rule_id=rule.id,
             match_id=match.id,
             at=now,
@@ -1437,9 +1456,90 @@ def evaluate(
         notifications.notify(
             db, user_id, "alert", f"Alerta: {rule.name}", event.message, f"/ao-vivo?jogo={match.id}", now
         )
-    if created:
+    if created or blocked:
         db.commit()
     return created
+
+
+class _ModelChance:
+    """Chance do modelo ao vivo v2 para o mercado de um alerta, no minuto da última foto (só registro, 30/12/2026).
+    A força dos times (odds pré-jogo sem margem) é lida uma vez por jogo e só se algum alerta ou bloqueio precisar;
+    qualquer falha devolve None sem derrubar a avaliação das regras."""
+
+    def __init__(self, db: Session, match: Match, last: LiveSnapshot, events: list[LiveEvent]) -> None:
+        self.db, self.match, self.last, self.events = db, match, last, events
+        self.lambdas: tuple[float, float] | None = None
+
+    def __call__(self, target: str | None, side: str | None, line: float | None) -> float | None:
+        if target is None or not target.startswith(("goals_limit", "next_goal", "over_main")):
+            return None
+        try:
+            if self.lambdas is None:
+                from intellisports.services import live  # live importa alerts: import tardio
+
+                self.lambdas, _ = live.prematch_lambdas(self.db, self.match)
+            s = self.last
+            p = live_model.model_chance(
+                target, side, line, self.lambdas[0], self.lambdas[1], s.status, s.minute, s.extra,
+                s.home_goals, s.away_goals, _reds(self.events, "home"), _reds(self.events, "away"),
+            )  # fmt: skip
+        except Exception:
+            logger.exception("falha na chance do modelo v2 do alerta", extra={"match_id": self.match.id})
+            return None
+        return round(p, 4) if p is not None else None
+
+
+def record_block(
+    db: Session,
+    rule: AlertRule,
+    match: Match,
+    reason: str,
+    now: datetime,
+    last: LiveSnapshot,
+    side: str | None,
+    market: str | None,
+    line: float | None,
+    odd: float | None,
+    fair: float | None,
+    model_p: float | None,
+) -> AlertBlock:
+    """Guarda (ou atualiza) o bloqueio de uma regra num jogo por um motivo: a primeira vez fica com o minuto e o
+    placar; as seguintes só somam `count` e trocam o último minuto e o último preço visto."""
+    row = db.scalar(
+        select(AlertBlock).where(
+            AlertBlock.rule_id == rule.id, AlertBlock.match_id == match.id, AlertBlock.reason == reason
+        )
+    )
+    if row is None:
+        row = AlertBlock(
+            rule_id=rule.id,
+            match_id=match.id,
+            reason=reason,
+            first_at=now,
+            last_at=now,
+            first_minute=last.minute,
+            last_minute=last.minute,
+            home_goals=last.home_goals,
+            away_goals=last.away_goals,
+            count=1,
+            side=side,
+            market=market,
+            line=line,
+            odd=odd,
+            fair=fair,
+            model_p=model_p,
+        )
+        db.add(row)
+        db.flush()
+        return row
+    row.count = (row.count or 0) + 1
+    row.last_at, row.last_minute = now, last.minute
+    row.side = side or row.side
+    if odd is not None:
+        row.line, row.odd, row.fair = line, odd, fair
+    if model_p is not None:
+        row.model_p = model_p
+    return row
 
 
 def evaluate_safely(

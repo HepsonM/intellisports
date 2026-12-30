@@ -761,6 +761,38 @@ class AlertEvent(Base):
     line: Mapped[float | None] = mapped_column(Double)
     odd: Mapped[float | None] = mapped_column(Double)
     fair: Mapped[float | None] = mapped_column(Double)  # chance pelo mercado, sem margem
+    # Chance do modelo ao vivo v2 no disparo (só registro, 30/12/2026; vazio fora dos mercados de gols ou nos
+    # alertas anteriores). Não decide nada: serve para comparar modelo × casa nos alertas.
+    model_p: Mapped[float | None] = mapped_column(Double)
+
+
+class AlertBlock(Base):
+    """Regra que cumpriu as condições mas não disparou por causa do preço (30/12/2026, só registro): sem odd do
+    mercado-alvo, foto de odds travada ou velha, ou odd fora da faixa da regra. Uma linha por regra, jogo e motivo;
+    `count` soma as voltas do coletor em que o bloqueio se repetiu. Serve para ver se as regras perdem justamente as
+    melhores entradas; não entra em estudo, banca nem N."""
+
+    __tablename__ = "alert_blocks"
+    __table_args__ = (UniqueConstraint("rule_id", "match_id", "reason", name="uq_alert_blocks_rule_match_reason"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("alert_rules.id", ondelete="CASCADE"))
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
+    # odds_missing | odds_blocked | odds_stale | market_missing | odd_below_min | odd_above_max
+    reason: Mapped[str] = mapped_column(String(16))
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    first_minute: Mapped[int] = mapped_column(SmallInteger)
+    last_minute: Mapped[int] = mapped_column(SmallInteger)
+    home_goals: Mapped[int] = mapped_column(SmallInteger)  # placar na primeira vez
+    away_goals: Mapped[int] = mapped_column(SmallInteger)
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    side: Mapped[str | None] = mapped_column(String(4))
+    market: Mapped[str | None] = mapped_column(String(32))
+    line: Mapped[float | None] = mapped_column(Double)  # da última vez (vazio sem preço)
+    odd: Mapped[float | None] = mapped_column(Double)
+    fair: Mapped[float | None] = mapped_column(Double)
+    model_p: Mapped[float | None] = mapped_column(Double)
 
 
 # --- Notificações, Modo Automático e monitor dos componentes (Fase 8) --------------------------------------------

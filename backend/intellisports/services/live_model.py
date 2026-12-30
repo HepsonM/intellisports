@@ -172,6 +172,50 @@ def _v2_window(lh: float, la: float, start: int, hg: int, ag: int, rh: int, ra: 
     return live_goals.window_goal_probabilities(_v2_params(), lh, la, start, steps, hg, ag, rh, ra)
 
 
+GOAL_LIMIT_TARGETS = {"goals_limit_ft": "ft", "goals_limit_ht": "ht"}
+
+
+def model_chance(
+    target: str | None,
+    side: str | None,
+    line: float | None,
+    lambda_home: float,
+    lambda_away: float,
+    status: str,
+    minute: int,
+    extra: int | None,
+    home_goals: int,
+    away_goals: int,
+    red_home: int = 0,
+    red_away: int = 0,
+) -> float | None:
+    """Chance do modelo ao vivo v2 para o mercado de um alerta (só registro, 30/12/2026: a regra continua decidindo
+    pelas condições e pela odd, nunca por este número). Só os mercados de gols que o v2 sabe precificar: "mais um gol"
+    até o fim ou até o intervalo (inclusive a linha principal quando ela é o placar + 0,5) e o próximo gol de um time.
+    Escanteios, cartões e linhas de gols mais altas ficam vazios (None), assim como jogo sem o v2 ajustado."""
+    from intellisports.forecasting import live_goals
+
+    if target is None or _v2_params() is None:
+        return None
+    goals = home_goals + away_goals
+    if target == "over_main" and line is not None and abs(line - (goals + 0.5)) < 1e-9:
+        target = "goals_limit_ft"
+    start = live_goals.start_step(status, minute, extra)
+    lh, la = round(lambda_home, 4), round(lambda_away, 4)
+    if target in GOAL_LIMIT_TARGETS:
+        if target == "goals_limit_ht":
+            if start >= live_goals.SECOND_HALF_START:
+                return None
+            end = live_goals.SECOND_HALF_START
+        else:
+            end = len(live_goals.STEPS)
+        return live_goals.goal_until(_v2_params(), lh, la, start, end, home_goals, away_goals, red_home, red_away)
+    if target == "next_goal_side" and side in ("home", "away"):
+        o = _v2_outlook(lh, la, start, home_goals, away_goals, red_home, red_away)
+        return float(o.next_goal_home if side == "home" else o.next_goal_away)
+    return None
+
+
 def display_window_goals(
     lambda_home: float,
     lambda_away: float,
