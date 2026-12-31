@@ -1266,3 +1266,8 @@ Wizard com barra de progresso, progresso salvo por usuário:
     e a chance do v2 (`alerts.record_block`).
 
   **N de tentativas: 270** (inalterado). 761 testes no backend.
+- **31/12/2026, avisos só de gols** (decisão do usuário): as regras ao vivo de escanteios (90, 92, 93, 96, 99, 101), o
+  Diário (cartões e escanteios), as regras pré-live e as múltiplas que não são de gols (valor, escanteios) seguem
+  registrando entradas e contando nos critérios, mas **sem aviso** no WhatsApp nem no sininho
+  (`domain/markets.ANNOUNCED_FAMILIES`). Avisam só as Hack de gols (87, 88, 97, 98, 100) e as múltiplas de gols
+  (Time marca, Gols no jogo, Mais de 2,5). Regras, critérios e N inalterados (**270**). 763 testes no backend.

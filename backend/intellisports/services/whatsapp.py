@@ -34,6 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from intellisports.config import Settings
+from intellisports.domain import markets as market_families
 from intellisports.models import (
     AlertEvent,
     AlertRule,
@@ -166,7 +167,13 @@ def _live_entries(db: Session, now: datetime) -> list[Message]:
         .order_by(AlertEvent.id)
     ).all()
     sent = _sent_keys(db, [f"alert:{event.id}" for event, _ in rows])
-    fresh = [(event, rule) for event, rule in rows if f"alert:{event.id}" not in sent]
+    fresh = [
+        (event, rule)
+        for event, rule in rows
+        if f"alert:{event.id}" not in sent
+        and market_families.announced(event.market)
+        and not alerts.is_prelive(rule.config)  # pré-live sem aviso (31/12/2026)
+    ]
     names = _names(db, {event.match_id for event, _ in fresh})
     messages = []
     for event, rule in fresh:
@@ -241,7 +248,7 @@ def _journal_entries(db: Session, now: datetime) -> list[Message]:
         )
     )
     sent = _sent_keys(db, [f"journal:{row.id}" for row in rows])
-    fresh = [row for row in rows if f"journal:{row.id}" not in sent]
+    fresh = [row for row in rows if f"journal:{row.id}" not in sent and market_families.announced(row.market)]
     if not fresh:
         return []
     names = _names(db, {row.match_id for row in fresh})
@@ -312,7 +319,7 @@ def _multiples_entries(db: Session, now: datetime) -> list[Message]:
         db.scalars(select(MultipleEntry).where(MultipleEntry.decided_at >= now - WINDOW).order_by(MultipleEntry.id))
     )
     sent = _sent_keys(db, [f"multiple:{row.id}" for row in rows])
-    fresh = [row for row in rows if f"multiple:{row.id}" not in sent]
+    fresh = [row for row in rows if f"multiple:{row.id}" not in sent and market_families.announced_multiple(row.family)]
     names = _names(db, {int(leg.get("match_id") or 0) for row in fresh for leg in row.legs})
     messages = []
     for row in fresh:

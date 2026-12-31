@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from intellisports.domain import markets
 from intellisports.models import (
     AlertEvent,
     AlertRule,
@@ -202,7 +203,9 @@ def test_old_entries_are_not_sent_nor_their_results(world, settings):
         assert send.calls == []
 
 
-def test_journal_entries_go_in_one_summary(world, settings):
+def test_journal_entries_go_in_one_summary(world, settings, monkeypatch):
+    # O texto de cartões e escanteios continua pronto, mesmo sem aviso desde 31/12/2026 (só gols avisam).
+    monkeypatch.setattr(markets, "ANNOUNCED_FAMILIES", frozenset({"gols", "cartoes", "escanteios"}))
     factory, _, match_id = world
     send = Recorder()
     decided = KICKOFF - timedelta(minutes=70)
@@ -322,3 +325,20 @@ def test_notebook_battery_and_internet_notices_go_once(world, settings, tmp_path
         assert "ficou sem internet* de 26/12 11:00 a 26/12 14:55 (3 h 55 min)" in texts[2]
         assert "Jogos que estavam rolando nesse período: 1" in texts[2]
         assert whatsapp.run(db, settings, now, send=send, sleep=lambda s: None) == 0
+
+
+def test_corner_and_card_entries_are_not_announced(world, settings):
+    factory, _, match_id = world
+    send = Recorder()
+    decided = KICKOFF - timedelta(minutes=70)
+    with factory() as db:
+        db.add(
+            PreliveJournalEntry(
+                match_id=match_id, market="cards_ah", line=1.0, side="home", selection_label="Mandante +1",
+                odd=2.0, book="Pinnacle", model=0.6, market_prob=0.55, edge=0.05, kickoff=KICKOFF,
+                decided_at=decided, price_at=decided, home_n=10, away_n=10, method="system",
+            )
+        )  # fmt: skip
+        db.commit()
+        assert whatsapp.run(db, settings, decided + timedelta(seconds=30), send=send, sleep=lambda s: None) == 0
+        assert send.calls == []

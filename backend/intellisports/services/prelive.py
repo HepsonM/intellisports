@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from intellisports.models import AlertEvent, AlertRule, Match, PrematchOdds, Team, as_utc
-from intellisports.services import frequencies, notifications, odds_math
+from intellisports.services import frequencies, odds_math
 
 SOURCE = "api_football"
 TARGETS = {
@@ -158,7 +158,7 @@ def evaluate_match(db: Session, match: Match, now: datetime) -> list[AlertEvent]
         )
         db.add(event)
         created.append(event)
-        notifications.notify(db, rule.user_id, "alert", f"Pré-live: {rule.name}", event.message, "/diario", now)
+        # Pré-live sem aviso (decisão do usuário, 31/12/2026): a entrada é registrada, sem sininho nem WhatsApp.
     if created:
         db.commit()
     return created

@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from intellisports.domain import markets as market_families
 from intellisports.evaluation import settlement
 from intellisports.models import (
     AlertBlock,
@@ -1453,9 +1454,10 @@ def evaluate(
         )
         db.add(event)
         created.append(event)
-        notifications.notify(
-            db, user_id, "alert", f"Alerta: {rule.name}", event.message, f"/ao-vivo?jogo={match.id}", now
-        )
+        if market_families.announced(config.target):  # escanteios e cartões sem aviso (31/12/2026)
+            notifications.notify(
+                db, user_id, "alert", f"Alerta: {rule.name}", event.message, f"/ao-vivo?jogo={match.id}", now
+            )
     if created or blocked:
         db.commit()
     return created

@@ -59,6 +59,20 @@ MARKET_FAMILY: dict[str, str] = {
     "shots_on": "chutes",
 }
 
+# Famílias avisadas (WhatsApp e sininho). Decisão do usuário em 31/12/2026: escanteios e cartões seguem registrando
+# entradas (regras ao vivo, Diário e múltiplas), sem aviso; só gols (Hack e múltiplas de gols) avisam.
+ANNOUNCED_FAMILIES = frozenset({"gols"})
+
+
+def announced(market: str | None) -> bool:
+    """Entrada deste mercado é avisada (WhatsApp e sininho)?"""
+    return MARKET_FAMILY.get(market or "") in ANNOUNCED_FAMILIES
+
+
+def announced_multiple(family: str | None) -> bool:
+    return MULTIPLE_FAMILY.get(family or "") in ANNOUNCED_FAMILIES
+
+
 # Famílias das múltiplas (`services/multiples.FAMILIES`).
 MULTIPLE_FAMILY = {
     "goals": "gols",
@@ -66,6 +80,7 @@ MULTIPLE_FAMILY = {
     "corners": "escanteios",
     "team_scores": "gols",
     "over15": "gols",
+    "over25": "gols",
     "value": "cartoes",  # as pernas vêm do Diário (hoje quase todas de cartões; também escanteios)
 }
 # Nome próprio quando a família da múltipla não basta para distinguir (as duas de gols).
